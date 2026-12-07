@@ -23,6 +23,9 @@ import tempfile
 import zipfile
 import gzip
 import zlib
+import http.client
+import socket
+import time
 import http.cookiejar
 import urllib.error
 import urllib.parse
@@ -106,10 +109,49 @@ def decode_html(body, content_type=""):
     return body.decode("utf-8", "replace")
 
 
+class _DoHHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection that resolves the destination through DoH, retaining TLS SNI/Host."""
+
+    def __init__(self, *args, doh_resolver=None, **kwargs):
+        self._doh_resolver = doh_resolver
+        super().__init__(*args, **kwargs)
+        self._create_connection = self._create_with_doh
+
+    def _create_with_doh(self, address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+        host, port = address
+        if self._doh_resolver:
+            try:
+                for ip in self._doh_resolver(host):
+                    try:
+                        return socket.create_connection((ip, port), timeout, source_address)
+                    except OSError:
+                        continue
+            except Exception:
+                pass
+        return socket.create_connection(address, timeout, source_address)
+
+
+class _DoHHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, context, resolver):
+        super().__init__(context=context)
+        self._resolver = resolver
+
+    def https_open(self, req):
+        resolver = self._resolver
+
+        def connection(host, **kwargs):
+            return _DoHHTTPSConnection(host, doh_resolver=resolver, **kwargs)
+
+        return self.do_open(connection, req, context=self._context,
+                            check_hostname=self._context.check_hostname)
+
+
 class Http:
     def __init__(self, cfg=None):
         cfg = cfg or {}
         self.cj = http.cookiejar.CookieJar()
+        self._doh_mode = str(cfg.get("dns_over_https", "cloudflare") or "cloudflare").strip().lower()
+        self._doh_cache = {}
         handlers = [urllib.request.HTTPCookieProcessor(self.cj)]
         proxy = (cfg.get("proxy") or "").strip()
         if proxy:
@@ -118,12 +160,55 @@ class Http:
         if str(cfg.get("insecure_ssl", "")).lower() in ("yes", "true", "1"):
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
-        handlers.append(urllib.request.HTTPSHandler(context=ctx))
+        if self._doh_mode in ("cloudflare", "google"):
+            handlers.append(_DoHHTTPSHandler(ctx, self._resolve_doh))
+        else:
+            handlers.append(urllib.request.HTTPSHandler(context=ctx))
         self.opener = urllib.request.build_opener(*handlers)
         try:
             self.timeout = float(cfg.get("http_timeout") or 15)
         except Exception:
             self.timeout = 15.0
+
+    def _resolve_doh(self, host):
+        """Resolve a hostname over HTTPS; cache answers briefly and never change OS DNS."""
+        host = str(host or "").strip().rstrip(".")
+        if not host or host.lower() == "localhost":
+            return []
+        try:
+            import ipaddress
+            ipaddress.ip_address(host)
+            return []
+        except ValueError:
+            pass
+        cached = self._doh_cache.get(host)
+        now = time.monotonic()
+        if cached and cached[0] > now:
+            return list(cached[1])
+        if self._doh_mode == "google":
+            base = "https://dns.google/resolve"
+        elif self._doh_mode == "cloudflare":
+            base = "https://cloudflare-dns.com/dns-query"
+        else:
+            return []
+        query = urllib.parse.urlencode({"name": host, "type": "A"})
+        req = urllib.request.Request(base + "?" + query, headers={
+            "Accept": "application/dns-json", "User-Agent": UA,
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=min(self.timeout, 6)) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            answers = payload.get("Answer") or []
+            ips = [a.get("data") for a in answers if a.get("type") in (1, 28) and a.get("data")]
+            ttl = min([int(a.get("TTL") or 60) for a in answers] or [60])
+            if ips:
+                self._doh_cache[host] = (now + max(10, min(ttl, 600)), ips)
+            else:
+                self._doh_cache[host] = (now + 30, [])
+            return ips
+        except Exception:
+            self._doh_cache[host] = (time.monotonic() + 15, [])
+            return []
 
     def request(self, url, data=None, headers=None, method=None, timeout=None, referer=None):
         h = {

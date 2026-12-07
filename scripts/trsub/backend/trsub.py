@@ -15,7 +15,9 @@ Sadece standart kütüphane kullanılır; pip gerekmez. Python 3.7+.
 """
 import json
 import os
+import re
 import sys
+import tempfile
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -171,7 +173,66 @@ def cmd_providers(req):
     return {"ok": True, "providers": providers.ALL, "labels": providers.labels(), "version": VERSION}
 
 
-HANDLERS = {"search": cmd_search, "download": cmd_download, "parse": cmd_parse, "providers": cmd_providers}
+def cmd_set_option(req):
+    """Persist an interactive setup value without rewriting unrelated mpv options."""
+    allowed = {"subdl_api_key", "opensubtitles_api_key", "opensubtitles_username",
+               "opensubtitles_password", "proxy", "dns_over_https"}
+    name = str(req.get("option") or "")
+    value = str(req.get("value") or "")
+    path = os.path.abspath(str(req.get("config_path") or ""))
+    if name not in allowed:
+        return {"ok": False, "error": "bu ayar etkileşimli olarak değiştirilemez"}
+    if "\n" in value or "\r" in value:
+        return {"ok": False, "error": "değer tek satır olmalı"}
+    if os.path.basename(path).lower() != "trsub.conf" or os.path.basename(os.path.dirname(path)).lower() != "script-opts":
+        return {"ok": False, "error": "mpv script-opts/trsub.conf yolu geçersiz"}
+    if name == "dns_over_https" and value.lower() not in ("cloudflare", "google", "off"):
+        return {"ok": False, "error": "DNS seçeneği cloudflare, google veya off olmalı"}
+    if name == "proxy" and value and not value.lower().startswith(("http://", "https://")):
+        return {"ok": False, "error": "proxy adresi http:// veya https:// ile başlamalı"}
+
+    temp = None
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except FileNotFoundError:
+            lines = []
+        pattern = re.compile(r"^\s*#?\s*" + re.escape(name) + r"\s*=")
+        output = []
+        replaced = False
+        for line in lines:
+            if pattern.match(line):
+                if not replaced:
+                    output.append(name + "=" + value)
+                    replaced = True
+            else:
+                output.append(line)
+        if not replaced:
+            if output and output[-1] != "":
+                output.append("")
+            output.append(name + "=" + value)
+        fd, temp = tempfile.mkstemp(prefix=".trsub-", suffix=".tmp", dir=os.path.dirname(path))
+        try:
+            os.chmod(temp, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(output) + "\n")
+        os.replace(temp, path)
+        return {"ok": True, "option": name, "path": path}
+    except Exception as e:
+        try:
+            if temp and os.path.exists(temp):
+                os.remove(temp)
+        except OSError:
+            pass
+        return {"ok": False, "error": "ayar dosyasına yazılamadı: %s" % str(e)[:160]}
+
+
+HANDLERS = {"search": cmd_search, "download": cmd_download, "parse": cmd_parse,
+            "providers": cmd_providers, "set_option": cmd_set_option}
 
 
 def handle(req):

@@ -41,7 +41,8 @@ local o = {
     opensubtitles_password = "",
     anisub_base_url = "https://anisub.co",
     -- ağ
-    proxy = "",                    -- örn. http://127.0.0.1:8080  (BTK engeli için)
+    proxy = "",                    -- örn. http://127.0.0.1:8080 (HTTP proxy)
+    dns_over_https = "cloudflare", -- cloudflare / google / off; işletim sistemi DNS'ine dokunmadan DoH
     http_timeout = 15,
     search_timeout = 45,           -- tüm arama için üst sınır (saniye)
     -- kayıt
@@ -160,9 +161,13 @@ local S = {
     handles = {},
     menu_open = false,
     sel = 1,
+    sel_provider = nil,
     rows = {},
+    click_lines = {},
     uosc_items = {},
     uosc_locals = {},
+    uosc_providers = {},
+    uosc_prompt = nil,
     downloaded_files = {},
     downloading = false,
     timeout_timer = nil,
@@ -186,6 +191,7 @@ local function backend_config()
         opensubtitles_password = o.opensubtitles_password,
         anisub_base_url = o.anisub_base_url,
         proxy = o.proxy,
+        dns_over_https = o.dns_over_https,
         http_timeout = o.http_timeout,
         machine_translations = o.machine_translations and "yes" or "no",
         max_results_per_provider = o.max_results_per_provider,
@@ -282,6 +288,113 @@ local function run_backend(req, cb, playback_only)
         cb(data)
     end)
 end
+
+local function get_input_module()
+    local ok, input = pcall(require, "mp.input")
+    if not ok or not input or not input.get then
+        osd("Ayar girişi için mpv 0.38+ gerekir; script-opts/trsub.conf dosyasını düzenle", 7)
+        return nil
+    end
+    return input
+end
+
+local function save_setting(name, value, label)
+    local config_path = utils.join_path(utils.join_path(CONF_HOME, "script-opts"), "trsub.conf")
+    run_backend({ cmd = "set_option", option = name, value = value, config_path = config_path }, function(data, err)
+        if not data or not data.ok then
+            osd("Ayar kaydedilemedi: " .. trunc((data and data.error) or err or "bilinmeyen hata", 100), 7)
+            return
+        end
+        o[name] = value
+        log("ayar güncellendi: " .. name)
+        osd(label .. " kaydedildi. Kaynaklar yeniden deneniyor…", 4)
+        if _G.trsub_start_search then _G.trsub_start_search(true) end
+    end, false)
+end
+
+local function validate_and_save(name, value, label)
+    if value == nil then return end
+    if name == "dns_over_https" then
+        value = tostring(value):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+        if value ~= "cloudflare" and value ~= "google" and value ~= "off" then
+            osd("DNS seçeneği cloudflare, google veya off olmalı", 5)
+            return
+        end
+    elseif name == "proxy" then
+        value = tostring(value):gsub("^%s+", ""):gsub("%s+$", "")
+        if value ~= "" and not value:lower():match("^https?://") then
+            osd("Proxy adresi http:// veya https:// ile başlamalı", 5)
+            return
+        end
+    end
+    save_setting(name, value, label)
+end
+
+local function prompt_setting(name, prompt, label)
+    if UOSC_ACTIVE then
+        S.uosc_prompt = { name = name, label = label }
+        local menu = {
+            type = "trsub-setting",
+            title = prompt,
+            footnote = "Değeri yazıp Enter'a bas (Esc: vazgeç)",
+            search_style = "palette",
+            search_submit = true,
+            search_suggestion = tostring(o[name] or ""),
+            callback = { SCRIPT_NAME, "uosc-setting-cb" },
+            items = {},
+        }
+        local json = utils.format_json(menu)
+        if json then
+            S.menu_open = false
+            mp.commandv("script-message-to", "uosc", "open-menu", json)
+        end
+        return
+    end
+    local input = get_input_module()
+    if not input then return end
+    input.get({
+        prompt = prompt .. " (Enter: kaydet, Esc: vazgeç): ",
+        default_text = tostring(o[name] or ""),
+        submit = function(value)
+            input.terminate()
+            validate_and_save(name, value, label)
+        end,
+    })
+end
+
+local PROVIDER_SITES = {
+    altyazidb = "https://altyazidb.online",
+    anisub = "https://anisub.co",
+    opensubtitles = "https://www.opensubtitles.com",
+    turkcealtyazi = "https://turkcealtyazi.org",
+    subdl = "https://subdl.com/panel/api",
+    podnapisi = "https://www.podnapisi.net",
+    onsraman = "https://onsraman.wordpress.com",
+    planetdp = "https://www.planetdp.org",
+    subtitlecat = "https://www.subtitlecat.com",
+}
+
+local function provider_action(provider, result)
+    local label = LABELS[provider] or provider
+    local reason = tostring((result and (result.error or result.note)) or "sonuç bulunamadı")
+    local low = reason:lower()
+    if provider == "subdl" and (not tostring(o.subdl_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
+        prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı (subdl.com/panel/api)", "SubDL API anahtarı")
+    elseif provider == "opensubtitles" and (not tostring(o.opensubtitles_api_key or ""):match("%S") or low:find("401", 1, true) or low:find("api anahtarı", 1, true)) then
+        prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (opsiyonel — boşsa v3 anahtarsız)", "OpenSubtitles API anahtarı")
+    elseif low:find("dns", 1, true) or low:find("name or service", 1, true) then
+        prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı")
+    elseif provider == "anisub" or provider == "planetdp" then
+        osd(label .. " şu anda servis/bakım sorunu bildiriyor: " .. trunc(reason, 100), 8)
+    else
+        osd(label .. ": " .. trunc(reason, 110) .. " · d: DNS · p: proxy · h/v: API", 8)
+    end
+end
+
+_G.trsub_config_subdl = function() prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı", "SubDL API anahtarı") end
+_G.trsub_config_opensubtitles = function() prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (ücretsiz)", "OpenSubtitles API anahtarı") end
+_G.trsub_config_dns = function() prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı") end
+_G.trsub_config_proxy = function() prompt_setting("proxy", "HTTP proxy URL (boş bırakıp Enter ile kaldır)", "HTTP proxy") end
 
 local function open_url(url)
     if not url or url == "" then return end
@@ -524,7 +637,11 @@ local function build_rows()
             elseif #items == 0 then
                 head = head .. "  – sonuç yok"
             end
-            rows[#rows + 1] = { kind = "header", text = head, status = r.status, empty = (#items == 0) }
+            local actionable = r.status == "error" or r.status == "skipped" or #items == 0
+            rows[#rows + 1] = {
+                kind = actionable and "action" or "header", text = head, status = r.status,
+                empty = (#items == 0), provider = p, result = r,
+            }
             for _, it in ipairs(items) do rows[#rows + 1] = { kind = "item", item = it } end
         elseif S.pending[p] then
             rows[#rows + 1] = { kind = "header", text = label .. "  … aranıyor", status = "pending", empty = true }
@@ -533,26 +650,42 @@ local function build_rows()
     return rows
 end
 
-local function item_indices()
+local function selectable_indices()
     local idx = {}
-    for i, r in ipairs(S.rows) do if r.kind == "item" then idx[#idx + 1] = i end end
+    for i, r in ipairs(S.rows) do
+        if r.kind == "item" or r.kind == "action" then idx[#idx + 1] = i end
+    end
     return idx
 end
 
+local function remember_selection(i)
+    S.sel = i
+    local row = S.rows[i]
+    S.sel_item = row and row.kind == "item" and row.item or nil
+    S.sel_provider = row and row.kind == "action" and row.provider or nil
+end
+
 local function clamp_sel()
-    local idx = item_indices()
-    if #idx == 0 then S.sel = 0 return end
-    if S.sel_item then
+    local idx = selectable_indices()
+    if #idx == 0 then S.sel = 0 S.sel_item = nil S.sel_provider = nil return end
+    if S.sel_provider then
         for _, i in ipairs(idx) do
-            if S.rows[i].item == S.sel_item then S.sel = i return end
+            if S.rows[i].kind == "action" and S.rows[i].provider == S.sel_provider then S.sel = i return end
         end
     end
-    if S.sel == 0 then S.sel = idx[1] S.sel_item = S.rows[S.sel].item return end
-    -- seçili satır item değilse en yakın item'a kay
-    if S.rows[S.sel] and S.rows[S.sel].kind == "item" then return end
-    for _, i in ipairs(idx) do if i >= S.sel then S.sel = i S.sel_item = S.rows[i].item return end end
-    S.sel = idx[#idx]
-    S.sel_item = S.rows[S.sel].item
+    if S.sel_item then
+        for _, i in ipairs(idx) do
+            if S.rows[i].kind == "item" and S.rows[i].item == S.sel_item then S.sel = i return end
+        end
+    end
+    if S.rows[S.sel] and (S.rows[S.sel].kind == "item" or S.rows[S.sel].kind == "action") then
+        remember_selection(S.sel)
+        return
+    end
+    for _, i in ipairs(idx) do
+        if i >= S.sel then remember_selection(i) return end
+    end
+    remember_selection(idx[#idx])
 end
 
 -- ---------------------------------------------------------------------------
@@ -654,6 +787,7 @@ end
 local function build_uosc_menu()
     S.uosc_items = {}
     S.uosc_locals = {}
+    S.uosc_providers = {}
     local best, total = best_item()
     local title = S.display ~= "" and S.display or (S.media and S.media.filename or "")
     local footnote
@@ -698,6 +832,74 @@ local function build_uosc_menu()
         icon = "refresh",
         value = "research",
         keep_open = true,
+    }
+    local doh_cur = tostring(o.dns_over_https or "cloudflare"):lower()
+    local subdl_ok = tostring(o.subdl_api_key or ""):match("%S") ~= nil
+    local os_ok = tostring(o.opensubtitles_api_key or ""):match("%S") ~= nil
+    local proxy_cur = tostring(o.proxy or "")
+    items[#items + 1] = {
+        title = "Ağ & API Ayarları",
+        ass_safe_title = "{\\b1\\1c&HFF99DD&}Ağ & API Ayarları{\\b0}",
+        hint = "DoH: " .. doh_cur,
+        ass_safe_hint = "{\\1a&H20&\\1c&HFF99DD&}DoH: " .. uosc_escape(doh_cur),
+        icon = "tune",
+        items = {
+            {
+                title = "SubDL API anahtarı gir",
+                ass_safe_title = "{\\1c&HD8E248&}SubDL API anahtarı gir",
+                hint = subdl_ok and "✓ tanımlı" or "yok (ücretsiz)",
+                ass_safe_hint = subdl_ok and "{\\1a&H00&\\1c&H70EE80&}✓ tanımlı" or "{\\1a&H25&\\1c&H80C8FF&}yok · tıkla gir",
+                icon = "key",
+                value = "cfg_subdl",
+                keep_open = true,
+            },
+            {
+                title = "OpenSubtitles API anahtarı gir",
+                ass_safe_title = "{\\1c&HFFBA55&}OpenSubtitles API anahtarı gir",
+                hint = os_ok and "✓ REST v1" or "v3 anahtarsız aktif",
+                ass_safe_hint = os_ok and "{\\1a&H00&\\1c&H70EE80&}✓ REST v1" or "{\\1a&H25&\\1c&HFFBA55&}v3 anahtarsız aktif",
+                icon = "key",
+                value = "cfg_os",
+                keep_open = true,
+            },
+            {
+                title = "DNS-over-HTTPS: Cloudflare (önerilen)",
+                ass_safe_title = "{\\1c&H60C8FF&}DNS-over-HTTPS: Cloudflare",
+                hint = doh_cur == "cloudflare" and "✓ aktif" or "seç",
+                icon = doh_cur == "cloudflare" and "radio_button_checked" or "radio_button_unchecked",
+                active = doh_cur == "cloudflare",
+                value = "doh_cloudflare",
+                separator = true,
+                keep_open = true,
+            },
+            {
+                title = "DNS-over-HTTPS: Google",
+                ass_safe_title = "{\\1c&H60C8FF&}DNS-over-HTTPS: Google",
+                hint = doh_cur == "google" and "✓ aktif" or "seç",
+                icon = doh_cur == "google" and "radio_button_checked" or "radio_button_unchecked",
+                active = doh_cur == "google",
+                value = "doh_google",
+                keep_open = true,
+            },
+            {
+                title = "DNS-over-HTTPS: Kapalı (sistem DNS)",
+                ass_safe_title = "{\\1c&HBBBBCC&}DNS-over-HTTPS: Kapalı",
+                hint = doh_cur == "off" and "✓ aktif" or "seç",
+                icon = doh_cur == "off" and "radio_button_checked" or "radio_button_unchecked",
+                active = doh_cur == "off",
+                value = "doh_off",
+                keep_open = true,
+            },
+            {
+                title = "HTTP Proxy ayarla",
+                ass_safe_title = "{\\1c&HFFD466&}HTTP Proxy ayarla",
+                hint = proxy_cur ~= "" and trunc(proxy_cur, 28) or "kapalı",
+                icon = "lan",
+                value = "cfg_proxy",
+                separator = true,
+                keep_open = true,
+            },
+        },
     }
 
     -- İndirilen / videonun yanındaki yerel Türkçe altyazılar (üzerine gelince 🗑️ sil butonu çıkar)
@@ -811,15 +1013,21 @@ local function build_uosc_menu()
                     ico = "info_outline"
                     scol = "60C0EE"
                 end
-                others[#others + 1] = {
+                local pkey = "prov_" .. p
+                S.uosc_providers[pkey] = { provider = p, result = r }
+                local orow = {
                     title = label,
                     ass_safe_title = string.format("{\\1c&H%s&}%s", pcol, uosc_escape(label)),
                     hint = st,
                     ass_safe_hint = string.format("{\\1a&H20&\\1c&H%s&}%s", scol, uosc_escape(st)),
                     icon = ico,
-                    muted = true,
-                    selectable = false,
+                    value = pkey,
+                    keep_open = true,
                 }
+                if PROVIDER_SITES[p] then
+                    orow.actions = { { name = "open_site", icon = "open_in_new", label = "Siteyi tarayıcıda aç" } }
+                end
+                others[#others + 1] = orow
             end
         elseif S.pending[p] then
             items[#items + 1] = {
@@ -918,6 +1126,7 @@ render = function()
     end
     local title = S.display ~= "" and S.display or (S.media and S.media.filename or "")
     lines[#lines + 1] = string.format("{\\b1}{\\1c&H00D7FF&}TR Altyazı{\\1c&HFFFFFF&}  %s{\\b0}  {\\1c&HAAAAAA&}· %s", ass_escape(trunc(title, 60)), status)
+    S.click_lines = {}
 
     -- görünür pencere
     local maxr = math.max(5, tonumber(o.max_rows) or 14)
@@ -930,9 +1139,18 @@ render = function()
     if first > 1 then lines[#lines + 1] = "{\\1c&H777777&}   ↑ " .. (first - 1) .. " satır daha" end
     for i = first, last do
         local r = S.rows[i]
+        S.click_lines[i] = #lines + 1
         if r.kind == "header" then
             local col = (r.status == "error") and "&H5050FF&" or ((r.status == "skipped" or r.status == "pending" or r.empty) and "&H999999&" or "&HFFB060&")
             lines[#lines + 1] = string.format("{\\b1}{\\1c%s}▸ %s{\\b0}", col, ass_escape(r.text))
+        elseif r.kind == "action" then
+            local sel = (i == S.sel)
+            local col = r.status == "error" and "&H5050FF&" or ((r.status == "skipped") and "&H00B0FF&" or "&H999999&")
+            local prefix = sel and "{\\1c&H00D7FF&}➤ " or "{\\1c&HFFFFFF&}   "
+            local action = sel and "  ↵ Enter: çözüm/ayar" or ""
+            local body = ass_escape(r.text .. action)
+            if sel then body = "{\\b1}{\\1c&H00FFFF&}" .. body .. "{\\b0}" else body = "{\\1c" .. col .. "}" .. body end
+            lines[#lines + 1] = prefix .. body
         else
             local it = r.item
             local sc = tonumber(it.score) or 0
@@ -948,7 +1166,7 @@ render = function()
     if total == 0 and S.running == 0 then
         lines[#lines + 1] = "{\\1c&H9A9A9A&}Sonuç yok — r: yeniden ara · /: başlığı elle yaz"
     end
-    lines[#lines + 1] = "{\\1c&H888888&}Enter: indir+yükle · o: sayfayı aç · a: en iyisi · r: yeniden ara · /: elle ara · Esc: kapat"
+    lines[#lines + 1] = "{\\1c&H888888&}Hata satırına tıkla/Enter: çözüm · h/v: API anahtarı · d: DoH DNS · p: proxy · sonuçta Enter: indir · Esc: kapat"
     if S.downloading then lines[#lines + 1] = "{\\1c&H00D7FF&}⏳ indiriliyor…" end
 
     local text = string.format("{\\an7}{\\fs%d}{\\bord1.5}{\\shad0}{\\3c&H000000&}{\\pos(20,20)}", fs) .. table.concat(lines, "\\N")
@@ -957,13 +1175,12 @@ render = function()
 end
 
 local function move(delta)
-    local idx = item_indices()
+    local idx = selectable_indices()
     if #idx == 0 then return end
     local cur = 1
     for k, i in ipairs(idx) do if i == S.sel then cur = k break end end
     cur = math.max(1, math.min(#idx, cur + delta))
-    S.sel = idx[cur]
-    S.sel_item = S.rows[S.sel].item
+    remember_selection(idx[cur])
     render()
 end
 
@@ -983,8 +1200,30 @@ local function bind_menu_keys()
     add("PGDWN", "pgdn", function() move(tonumber(o.max_rows) or 14) end, { repeatable = true })
     add("HOME", "home", function() move(-100000) end)
     add("END", "end", function() move(100000) end)
+    add("MBTN_LEFT", "mouse", function()
+        local pos = mp.get_property_native("mouse-pos")
+        local y = type(pos) == "table" and (pos.y or pos[2]) or nil
+        if not y then return end
+        local line_height = (tonumber(o.font_size) or 20) * 1.35
+        for row_index, line_index in pairs(S.click_lines or {}) do
+            local top = 20 + (line_index - 1) * line_height
+            if y >= top and y < top + line_height then
+                local row = S.rows[row_index]
+                if row and (row.kind == "item" or row.kind == "action") then
+                    remember_selection(row_index)
+                    render()
+                    if row.kind == "action" then _G.trsub_download_selected() end
+                end
+                return
+            end
+        end
+    end)
     add("ENTER", "enter", function() _G.trsub_download_selected() end)
     add("KP_ENTER", "kpenter", function() _G.trsub_download_selected() end)
+    add("h", "subdl-key", function() _G.trsub_config_subdl() end)
+    add("v", "opensubtitles-key", function() _G.trsub_config_opensubtitles() end)
+    add("d", "doh-dns", function() _G.trsub_config_dns() end)
+    add("p", "proxy", function() _G.trsub_config_proxy() end)
     add("o", "open", function() _G.trsub_open_selected() end)
     add("a", "best", function() _G.trsub_download_best(false) end)
     add("r", "research", function() _G.trsub_start_search(true) end)
@@ -1038,6 +1277,25 @@ mp.register_script_message("uosc-cb", function(raw)
             _G.trsub_start_search(true)
         elseif val == "manual" then
             uosc_open_manual_search()
+        elseif val == "cfg_subdl" then
+            _G.trsub_config_subdl()
+        elseif val == "cfg_os" then
+            _G.trsub_config_opensubtitles()
+        elseif val == "cfg_proxy" then
+            _G.trsub_config_proxy()
+        elseif val == "doh_cloudflare" then
+            save_setting("dns_over_https", "cloudflare", "DNS-over-HTTPS (Cloudflare)")
+        elseif val == "doh_google" then
+            save_setting("dns_over_https", "google", "DNS-over-HTTPS (Google)")
+        elseif val == "doh_off" then
+            save_setting("dns_over_https", "off", "DNS-over-HTTPS (Kapalı)")
+        elseif type(val) == "string" and S.uosc_providers[val] then
+            local info = S.uosc_providers[val]
+            if ev.action == "open_site" and PROVIDER_SITES[info.provider] then
+                open_url(PROVIDER_SITES[info.provider])
+            else
+                provider_action(info.provider, info.result)
+            end
         elseif type(val) == "string" and S.uosc_locals[val] then
             local p = S.uosc_locals[val]
             if ev.action == "delete_sub" then
@@ -1068,6 +1326,19 @@ mp.register_script_message("uosc-search-cb", function(raw)
             _G.trsub_start_search(true, q)
             open_menu()
         end
+    end
+end)
+
+mp.register_script_message("uosc-setting-cb", function(raw)
+    local ev = utils.parse_json(raw or "")
+    if type(ev) ~= "table" then return end
+    if ev.type == "search" and S.uosc_prompt then
+        local pr = S.uosc_prompt
+        S.uosc_prompt = nil
+        validate_and_save(pr.name, ev.query or "", pr.label)
+        open_menu()
+    elseif ev.type == "close" then
+        S.uosc_prompt = nil
     end
 end)
 
@@ -1110,11 +1381,16 @@ _G.trsub_download_item = download_item
 
 _G.trsub_download_selected = function()
     local r = S.rows[S.sel]
-    if r and r.kind == "item" then download_item(r.item, false) end
+    if r and r.kind == "item" then download_item(r.item, false)
+    elseif r and r.kind == "action" then provider_action(r.provider, r.result) end
 end
 _G.trsub_open_selected = function()
     local r = S.rows[S.sel]
-    if r and r.kind == "item" then open_url(r.item.page or r.item.url) end
+    if r and r.kind == "item" then
+        open_url(r.item.page or r.item.url)
+    elseif r and r.kind == "action" then
+        if PROVIDER_SITES[r.provider] then open_url(PROVIDER_SITES[r.provider]) else provider_action(r.provider, r.result) end
+    end
 end
 _G.trsub_download_best = function(silent)
     local best, count = best_item()
@@ -1179,6 +1455,7 @@ local function start_search(force, title_override)
         S.query = nil
         S.display = ""
         S.sel_item = nil
+        S.sel_provider = nil
         S.searched = true
         local provs = enabled_providers()
         local media = {}
@@ -1277,6 +1554,7 @@ local function reset_for_new_file()
     S.downloading = false
     S.sel = 1
     S.sel_item = nil
+    S.sel_provider = nil
     S.downloaded_files = {}
     S.media = collect_media()
 end

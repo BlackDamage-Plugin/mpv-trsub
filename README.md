@@ -53,6 +53,10 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 | **SubF2M** | hayır | Film/dizi altyazı arşivi; web scraper, sonuç ve indirme bağlantıları site yapısına bağlı |
 | **TVsubtitles.net** | hayır | Dizi/bölüm arşivi; Türkçe kayıtlar var, bazı dosyalar eski olabilir |
 | **AnimeKalesi** | hayır | Türkçe anime bölüm altyazısı sayfaları; indirici bazen HTML/modal döndürebilir |
+
+**Erişim uyarısı (2026-12):** turkcealtyazi.org Haziran 2026'dan beri aralıklı olarak yanıt vermiyor; sağlayıcı kayıtlı kalır, site kapalıyken menüde tek satır hata gösterilip diğer kaynaklara geçilir.
+
+**Sıradaki kaynak adayları:** hangi sitelerin daha eklenebileceği, hangilerinin öldüğü ve her biri için uygulama sırası/emek tahmini `KAYNAKLAR.md` dosyasında.
 | **Yerel paket önbelleği** | — | İndirilmiş sezon paketlerinin diğer bölümleri, kaynağa tekrar gitmeden |
 
 **Önemli:** Adapter'ın listede olması kaynağın her ağda çalıştığı veya bugün canlı doğrulandığı anlamına gelmez; site/API, bölge ve oturum durumuna bağlıdır. Anizium protokolü Cloudstream DEX'inde incelendi ve sahte HTTP testleriyle doğrulandı; bu entegrasyonun canlı API/indirme akışı burada doğrulanmadı. Anizium, kaynak Cloudstream eklentisindeki paketlenmiş varsayılan `user-session` ile kullanıcı girişi olmadan denenir; HTTP 401 alırsa kullanıcı kendi oturumunu isteğe bağlı olarak girebilir. Kaynak isteği, eklentinin kullandığı plan ve 1/2/4 sunucu seçeneklerini dener, yalnız altyazı nesnelerini çıkarır ve video URL'lerine istek yapmaz. SubSource özellikle deneysel ve yalnız mock testlidir. API anahtarları ve oturum belirteci `script-opts/trsub.conf` içinde düz metin saklanır; dosyayı paylaşmadan önce bunları sil.

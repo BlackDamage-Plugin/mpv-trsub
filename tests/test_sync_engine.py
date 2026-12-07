@@ -94,6 +94,16 @@ class SyncEngineUnitTests(unittest.TestCase):
             self.assertFalse(res["ok"])
             self.assertIn("görüntü tabanlı", res["error"])
 
+    def test_slice_sub_to_window_srt_and_ass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            srt_in = os.path.join(tmp, "big.srt")
+            srt_out = os.path.join(tmp, "win.srt")
+            blocks = [f"{i}\n00:{i:02d}:00,000 --> 00:{i:02d}:02,000\nSatir {i}" for i in range(1, 25)]
+            open(srt_in, "w", encoding="utf-8").write("\n\n".join(blocks) + "\n")
+            kept = sync_mod._slice_sub_to_window(srt_in, 15 * 60, srt_out)
+            self.assertEqual(kept, 14)
+            self.assertTrue(os.path.isfile(srt_out))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,7 +48,7 @@ local o = {
     dns_over_https = "cloudflare", -- cloudflare / google / off; işletim sistemi DNS'ine dokunmadan DoH
     http_timeout = 15,
     search_timeout = 45,           -- tüm arama için üst sınır (saniye)
-    sync_timeout = 180,            -- altyazı eşitleme üst sınırı (saniye)
+    sync_timeout = 360,            -- altyazı eşitleme üst sınırı (saniye; büyük 4K dosyalar için trsub.conf'tan değiştirilebilir)
     -- kayıt
     save_next_to_video = true,     -- false ise ~~/trsub_cache/subs/ altına kaydeder
     -- python
@@ -1900,9 +1900,14 @@ local function sync_active_subtitle()
         S.sync_gen = S.sync_gen + 1
         local sgen = S.sync_gen
         local fgen = S.gen
-        osd("Altyazı eşitleniyor (LAPSE/alass)… tekrar bas: iptal", 6)
+        local fsize = mp.get_property_number("file-size") or 0
+        if fsize >= 10 * 1024 * 1024 * 1024 then
+            osd(string.format("Büyük dosya (%.1f GB) eşitleniyor — disk hızına göre birkaç dakika sürebilir… tekrar bas: iptal", fsize / (1024 * 1024 * 1024)), 8)
+        else
+            osd("Altyazı eşitleniyor (LAPSE/alass)… tekrar bas: iptal", 6)
+        end
         local cfg = backend_config()
-        cfg.sync_timeout = tonumber(o.sync_timeout) or 180
+        cfg.sync_timeout = tonumber(o.sync_timeout) or 360
         S.sync_handle = run_backend({
             cmd = "sync",
             video_path = vpath,

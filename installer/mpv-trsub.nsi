@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.2.0"
+  !define VERSION "1.2.1"
 !endif
 
 !define PRODUCT "mpv-trsub"
@@ -32,6 +32,9 @@ VIAddVersionKey "LegalCopyright" "See bundled third-party notices"
 !insertmacro MUI_LANGUAGE "Turkish"
 
 Section "trsub + uosc + mpv.net tam paket" SEC_TRSUB
+  ; 0) Yalnızca bu kurulum klasöründen çalışan eski eşitleme motorlarını güvenli durdur (diğer uygulamalara dokunma)
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -Command "$$p = ''$INSTDIR\scripts\trsub\bin\''; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
+
   ; 1) trsub Türkçe altyazı eklentisi (mpv scripts/trsub/main.lua'yı doğrudan yükler)
   Delete "$INSTDIR\scripts\trsub.lua"
   Delete "$INSTDIR\scripts\uosc.lua"

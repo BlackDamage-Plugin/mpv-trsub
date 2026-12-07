@@ -1,3 +1,12 @@
+# mpv-trsub v1.2.7 — Anime arşivi
+
+- v1.2.6 üzerine AnimeKalesi GitHub topluluk arşivinden anahtarsız SRT/ASS araması eklendi. Sıkı dizi/bölüm eşleştirmesi belirsiz kayıtları atlar. GitHub anonim istek limitleri geçerlidir.
+- Anizium açıkça Türkçe işaretlenmeyen dil kayıtlarını artık Türkçe diye sunmaz.
+- Eşitleme geri çağrılarında yarış koruması ve araç paneli eşitleme işlevlerinin Lua kapsam düzeltmesi.
+- Kişisel `providers=` ayarı kullanılıyorsa yeni kaynak için listeye `animekalesi_archive` eklenmelidir. Dosya/video sürümü ve senkron uygunluğu garanti değildir.
+
+---
+
 # mpv-trsub v1.2.6 — Alt çubuktaki kayıp butonlar geri geldi
 
 ## 🇹🇷 Türkçe

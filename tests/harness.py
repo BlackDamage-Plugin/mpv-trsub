@@ -241,7 +241,9 @@ def build_runtime(fake):
         fake.messages[name] = fn
 
     mp = L.table(
-        get_property=get_property, get_property_native=get_property_native, command_native=command_native,
+        get_property=get_property, get_property_native=get_property_native,
+        get_property_number=lambda name, default=None: fake.props.get(name, default),
+        set_property_number=lambda name, value: fake.props.__setitem__(name, value), command_native=command_native,
         command_native_async=command_native_async, commandv=commandv, register_event=register_event,
         add_key_binding=add_key_binding, add_forced_key_binding=add_forced_key_binding,
         remove_key_binding=remove_key_binding, osd_message=osd_message, add_timeout=add_timeout,

@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.6)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.7)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -172,3 +172,22 @@ script-opts/trsub.conf                 ayarlar
 tests/harness.py                       mpv olmadan tüm akışı çalıştıran test (lupa gerekir)
 ```
 Sadece Python standart kütüphanesi kullanılır; hiçbir pip paketi gerekmez.
+
+### Eşitleme sırasında ve ince ayarda
+
+Otomatik eşitleme sürerken `Alt+S` tekrar basılarak iptal istenir. İşlem devam
+ederken yaklaşık geçen süre gösterilir; sahte yüzde gösterilmez. İşlem sırasında
+seçili ses, altyazı veya gecikme değiştirilirse sonuç otomatik yüklenmez.
+
+Altyazı araçları panelindeki kaydırma işlemleri dosyayı kalıcı değiştirir;
+mpv'nin `sub-delay` ayarı ise geçici gecikmedir.
+
+### AnimeKalesi GitHub arşivi
+
+`animekalesi_archive`, anahtarsız GitHub topluluk arşivinde dizi adı ve bölüm
+numarasına göre SRT/ASS arar. Yanlış bölüm riskini azaltmak için başlıklar
+sıkı eşleştirilir; belirsiz sürümler ve standart dışı dosya adları atlanır.
+GitHub anonim API hız sınırı ve arşivin erişilebilirliği geçerlidir. Arşivdeki
+çevirinin video sürümünüze ve zamanlamasına uyumu garanti değildir.
+Özel `providers=` listesi kullanıyorsanız `animekalesi_archive` adını listeye
+kendiniz ekleyin. One Pace ayrı kurgu olduğundan normal One Piece ile eşlenmez.

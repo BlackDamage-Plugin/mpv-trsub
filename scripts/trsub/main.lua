@@ -31,7 +31,7 @@ local o = {
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
     -- siteler (virgülle; sıra = menü sırası)
-    providers = "cache,altyazidb,thesubtitledb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat,subf2m,tvsubtitles,animekalesi",
+    providers = "cache,altyazidb,thesubtitledb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat,subf2m,tvsubtitles,animekalesi,animekalesi_archive",
     machine_translations = true,   -- makine çevirilerini de listele (SubtitleCat, SubDL AI)
     max_results_per_provider = 15,
     -- API anahtarları / oturumlar
@@ -230,16 +230,16 @@ local LABELS = {
     turkcealtyazi = "TürkçeAltyazı",
     yifysubtitles = "YIFY Subtitles", gestdown = "Gestdown (Addic7ed)", anizium = "Anizium",
     subdl = "SubDL", subsource = "SubSource (deneysel)", opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
-    subf2m = "SubF2M", tvsubtitles = "TVsubtitles.net", animekalesi = "AnimeKalesi",
+    subf2m = "SubF2M", tvsubtitles = "TVsubtitles.net", animekalesi = "AnimeKalesi", animekalesi_archive = "AnimeKalesi Arşiv",
 }
 
 local ACTIVE_PROVIDERS = {
     cache = true, altyazidb = true, altyazidb_api = true, thesubtitledb = true, opensubtitles = true, turkcealtyazi = true,
     yifysubtitles = true, gestdown = true, anizium = true,
     subdl = true, subsource = true, subtitlecat = true,
-    subf2m = true, tvsubtitles = true, animekalesi = true,
+    subf2m = true, tvsubtitles = true, animekalesi = true, animekalesi_archive = true,
 }
-local DEFAULT_PROVIDERS = { "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi" }
+local DEFAULT_PROVIDERS = { "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi", "animekalesi_archive" }
 local function enabled_providers()
     local out, seen = {}, {}
     for _, name in ipairs(split(o.providers, ",")) do
@@ -478,6 +478,7 @@ local PROVIDER_SITES = {
     subf2m = "https://subf2m.co",
     tvsubtitles = "https://www.tvsubtitles.net",
     animekalesi = "https://animekalesi.com",
+    animekalesi_archive = "https://github.com/ewgsta/animekalesi",
 }
 
 local function provider_action(provider, result)
@@ -575,6 +576,7 @@ end
 
 local all_items, render, close_menu
 local resync_active, restore_backup, open_folder, resync_subtitle, load_sub
+local sync_active_subtitle, undo_sync_subtitle
 local open_tools, tools_hit_test, close_tools
 
 local function norm_path(p)
@@ -2070,7 +2072,14 @@ mp.register_script_message("uosc-cb", function(raw)
                 open_tools(ap)
             end
         elseif val == "resync_menu" then
-            if ev.action == "resync_plus" then resync_active("plus")
+            if ev.action == "delay_later" or ev.action == "delay_earlier" or ev.action == "delay_reset" then
+                local delay = mp.get_property_number("sub-delay") or 0
+                if ev.action == "delay_reset" then delay = 0
+                elseif ev.action == "delay_later" then delay = delay + 0.1
+                else delay = delay - 0.1 end
+                mp.set_property_number("sub-delay", delay)
+                osd(string.format("Geçici altyazı gecikmesi: %+.1f sn", delay), 3)
+            elseif ev.action == "resync_plus" then resync_active("plus")
             elseif ev.action == "resync_minus" then resync_active("minus")
             elseif ev.action == "resync_plus_big" then resync_active("big")
             elseif ev.action == "resync_minus_big" then resync_active("big_minus")
@@ -2597,7 +2606,7 @@ local function find_active_tracks()
     return active_sub, audio_ordinal
 end
 
-local function sync_active_subtitle()
+sync_active_subtitle = function()
     if S.syncing then
         if S.sync_handle then pcall(mp.abort_async_command, S.sync_handle) S.sync_handle = nil end
         S.syncing = false
@@ -2627,21 +2636,46 @@ local function sync_active_subtitle()
     local sub_ff = sub["ff-index"]
     local sub_codec = sub.codec or ""
 
+    -- Mark the job before asynchronous Python detection to prevent double starts
+    -- and to invalidate pending detection on cancel or file change.
+    S.syncing = true
+    S.sync_gen = S.sync_gen + 1
+    local sgen = S.sync_gen
+    local fgen = S.gen
+    local started = mp.get_time()
+    local function selection_unchanged()
+        local current_sub, current_audio = find_active_tracks()
+        return mp.get_property("path") == vpath and current_sub and
+            current_sub.id == orig_sid and current_audio == audio_idx and
+            (mp.get_property_number("sub-delay") or 0) == orig_delay
+    end
     detect_python(function(ok)
+        if sgen ~= S.sync_gen or fgen ~= S.gen then return end
         if not ok then
+            S.syncing = false
             osd("Python bulunamadı — eşitleme çalıştırılamadı", 6)
             return
         end
-        S.syncing = true
-        S.sync_gen = S.sync_gen + 1
-        local sgen = S.sync_gen
-        local fgen = S.gen
+        if not selection_unchanged() then
+            S.syncing = false
+            osd("Ses veya altyazı değişti; eşitleme başlatılmadı", 5)
+            return
+        end
         local fsize = mp.get_property_number("file-size") or 0
         if fsize >= 10 * 1024 * 1024 * 1024 then
             osd(string.format("Büyük dosya (%.1f GB) eşitleniyor — disk hızına göre birkaç dakika sürebilir… tekrar bas: iptal", fsize / (1024 * 1024 * 1024)), 8)
         else
             osd("Altyazı eşitleniyor (LAPSE/alass)… tekrar bas: iptal", 6)
         end
+        local progress_timer
+        progress_timer = mp.add_periodic_timer(15, function()
+            if sgen ~= S.sync_gen or fgen ~= S.gen or not S.syncing then
+                progress_timer:kill()
+                return
+            end
+            local elapsed = math.floor(mp.get_time() - started)
+            osd(string.format("Eşitleme sürüyor · %02d:%02d · Alt+S: iptal", math.floor(elapsed / 60), elapsed % 60), 4)
+        end)
         local cfg = backend_config()
         cfg.sync_timeout = tonumber(o.sync_timeout) or 360
         S.sync_handle = run_backend({
@@ -2658,6 +2692,10 @@ local function sync_active_subtitle()
             if sgen ~= S.sync_gen or fgen ~= S.gen then return end
             S.syncing = false
             S.sync_handle = nil
+            if not selection_unchanged() then
+                osd("Ses, altyazı veya gecikme değişti; sonuç uygulanmadı", 6)
+                return
+            end
             if not data then
                 osd("Eşitleme hatası: " .. trunc(tostring(err), 90), 7)
                 return
@@ -2675,9 +2713,13 @@ local function sync_active_subtitle()
                 osd("Eşitleme çıktı dosyası üretemedi", 6)
                 return
             end
-            mp.set_property_number("sub-delay", 0)
             local eng = tostring(data.engine or "sync")
-            mp.commandv("sub-add", outp, "select", "[trsub-sync] " .. eng, "tr")
+            local added = mp.commandv("sub-add", outp, "select", "[trsub-sync] " .. eng, "tr")
+            if not added then
+                osd("Eşitlenmiş altyazı yüklenemedi; orijinal korundu", 6)
+                return
+            end
+            mp.set_property_number("sub-delay", 0)
             local new_sid = nil
             for _, t in ipairs(mp.get_property_native("track-list") or {}) do
                 if t.type == "sub" and t.selected then
@@ -2692,12 +2734,12 @@ local function sync_active_subtitle()
                 synced_sid = new_sid,
                 engine = eng,
             }
-            osd("✓ " .. tostring(data.summary or "Altyazı eşitlendi") .. " · Geri al: Alt+Z", 7)
+            osd("✓ " .. tostring(data.summary or "Altyazı eşitlendi") .. string.format(" · %.0f sn · Geri al: Alt+Z", mp.get_time() - started), 7)
         end, true)
     end)
 end
 
-local function undo_sync_subtitle()
+undo_sync_subtitle = function()
     local st = S.sync_state
     if not st then
         osd("Geri alınacak altyazı eşitlemesi yok", 3)

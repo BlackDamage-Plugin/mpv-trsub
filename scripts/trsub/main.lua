@@ -436,8 +436,8 @@ local function provider_action(provider, result)
         prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı (subdl.com/panel/api)", "SubDL API anahtarı")
     elseif provider == "subsource" and (not tostring(o.subsource_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı")
-    elseif provider == "anizium" and (not tostring(o.anizium_session or ""):match("%S") or low:find("oturum", 1, true) or low:find("401", 1, true)) then
-        prompt_setting("anizium_session", "Anizium user-session (x.anizium.co — yalnızca anime altyazı)", "Anizium oturumu")
+    elseif provider == "anizium" and (low:find("oturum", 1, true) or low:find("401", 1, true)) then
+        prompt_setting("anizium_session", "Anizium özel user-session (paket varsayılanı reddedildiyse)", "Anizium oturumu")
     elseif provider == "opensubtitles" and (not tostring(o.opensubtitles_api_key or ""):match("%S") or low:find("401", 1, true) or low:find("api anahtarı", 1, true)) then
         prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (opsiyonel — boşsa v3 anahtarsız)", "OpenSubtitles API anahtarı")
     elseif low:find("dns", 1, true) or low:find("name or service", 1, true) then
@@ -449,7 +449,7 @@ end
 
 _G.trsub_config_subdl = function() prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı", "SubDL API anahtarı") end
 _G.trsub_config_subsource = function() prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı") end
-_G.trsub_config_anizium = function() prompt_setting("anizium_session", "Anizium user-session (x.anizium.co)", "Anizium oturumu") end
+_G.trsub_config_anizium = function() prompt_setting("anizium_session", "Anizium özel user-session (paket varsayılanı reddedildiyse)", "Anizium oturumu") end
 _G.trsub_config_opensubtitles = function() prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (ücretsiz)", "OpenSubtitles API anahtarı") end
 _G.trsub_config_dns = function() prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı") end
 _G.trsub_config_proxy = function() prompt_setting("proxy", "HTTP proxy URL (boş bırakıp Enter ile kaldır)", "HTTP proxy") end
@@ -948,10 +948,10 @@ local function build_uosc_menu()
                 actions = { { name = "open_site", icon = "open_in_new", label = "SubSource API docs sayfasını aç" } },
             },
             {
-                title = "Anizium oturumu gir (anime altyazısı)",
-                ass_safe_title = "{\\1c&HFF88CC&}Anizium oturumu gir (anime altyazısı)",
-                hint = anizium_ok and "girildi · yeniden dene" or "user-session gerekir",
-                ass_safe_hint = anizium_ok and "{\\1a&H00&\\1c&H70EE80&}girildi · yeniden dene" or "{\\1a&H25&\\1c&H80C8FF&}x.anizium.co giriş yap · user-session gir",
+                title = "Anizium oturumu (isteğe bağlı)",
+                ass_safe_title = "{\\1c&HFF88CC&}Anizium oturumu (isteğe bağlı)",
+                hint = anizium_ok and "özel oturum ayarlı" or "paket varsayılanı etkin",
+                ass_safe_hint = anizium_ok and "{\\1a&H00&\\1c&H70EE80&}özel oturum ayarlı" or "{\\1a&H00&\\1c&H70EE80&}giriş yapmadan kullan",
                 icon = "key",
                 value = "cfg_anizium",
                 keep_open = true,

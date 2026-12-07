@@ -4,7 +4,8 @@ Anizium (api.anizium.co) — Yalnızca altyazı sağlayıcısı (video akışı/
 Eşleşen anime bölümünün Türkçe (.ass/.srt/.vtt) altyazı dosyasını indirir;
 WebVTT gelirse otomatik olarak temiz SRT formatına dönüştürür.
 
-Not: /anime/source ucu Anizium oturumu gerektirir (trsub.conf: anizium_session=).
+Oturum: Cloudstream eklentisinin paketlenmiş user-session başlığı varsayılan kullanılır;
+401 durumunda kullanıcı kendi değerini trsub.conf: anizium_session= alanından verebilir.
 """
 from datetime import datetime, timedelta, timezone
 import os
@@ -13,12 +14,17 @@ import re
 import time
 import urllib.parse
 
-from core import HttpError, ProviderError, SkipProvider, title_matches
+from core import HttpError, ProviderError, title_matches
 
 NAME = "anizium"
 LABEL = "Anizium"
 API_BASE = "https://api.anizium.co"
 WEB_BASE = "https://x.anizium.co"
+# Public fallback user-session header bundled by the upstream Cloudstream plugin.
+# It lets the adapter work without asking users to extract a browser session;
+# users can override it in trsub.conf if Anizium rotates/rejects this value.
+DEFAULT_SESSION = "01570d01545f55510102040f525d390e00094f0556514e2d1d5201580100071e030350115a53534c05550f535143455c085c54101215"
+DEFAULT_PROFILE = "null"
 _TOKEN_KEY = "hlxjl1c2w281ax473rt1ofgrvhyjvi"
 _SUB_EXT_RE = re.compile(r"\.(ass|ssa|srt|vtt)(?:\?|$)", re.I)
 
@@ -54,12 +60,10 @@ def _headers(cfg, with_session=False):
         "Accept": "application/json",
     }
     if with_session:
-        sess = (cfg.get("anizium_session") or "").strip()
-        if sess:
-            h["user-session"] = sess
-        prof = (cfg.get("anizium_profile") or "").strip()
-        if prof:
-            h["user-profile"] = prof
+        sess = (cfg.get("anizium_session") or "").strip() or DEFAULT_SESSION
+        h["user-session"] = sess
+        prof = (cfg.get("anizium_profile") or "").strip() or DEFAULT_PROFILE
+        h["user-profile"] = prof
     return h
 
 
@@ -68,7 +72,7 @@ def _api_json(http, url, cfg):
         return http.get_json(url, headers=_headers(cfg, with_session=True))
     except HttpError as e:
         if e.code == 401:
-            raise AniziumSessionError("Anizium user-session geçersiz veya süresi dolmuş (401) — yeni user-session gir")
+            raise AniziumSessionError("Anizium oturumu reddedildi (401) — paket varsayılanı çalışmadı; kendi user-session değerini gir")
         raise
 
 
@@ -236,11 +240,6 @@ def _source_url(base, episode_id, server, season, episode, premium):
 
 
 def search(http, q, cfg):
-    session = (cfg.get("anizium_session") or "").strip()
-    if not session:
-        raise SkipProvider(
-            "Anizium oturumu yok — x.anizium.co giriş yapıp user-session değerini trsub.conf: anizium_session= alanına gir"
-        )
     if not (q.title or "").strip():
         return []
 

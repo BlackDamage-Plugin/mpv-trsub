@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.1.2)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.1.3)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -36,14 +36,14 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 | **turkcealtyazi.org** | hayır | Bazı ağlarda DNS/erişim engeli olabilir; DoH/proxy denenebilir |
 | **YIFY Subtitles** | hayır | Filmler için Türkçe altyazı araması |
 | **Gestdown / Addic7ed** | hayır | Dizilerde bölüm altyazısı araması |
-| **Anizium** | evet, x.anizium.co `user-session` | Yalnız anime altyazısı; kaynak cevabındaki altyazı URL'lerini işler, video akışını/indirmez; VTT → SRT, ASS/SSA korunur |
+| **Anizium** | hayır (paket varsayılanı) | Oturumsuz varsayılanla dener; 401 olursa özel `user-session` eklenebilir. Yalnız anime altyazısı; video indirmez; VTT → SRT, ASS/SSA korunur |
 | **OpenSubtitles v3** | hayır | Anahtarsız arama; kişisel anahtarla REST v1 seçilebilir |
 | **SubDL** | evet, ücretsiz ([anahtar](https://subdl.com/panel/api)) | Anahtar yoksa ayarlardan ekle; 401/erişim durumu gerçek yanıta göre gösterilir |
 | **SubSource** | evet, kişisel ([API bilgisi](https://subsource.net/api-docs)) | Deneysel: mock testli, gerçek API araması/indirmesi henüz doğrulanmadı |
 | **SubtitleCat** | hayır | Sonuçların bir bölümü makine çevirisi olabilir; `[MT]` etiketi kullanılır |
 | **Yerel paket önbelleği** | — | İndirilmiş sezon paketlerinin diğer bölümleri, kaynağa tekrar gitmeden |
 
-**Önemli:** Adapter'ın listede olması kaynağın her ağda çalıştığı veya bugün canlı doğrulandığı anlamına gelmez; site/API, bölge ve oturum durumuna bağlıdır. Anizium protokolü Cloudstream DEX'inde incelendi ve sahte HTTP testleriyle doğrulandı; bu entegrasyonun canlı API/indirme akışı burada doğrulanmadı. Anizium'da `user-session` yoksa sağlayıcı atlanır; 401 yanıtı oturumun yenilenmesini ister. Kaynak isteği, eklentinin kullandığı plan ve 1/2/4 sunucu seçeneklerini dener, yalnız altyazı nesnelerini çıkarır ve video URL'lerine istek yapmaz. SubSource özellikle deneysel ve yalnız mock testlidir. API anahtarları ve oturum belirteci `script-opts/trsub.conf` içinde düz metin saklanır; dosyayı paylaşmadan önce bunları sil.
+**Önemli:** Adapter'ın listede olması kaynağın her ağda çalıştığı veya bugün canlı doğrulandığı anlamına gelmez; site/API, bölge ve oturum durumuna bağlıdır. Anizium protokolü Cloudstream DEX'inde incelendi ve sahte HTTP testleriyle doğrulandı; bu entegrasyonun canlı API/indirme akışı burada doğrulanmadı. Anizium, kaynak Cloudstream eklentisindeki paketlenmiş varsayılan `user-session` ile kullanıcı girişi olmadan denenir; HTTP 401 alırsa kullanıcı kendi oturumunu isteğe bağlı olarak girebilir. Kaynak isteği, eklentinin kullandığı plan ve 1/2/4 sunucu seçeneklerini dener, yalnız altyazı nesnelerini çıkarır ve video URL'lerine istek yapmaz. SubSource özellikle deneysel ve yalnız mock testlidir. API anahtarları ve oturum belirteci `script-opts/trsub.conf` içinde düz metin saklanır; dosyayı paylaşmadan önce bunları sil.
 
 **Etkin listeden çıkarılanlar:** AniSub (taşınma/bakım), PlanetDP (statik arşiv), Onsraman otomatik araması (REST ve RSS bot koruması/403) ve Podnapisi (bu ağda DNS/erişim engeli). Boş hata satırı üretmemeleri için sağlayıcı kayıtlarından kaldırıldılar.
 
@@ -55,7 +55,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 3. **Tek tık EXE:** Başarılı Windows CI çalışması `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` üretir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
    Manuel kurulumda `scripts\trsub` klasörünü (içindeki `main.lua` ile birlikte) `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy. Eski `scripts\trsub.lua` / `scripts\uosc.lua` shim dosyalarını kullanma; gerçek mpv bunları otomatik yüklerken çakışabilir.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
-4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
+4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, isteğe bağlı Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
 5. mpv.net'i yeniden başlatıp bir film aç. Hata/servis durumları menüde görünür kalır; çözülebilir ayarlar aynı menüden yapılır.
 
 Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. Eski tek dosyalı shim'leri (`scripts/trsub.lua`, `scripts/uosc.lua`) kullanma. RAR için `unrar` veya `7z`.
@@ -75,7 +75,7 @@ Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/t
 | **Diğer işlemler → Yeniden ara** | Tüm etkin kaynakları yeniden tarar; açıklama ikon üzerine gelince görünür |
 | Fareyle **Ağ / API ayarları** | API anahtarlarını, Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle; site bağlantıları alt menüdeki ikonlardadır |
 | `h` / `v` | SubDL / OpenSubtitles API anahtarını gir ve kaydet |
-| **Ağ / API ayarları → Anizium** | x.anizium.co hesabının `user-session` değerini gir; anime altyazısı için yeniden dene |
+| **Ağ / API ayarları → Anizium** | Varsayılan oturum 401 verirse kendi `user-session` değerini gir |
 | **Ağ / API ayarları → SubSource** | Kişisel SubSource API anahtarını gir; test et |
 | `o` | Altyazının sayfasını tarayıcıda aç (site otomatik indirmeye izin vermezse) |
 | `a` | En yüksek puanlıyı indir |

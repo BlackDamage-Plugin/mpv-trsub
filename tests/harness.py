@@ -411,6 +411,7 @@ def main():
     assert subdl.get("actions", [{}])[0].get("name") == "open_site"
     anizium_setting = next(item for item in settings["items"] if item.get("value") == "cfg_anizium")
     assert "Anizium" in anizium_setting.get("title", "") and anizium_setting.get("actions", [{}])[0].get("name") == "open_site"
+    assert anizium_setting.get("hint") == "paket varsayılanı etkin", "Anizium oturumsuz varsayılanı menüde görünmeli"
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual", "action": "open_search"}))
     search_cmd = fake.commands[-1]
     search_menu = json.loads(search_cmd[3])

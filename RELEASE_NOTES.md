@@ -1,21 +1,20 @@
-# mpv-trsub v1.1.2
+# mpv-trsub v1.1.3
 
 ## Türkçe
 
-Anizium anime altyazı entegrasyonu, kaynak Cloudstream eklentisinin istek akışına göre tamamlandı. `v1.1.1` mpv/mpv.net shim düzeltmesi ve `v1.1.0` YIFY Subtitles / Gestdown sağlayıcıları da dahildir.
+Anizium artık Cloudstream eklentisinde paketlenmiş `user-session` varsayılanıyla giriş istemeden denenir. Kullanıcı oturumu yalnız varsayılan reddedilirse isteğe bağlı olarak girilebilir. `v1.1.2` Anizium altyazı uyarlaması, `v1.1.1` mpv/mpv.net shim düzeltmesi ve YIFY Subtitles / Gestdown sağlayıcıları dahildir.
 
 ### Bu sürümde
 
-- **Anizium (`anizium`)**: Cloudstream eklentisinin arama, anime ayrıntısı ve `/anime/source` akışı incelenerek uyarlama yapıldı. Bölüm planı ve 1/2/4 kaynak sunucuları kullanılır.
-- Anizium `user-session` değeri ayarlar menüsünden girilebilir; eksik oturum sağlayıcıyı atlar, 401 ise yenileme yönlendirmesi verir.
-- Yalnız HTTPS Türkçe altyazı bağlantıları indirilir. Video akışı/indirmesi yapılmaz. `.srt`, `.ass` ve `.ssa` korunur; `.vtt`, `.srt` biçimine çevrilir.
-- Belirsiz başlık aramalarında rastgele ilk bölüm seçilmez.
-- **YIFY Subtitles** ve **Gestdown / Addic7ed** sağlayıcıları ile `v1.1.1` kurulum shim temizliği korunmuştur.
+- Anizium `user-session` varsayılanı sağlayıcıya eklendi; boş `anizium_session` artık sağlayıcıyı atlamaz.
+- Varsayılan oturum 401 ile reddedilirse Anizium ayarından özel `user-session` girilebilir.
+- Anizium yalnız HTTPS Türkçe altyazı bağlantılarını indirir, video akışına/indirmesine dokunmaz; `.vtt` → `.srt` dönüşümü ve `.ass` / `.ssa` desteği korunur.
 
 ### Doğrulama ve sınırlar
 
-- Anizium için mock HTTP birim testleri; mevcut Python testleri ve Lua harness çalıştırılır.
-- Anizium canlı API/indirme akışı bu sürüm çalışmasında doğrulanmış değildir.
+- Varsayılan oturumun tüm Anizium API çağrılarına eklendiği mock HTTP testleriyle doğrulanır.
+- Python testleri, Lua harness ve Windows kurulum/kaldırma smoke testleri çalıştırılır.
+- Anizium canlı API/indirme akışı bu sürüm çalışmasında doğrulanmış değildir; varsayılan oturumun geçerliliği servis tarafından değiştirilebilir.
 
 ### İndirilebilir dosyalar
 
@@ -26,20 +25,19 @@ Anizium anime altyazı entegrasyonu, kaynak Cloudstream eklentisinin istek akı�
 
 ## English
 
-Completes the Anizium anime subtitle integration against the request flow found in the source Cloudstream plugin. Includes the `v1.1.1` mpv/mpv.net shim fix and the YIFY Subtitles / Gestdown providers from `v1.1.0`.
+Anizium now tries the `user-session` fallback bundled in the Cloudstream plugin, without asking users to log in first. A personal session can optionally be entered if the fallback is rejected. Includes the `v1.1.2` Anizium subtitle adapter, the `v1.1.1` mpv/mpv.net shim fix, and YIFY Subtitles / Gestdown.
 
 ### What's new
 
-- **Anizium (`anizium`)**: Adapter follows the plugin's search, anime-details, and `/anime/source` flow, including its episode plan and source server IDs 1/2/4.
-- Configure the Anizium `user-session` in the settings menu. A missing session cleanly skips the provider; HTTP 401 requests a refreshed session.
-- Downloads only HTTPS Turkish subtitle URLs; it never streams or downloads video. `.srt`, `.ass`, and `.ssa` are preserved; `.vtt` is converted to `.srt`.
-- Ambiguous title-only searches do not silently select the first episode.
-- Retains **YIFY Subtitles**, **Gestdown / Addic7ed**, and the `v1.1.1` installer cleanup for old loader shims.
+- Added the upstream-bundled Anizium `user-session` fallback; an empty `anizium_session` no longer skips the provider.
+- If the fallback receives HTTP 401, users can configure a personal `user-session` in Anizium settings.
+- Anizium still downloads only HTTPS Turkish subtitle URLs, never video; `.vtt` → `.srt` conversion and `.ass` / `.ssa` support are retained.
 
 ### Verification and limitations
 
-- Anizium mock HTTP unit tests, the existing Python suite, and Lua harness are run for this release.
-- Anizium's live API/download flow has not been verified in this release work.
+- Mock HTTP tests verify that the fallback session is attached to Anizium API calls.
+- Python tests, Lua harness, and Windows install/uninstall smoke tests are run.
+- Anizium's live API/download flow has not been verified in this release work; the service may rotate or reject its bundled default session.
 
 ### Downloads
 

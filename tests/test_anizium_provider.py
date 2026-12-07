@@ -7,7 +7,7 @@ BACKEND = os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts", "t
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
 
-from core import HttpError, ProviderError, SkipProvider, parse_media
+from core import HttpError, ProviderError, parse_media
 from providers import anizium
 
 
@@ -58,12 +58,17 @@ def episode_responses(source=None):
 
 
 class AniziumProviderTests(unittest.TestCase):
-    def test_missing_session_is_skipped_without_network_requests(self):
-        http = FakeHttp()
+    def test_bundled_default_session_works_without_user_configuration(self):
+        http = FakeHttp(json_map=episode_responses())
         query = parse_media({"filename": "Frieren.S01E01.1080p.mkv"})
-        with self.assertRaises(SkipProvider):
-            anizium.search(http, query, {})
-        self.assertEqual(http.calls, [])
+
+        items = anizium.search(http, query, {})
+
+        self.assertEqual(len(items), 1)
+        api_calls = [call for call in http.calls if "api.anizium.co" in call[1]]
+        self.assertGreaterEqual(len(api_calls), 5)
+        self.assertTrue(all(call[2].get("user-session") == anizium.DEFAULT_SESSION for call in api_calls))
+        self.assertTrue(all(call[2].get("user-profile") == "null" for call in api_calls))
 
     def test_search_uses_source_servers_and_returns_turkish_subtitles_only(self):
         http = FakeHttp(json_map=episode_responses())
@@ -137,7 +142,7 @@ class AniziumProviderTests(unittest.TestCase):
             raise_map={"/anime/source": HttpError(401, "https://api.anizium.co/anime/source")},
         )
         query = parse_media({"filename": "Frieren.S01E01.mkv"})
-        with self.assertRaisesRegex(ProviderError, "user-session.*401"):
+        with self.assertRaisesRegex(ProviderError, "401.*user-session"):
             anizium.search(http, query, {"anizium_session": "expired"})
 
     def test_control_header_shape_is_stable_for_fixed_inputs(self):

@@ -175,7 +175,7 @@ def cmd_providers(req):
 
 def cmd_set_option(req):
     """Persist an interactive setup value without rewriting unrelated mpv options."""
-    allowed = {"subdl_api_key", "subsource_api_key", "opensubtitles_api_key", "opensubtitles_username",
+    allowed = {"subdl_api_key", "subsource_api_key", "anizium_session", "opensubtitles_api_key", "opensubtitles_username",
                "opensubtitles_password", "proxy", "dns_over_https"}
     name = str(req.get("option") or "")
     value = str(req.get("value") or "")

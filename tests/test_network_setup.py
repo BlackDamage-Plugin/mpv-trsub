@@ -97,6 +97,23 @@ class NetworkSetupTests(unittest.TestCase):
             self.assertIn("subdl_api_key=existing", contents)
             self.assertIn("subsource_api_key=personal-key", contents)
 
+    def test_anizium_session_is_allowed_and_saved_as_a_private_setting(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config_dir = os.path.join(temp, "script-opts")
+            os.makedirs(config_dir)
+            config_path = os.path.join(config_dir, "trsub.conf")
+            result = cmd_set_option({
+                "option": "anizium_session", "value": "session-token", "config_path": config_path,
+            })
+            self.assertTrue(result["ok"], result)
+            with open(config_path, encoding="utf-8") as f:
+                self.assertIn("anizium_session=session-token", f.read())
+
+            bad = cmd_set_option({
+                "option": "anizium_session", "value": "one\ntwo", "config_path": config_path,
+            })
+            self.assertFalse(bad["ok"])
+
     def test_proxy_and_doh_values_are_validated(self):
         with tempfile.TemporaryDirectory() as temp:
             config_path = os.path.join(temp, "script-opts", "trsub.conf")

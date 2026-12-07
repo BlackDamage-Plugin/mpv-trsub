@@ -3,7 +3,7 @@
 Film, dizi veya animeyi açtığın anda arka planda **bütün Türkçe altyazı sitelerini aynı anda tarar**,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
 videonun yanına `<dosya adı>.tr.srt` olarak kaydeder ve **anında yükler**. Yeterince iyi eşleşme varsa
-(aynı sürüm / doğru bölüm) sen hiçbir şey yapmadan otomatik indirip yükler.
+(aynı sürüm / doğru bölüm) sen hiçbir şey yapmadan otomatik indirip yükler. Sorun yaşayan kaynaklar menüde **görünür kalır**; hata satırını tıkla veya seçip Enter'a basarak ilgili ayarı aç, API anahtarını gir veya DNS/proxy çözümünü yapılandır. Servis tarafı gerçekten kapalıysa sebebi yine görünür.
 
 ```
 TR Altyazı  Ballerina (2025)  · 14 sonuç
@@ -28,12 +28,12 @@ Enter: indir+yükle · o: sayfayı aç · a: en iyisi · r: yeniden ara · /: el
 
 | Site | Anahtar gerekir mi | Not |
 |---|---|---|
-| **turkcealtyazi.org** | hayır | En büyük Türkçe arşiv. Türkiye'de BTK engelli → DNS değiştir / proxy (aşağıda) |
-| **planetdp.org** | hayır | Eski DivXPlanet ekibi |
-| **SubDL** | evet, ücretsiz ([subdl.com/panel/api](https://subdl.com/panel/api)) | Onsraman dahil çoğu çevirmen buraya da yüklüyor |
-| **OpenSubtitles.com** | evet, ücretsiz ([consumers](https://www.opensubtitles.com/consumers)) + indirme için hesap | Dosya hash'iyle birebir eşleşme bulabilir |
-| **Onsraman** (blog) | hayır | BluRay / WEB / REMUX'a ayrı senkronlu çeviriler, OneDrive .rar → 7-Zip gerekir |
-| **Podnapisi** | hayır | |
+| **turkcealtyazi.org** | hayır | DNS sorunu varsa uygulama DoH kullanır; ayrıca proxy ayarlanabilir |
+| **planetdp.org** | hayır | Eski DivXPlanet ekibi; servis kapalıysa durum satırı görünür kalır |
+| **SubDL** | evet, ücretsiz ([API anahtarı](https://subdl.com/panel/api)) | Eksik anahtar satırına tıkla/Enter veya `h` ile gir; kaydedip otomatik tekrar dener |
+| **OpenSubtitles.com** | anahtarsız arama; anahtar önerilir | Satırdaki Enter veya `v` ile API anahtarı girilebilir |
+| **Onsraman** (blog) | hayır | WordPress bot koruması varsa satırda hata görünür; `.rar` için 7-Zip gerekir |
+| **Podnapisi** | hayır | DNS-over-HTTPS/proxy ile tekrar denenebilir |
 | **SubtitleCat** | hayır | Çoğu **makine çevirisi**; `[MT]` etiketiyle listelenir, puanı düşürülür |
 | **Yerel paket önbelleği** | — | İndirdiğin sezon paketlerinin diğer bölümleri, siteye gitmeden anında |
 
@@ -49,8 +49,8 @@ Enter: indir+yükle · o: sayfayı aç · a: en iyisi · r: yeniden ara · /: el
    Elle yapmak istersen: `scripts\trsub` klasörünü `%APPDATA%\mpv.net\scripts\` içine,
    `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine kopyala.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
-4. `script-opts\trsub.conf`'u Not Defteri ile aç, SubDL / OpenSubtitles anahtarlarını yapıştır (isteğe bağlı ama önerilir).
-5. mpv.net'i yeniden başlat, bir film aç. Sağ altta "Türkçe altyazı aranıyor… (8 site)" yazısı çıkar.
+4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; hata veren kaynak satırını tıkla veya oklarla seçip Enter'a bas. SubDL anahtarı `h`, OpenSubtitles anahtarı `v`, DNS-over-HTTPS `d`, HTTP proxy `p` ile de girilebilir. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir ve kaynaklar otomatik yeniden denenir.
+5. mpv.net'i yeniden başlatıp bir film aç. Hata/servis durumları menüde görünür kalır; çözülebilir ayarlar aynı menüden yapılır.
 
 Linux/macOS (mpv): `scripts/trsub` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. RAR için `unrar` veya `7z`.
 
@@ -62,7 +62,10 @@ Linux/macOS (mpv): `scripts/trsub` → `~/.config/mpv/scripts/`, `script-opts/tr
 | `Ctrl+Shift+T` | Yeniden ara |
 | `Ctrl+Alt+T` | En iyi sonucu indir ve yükle |
 | Menüde `↑ ↓` / `PgUp PgDn` | Gezin |
-| `Enter` | Seçili altyazıyı indir + yükle |
+| `Enter` | Seçili altyazıyı indir + yükle; hata satırında ilgili ayarı aç |
+| Fare ile hata satırına tıkla | API anahtarı / DNS / proxy düzeltme akışını aç |
+| `h` / `v` | SubDL / OpenSubtitles API anahtarını gir ve kaydet |
+| `d` / `p` | DNS-over-HTTPS sağlayıcısını / HTTP proxy'yi ayarla |
 | `o` | Altyazının sayfasını tarayıcıda aç (site otomatik indirmeye izin vermezse) |
 | `a` | En yüksek puanlıyı indir |
 | `r` | Yeniden ara |
@@ -93,8 +96,7 @@ insan çevirisi siteleri küçük bonus. Yani 60+ "aynı sürüm", 45 civarı "d
 
 - **"Python bulunamadı"** → python.org'dan kur, PATH'e ekle; ya da `trsub.conf`'a `python_path=C:\...\python.exe` yaz.
 - **Her aramada siyah konsol penceresi açılıp kapanıyor** → `python_path=pythonw`.
-- **turkcealtyazi "DNS çözülemedi"** → BTK engeli. Windows 11: Ayarlar → Ağ → Wi-Fi/Ethernet → DNS → Elle → `1.1.1.1` / `8.8.8.8`,
-  "DNS üzerinden HTTPS: Açık". Hâlâ olmuyorsa VPN veya `trsub.conf`'a `proxy=http://127.0.0.1:PORT`.
+- **Bir sağlayıcıda "DNS çözülemedi"** → hata satırına tıkla/Enter ve `cloudflare` veya `google` DoH seç (varsayılan Cloudflare); `d` kısayolu da açar. Bu uygulama içi çözüm OS DNS'ini değiştirmez. Hâlâ erişilemiyorsa `p` ile HTTP proxy gir veya sistem DNS'ini `1.1.1.1` / `8.8.8.8` yap.
 - **"Cloudflare doğrulaması"** → o siteyi tarayıcıda bir kez aç, ya da menüde `o` ile sayfayı aç ve elle indir.
 - **"RAR açılamadı"** → 7-Zip kur.
 - **Bir site hep 0 sonuç veriyor** → site HTML'ini değiştirmiş olabilir; `python "%APPDATA%\mpv.net\scripts\trsub\backend\trsub.py" selftest`

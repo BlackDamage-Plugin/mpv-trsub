@@ -41,6 +41,7 @@ class FakeMpv:
         self.overlay_data = []
         self.commands = []
         self.subprocess_log = []
+        self.input_requests = []
 
     # ---- kuyruk / zamanlayıcı ----
     def later(self, delay, fn, *args):
@@ -258,6 +259,8 @@ def build_runtime(fake):
     reg("mp.utils", utils)
     reg("mp.msg", msg)
     reg("mp.options", options)
+    input_module = L.table(get=lambda opts: fake.input_requests.append(opts), terminate=lambda: None)
+    reg("mp.input", input_module)
     return L
 
 
@@ -286,7 +289,7 @@ def main():
         json.dump({"title": "Sousou no Frieren", "season": 1, "provider": "subdl", "provider_label": "SubDL"}, f)
 
     with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
-        f.write("providers=cache,turkcealtyazi\nauto_download=best\ndebug=yes\n")
+        f.write("providers=cache,turkcealtyazi,subdl\nauto_download=best\ndebug=yes\n")
 
     props = {
         "path": video, "filename": os.path.basename(video), "media-title": os.path.basename(video),
@@ -318,10 +321,12 @@ def main():
     fake.run()
     last = [d for d in fake.overlay_data if d][-1]
     print(strip_ass(last))
-    assert "Yerel" in last and "TürkçeAltyazı" in last
+    menu_text = strip_ass(last)
+    assert "Yerel" in menu_text and "TürkçeAltyazı" in menu_text
+    assert "API anahtarı yok" in menu_text and "AniSub" not in menu_text, "kaynak durumları kayboldu veya varsayılanlar değişti"
 
     print("\n== menüde gezinme + enter ==")
-    fake.forced["trsub-m-down"][1]()
+    fake.forced["trsub-m-home"][1]()
     fake.forced["trsub-m-enter"][1]()
     fake.run()
     print("  son OSD:", fake.osd_log[-1])
@@ -332,6 +337,19 @@ def main():
     last = strip_ass([d for d in fake.overlay_data if d][-1])
     print(last)
     assert "E06" in last
+
+    # API anahtarı isteyen satıra tıklamak gerçek mp.input akışını açar.
+    fake.props["mouse-pos"] = {"x": 200, "y": 135}  # listede SubDL satırı
+    fake.forced["trsub-m-mouse"][1]()
+    assert fake.input_requests, "SubDL API anahtarı için giriş istemi açılmadı"
+    prompt_options = lua_to_py(L, fake.input_requests[-1])
+    input_prompt = prompt_options.get("prompt", "")
+    assert "SubDL" in input_prompt and "API anahtarı" in input_prompt
+    # Boş değerle kaydetme akışını doğrula (gerçek anahtar olmadan dış API'ye çıkmaz).
+    prompt_options["submit"]("")
+    fake.run()
+    saved_config = open(os.path.join(conf_home, "script-opts", "trsub.conf"), encoding="utf-8").read()
+    assert "subdl_api_key=" in saved_config, "API anahtarı ayarı mpv config dosyasına yazılmadı"
 
     log = open(os.path.join(conf_home, "trsub.log"), encoding="utf-8").read()
     print("\n== trsub.log (son 12 satır) ==")

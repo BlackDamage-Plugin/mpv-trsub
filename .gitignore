@@ -3,3 +3,7 @@ __pycache__/
 *.pyo
 .DS_Store
 Thumbs.db
+trsub.log
+trsub_cache/
+imdb_cache.json
+opensubtitles_token.json

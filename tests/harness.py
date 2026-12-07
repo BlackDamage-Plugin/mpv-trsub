@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import shutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -227,6 +228,8 @@ def build_runtime(fake):
         add_periodic_timer=add_periodic_timer, create_osd_overlay=create_osd_overlay,
         register_script_message=register_script_message, abort_async_command=lambda h: None,
         get_script_directory=lambda: SCRIPT_DIR,
+        # v2: main.lua istek dosyası adını mp.get_time() ile türetiyor (write_req_file)
+        get_time=lambda: time.monotonic(),
     )
     msg = L.table(info=lambda *a: None, warn=lambda *a: None, error=lambda *a: None, verbose=lambda *a: None, debug=lambda *a: None)
 

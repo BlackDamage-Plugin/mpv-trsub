@@ -43,7 +43,7 @@ def search(http, q, cfg):
         for fn in sorted(os.listdir(pdir)):
             if os.path.splitext(fn)[1].lower() not in SUB_EXTS:
                 continue
-            se, ep = episode_in_name(fn)
+            se, ep = episode_in_name(fn, allow_bare=True)
             if q.episode is not None:
                 if ep != q.episode:
                     continue

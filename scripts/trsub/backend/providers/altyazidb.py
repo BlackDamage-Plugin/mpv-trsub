@@ -74,11 +74,10 @@ def search(http, q, cfg):
                 continue
             if re.fullmatch(r"\d+(\.\d+)?", p):
                 continue
-            if re.search(r"(?i)(web-?dl|webrip|bluray|bdrip|remux|hdtv|1080p|2160p|720p|480p|4k|x264|x265|hevc|amzn|atvp|nf|dsnp)", p):
+            if re.search(r"(?i)(web-?dl|webrip|bluray|bdrip|remux|hdtv|dvd-?rip|1080p|2160p|720p|480p|4k|x264|x265|hevc|amzn|atvp|nf|dsnp|\bweb\b)", p):
                 continue
-            if not author and len(p) <= 28:
+            if len(parts) >= 2 and not author and len(p) <= 24:
                 author = p
-                break
 
         if fps is None:
             fm = re.search(r"\b(23\.976|23\.98|24\.000|25\.000|29\.97|24|25)\s*fps\b", label, re.I)

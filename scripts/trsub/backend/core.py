@@ -448,23 +448,34 @@ def group_of(base):
     return ""
 
 
-def episode_in_name(name):
-    """Bir dosya adından (sezon, bölüm) çıkar — paket içi dosya eşleştirmek için."""
-    s = name.replace("_", " ")
+_MEDIA_EXT_RE = re.compile(r"\.(?:srt|ass|ssa|vtt|sub|mkv|mp4|avi|mov|wmv|m4v|ts|webm|zip|rar|7z)$", re.I)
+_TECH_NUM_RE = re.compile(
+    r"(?i)(?:\b(?:2160|1080|720|576|480)[pi]\b|\b(?:x|h)\.?(?:264|265)\b|\b(?:8|10)bit\b"
+    r"|\b(?:ddp?|ac|aac|dts|eac)\d(?:\.\d)?\b|\b\d{1,2}\.\d{1,3}\b|\b(?:19|20)\d{2}\b)"
+)
+
+
+def episode_in_name(name, allow_bare=False):
+    """Bir dosya adından (sezon, bölüm) çıkar.
+    allow_bare=True yalnızca arşiv içi dosya eşleştirme için çıplak 2-3 haneli sayıya izin verir."""
+    s = (name or "").replace("_", " ")
+    stem = _MEDIA_EXT_RE.sub("", s)
     for rx in SE_RES:
-        m = rx.search(s)
+        m = rx.search(stem)
         if m:
             return to_int(m.group(1)), to_int(m.group(2))
-    m = ANIME_RE.match(os.path.splitext(s)[0])
+    m = ANIME_RE.match(stem)
     if m:
         return None, to_int(m.group("ep"))
     for rx in EP_ONLY_RES:
-        m = rx.search(s)
+        m = rx.search(stem)
         if m:
             return None, to_int(m.group(1))
-    m = re.search(r"(?<![0-9])(\d{2,3})(?![0-9])", os.path.splitext(s)[0])
-    if m:
-        return None, to_int(m.group(1))
+    if allow_bare:
+        cleaned = _TECH_NUM_RE.sub(" ", stem)
+        m = re.search(r"(?<![A-Za-z0-9.])(\d{2,3})(?![A-Za-z0-9.])", cleaned)
+        if m:
+            return None, to_int(m.group(1))
     return None, None
 
 
@@ -960,7 +971,7 @@ def pick_subtitle_files(files, q):
         ext = os.path.splitext(n)[1].lower()
         sc += {".srt": 30, ".ass": 25, ".ssa": 20, ".vtt": 10, ".sub": 0}.get(ext, 0)
         if q.episode is not None:
-            se, ep = episode_in_name(n)
+            se, ep = episode_in_name(n, allow_bare=True)
             if ep == q.episode and (se is None or q.season is None or se == q.season):
                 sc += 100
             elif ep is not None:

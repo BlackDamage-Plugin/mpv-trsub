@@ -137,6 +137,13 @@ end
 -- ---------------------------------------------------------------------------
 -- durum
 -- ---------------------------------------------------------------------------
+local SCRIPT_NAME = (mp.get_script_name and mp.get_script_name()) or "trsub"
+local UOSC_ACTIVE = false
+mp.register_script_message("uosc-version", function(ver)
+    UOSC_ACTIVE = true
+    dbg("uosc algılandı: v" .. tostring(ver))
+end)
+
 local S = {
     gen = 0,            -- her dosya için artar; eski geri çağrıları yok saymak için
     media = nil,
@@ -150,6 +157,7 @@ local S = {
     menu_open = false,
     sel = 1,
     rows = {},
+    uosc_items = {},
     downloading = false,
     timeout_timer = nil,
 }
@@ -416,8 +424,202 @@ local function clamp_sel()
     S.sel_item = S.rows[S.sel].item
 end
 
+-- ---------------------------------------------------------------------------
+-- uosc yerel tıklanabilir menü (uosc kuruluysa otomatik kullanılır)
+-- ---------------------------------------------------------------------------
+local function uosc_item_hint(it)
+    local parts = {}
+    parts[#parts + 1] = string.format("%dp", tonumber(it.score) or 0)
+    if it.fps then parts[#parts + 1] = tostring(it.fps) .. "fps" end
+    if it.author and it.author ~= "" then parts[#parts + 1] = trunc(it.author, 16) end
+    if it.season or it.episode then
+        parts[#parts + 1] = string.format("S%02dE%02d", tonumber(it.season) or 0, tonumber(it.episode) or 0)
+    end
+    local flags = {}
+    if it.pack then flags[#flags + 1] = "PAKET" end
+    if it.hi then flags[#flags + 1] = "HI" end
+    if it.machine then flags[#flags + 1] = "MT" end
+    if it.hash_match then flags[#flags + 1] = "HASH" end
+    if it.browser_only then flags[#flags + 1] = "TARAYICI" end
+    if it.downloaded then flags[#flags + 1] = "✓" end
+    if #flags > 0 then parts[#parts + 1] = "[" .. table.concat(flags, ",") .. "]" end
+    return table.concat(parts, " · ")
+end
+
+local function build_uosc_menu()
+    S.uosc_items = {}
+    local best, total = best_item()
+    local title = S.display ~= "" and S.display or (S.media and S.media.filename or "")
+    local footnote
+    if S.downloading then
+        footnote = "⏳ Altyazı indiriliyor ve yükleniyor…"
+    elseif S.running > 0 then
+        footnote = string.format("Aranıyor… (%d site bekleniyor) · Tıkla: indir+yükle", S.running)
+    else
+        footnote = string.format("%d sonuç · Tıkla: indir+yükle · Sağ ikon: sayfayı aç", total)
+    end
+
+    local items = {}
+    if best then
+        items[#items + 1] = {
+            title = "En iyi eşleşmeyi indir & yükle",
+            hint = string.format("[%s] %dp", best.label or LABELS[best.provider] or best.provider or "?", tonumber(best.score) or 0),
+            icon = "bolt",
+            bold = true,
+            value = "best",
+            keep_open = false,
+        }
+    end
+    items[#items + 1] = {
+        title = "Elle başlık ara…",
+        hint = "Film / Dizi / Anime adı yaz",
+        icon = "search",
+        value = "manual",
+        keep_open = true,
+    }
+    items[#items + 1] = {
+        title = "Yeniden ara",
+        hint = S.running > 0 and "aranıyor…" or "Tüm siteleri tekrar tara",
+        icon = "refresh",
+        value = "research",
+        keep_open = true,
+    }
+
+    local idx = 0
+    local others = {}
+    local first_section = true
+    for _, p in ipairs(enabled_providers()) do
+        local r = S.results[p]
+        local label = LABELS[p] or p
+        if r then
+            label = r.label or label
+            local list = r.results or {}
+            if #list > 0 then
+                items[#items + 1] = {
+                    title = string.format("%s (%d)", label, r.total or #list),
+                    icon = "subtitles",
+                    bold = true,
+                    selectable = false,
+                    separator = first_section,
+                }
+                first_section = false
+                for _, it in ipairs(list) do
+                    idx = idx + 1
+                    local key = "item_" .. idx
+                    S.uosc_items[key] = it
+                    local ico = "subtitles"
+                    if it.downloaded then ico = "check_circle"
+                    elseif it.browser_only then ico = "open_in_browser"
+                    elseif it.pack then ico = "inventory_2" end
+                    local row = {
+                        title = trunc(it.release or it.title or "?", 70),
+                        hint = uosc_item_hint(it),
+                        icon = ico,
+                        active = it.downloaded == true,
+                        value = key,
+                        keep_open = not o.close_menu_after_download,
+                    }
+                    if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
+                        row.actions = { { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" } }
+                    end
+                    items[#items + 1] = row
+                end
+            else
+                local st = "sonuç yok"
+                local ico = "remove_circle_outline"
+                if r.status == "error" then
+                    st = trunc(r.error or "hata", 55)
+                    ico = "error_outline"
+                elseif r.status == "skipped" then
+                    st = trunc(r.note or "atlandı", 55)
+                    ico = "info_outline"
+                end
+                others[#others + 1] = {
+                    title = label,
+                    hint = st,
+                    icon = ico,
+                    muted = true,
+                    selectable = false,
+                }
+            end
+        elseif S.pending[p] then
+            items[#items + 1] = {
+                title = label,
+                hint = "aranıyor…",
+                icon = "hourglass_top",
+                muted = true,
+                selectable = false,
+                separator = first_section,
+            }
+            first_section = false
+        end
+    end
+
+    if total == 0 and S.running == 0 then
+        items[#items + 1] = {
+            title = "Sonuç bulunamadı — 'Elle başlık ara' ile farklı ad dene",
+            icon = "sentiment_dissatisfied",
+            muted = true,
+            selectable = false,
+            separator = true,
+        }
+    end
+    if #others > 0 then
+        items[#items + 1] = {
+            title = string.format("Diğer kaynaklar (%d)", #others),
+            hint = "durum / atlananlar",
+            icon = "more_horiz",
+            muted = true,
+            separator = true,
+            items = others,
+        }
+    end
+
+    return {
+        type = "trsub-menu",
+        title = "TR Altyazı — " .. trunc(title, 48),
+        footnote = footnote,
+        search_style = "on_demand",
+        callback = { SCRIPT_NAME, "uosc-cb" },
+        items = items,
+    }
+end
+
+local function uosc_push_menu(is_open)
+    local json = utils.format_json(build_uosc_menu())
+    if not json then return end
+    mp.commandv("script-message-to", "uosc", is_open and "open-menu" or "update-menu", json)
+end
+
+local function uosc_open_manual_search()
+    local default = (S.query and S.query.title) or ""
+    if S.query and S.query.year then default = default .. " " .. S.query.year end
+    if S.query and S.query.episode then
+        default = string.format("%s S%02dE%02d", default, tonumber(S.query.season) or 1, tonumber(S.query.episode) or 0)
+    end
+    local menu = {
+        type = "trsub-search",
+        title = "TR Altyazı Ara (ör. Ballerina 2025 / Severance S02E07)",
+        footnote = "Başlığı yazıp Enter'a bas",
+        search_style = "palette",
+        search_submit = true,
+        search_suggestion = default,
+        callback = { SCRIPT_NAME, "uosc-search-cb" },
+        items = {},
+    }
+    local json = utils.format_json(menu)
+    if json then
+        S.menu_open = false
+        mp.commandv("script-message-to", "uosc", "open-menu", json)
+    end
+end
+
 local function render()
     if not S.menu_open then return end
+    if UOSC_ACTIVE then
+        uosc_push_menu(false)
+        return
+    end
     S.rows = build_rows()
     clamp_sel()
     local fs = tonumber(o.font_size) or 20
@@ -514,17 +716,67 @@ end
 local function close_menu()
     if not S.menu_open then return end
     S.menu_open = false
+    if UOSC_ACTIVE then
+        mp.commandv("script-message-to", "uosc", "close-menu", "trsub-menu")
+        return
+    end
     unbind_menu_keys()
     ov:remove()
 end
 _G.trsub_close_menu = close_menu
 
 local function open_menu()
+    if UOSC_ACTIVE then
+        local was_open = S.menu_open
+        S.menu_open = true
+        uosc_push_menu(not was_open)
+        return
+    end
     if S.menu_open then render() return end
     S.menu_open = true
     bind_menu_keys()
     render()
 end
+
+mp.register_script_message("uosc-cb", function(raw)
+    local ev = utils.parse_json(raw or "")
+    if type(ev) ~= "table" then return end
+    if ev.type == "close" then
+        S.menu_open = false
+        return
+    end
+    if ev.type == "activate" then
+        local val = ev.value
+        if val == "best" then
+            _G.trsub_download_best(false)
+        elseif val == "research" then
+            S.display = ""
+            _G.trsub_start_search(true)
+        elseif val == "manual" then
+            uosc_open_manual_search()
+        elseif type(val) == "string" and S.uosc_items[val] then
+            local it = S.uosc_items[val]
+            if ev.action == "open_page" then
+                open_url(it.page or it.url)
+            else
+                _G.trsub_download_item(it, false)
+            end
+        end
+    end
+end)
+
+mp.register_script_message("uosc-search-cb", function(raw)
+    local ev = utils.parse_json(raw or "")
+    if type(ev) ~= "table" then return end
+    if ev.type == "search" then
+        local q = tostring(ev.query or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if q ~= "" then
+            S.display = ""
+            _G.trsub_start_search(true, q)
+            open_menu()
+        end
+    end
+end)
 
 -- ---------------------------------------------------------------------------
 -- indirme
@@ -559,6 +811,7 @@ local function download_item(it, auto)
         if o.close_menu_after_download then close_menu() else render() end
     end, false)
 end
+_G.trsub_download_item = download_item
 
 _G.trsub_download_selected = function()
     local r = S.rows[S.sel]
@@ -681,6 +934,10 @@ end
 _G.trsub_start_search = start_search
 
 _G.trsub_manual_search = function()
+    if UOSC_ACTIVE then
+        uosc_open_manual_search()
+        return
+    end
     local ok, input = pcall(require, "mp.input")
     if not ok or not input or not input.get then
         osd("Elle arama için mpv 0.38+ gerekli. Alternatif: script-message trsub-search \"Başlık 2025\"", 6)

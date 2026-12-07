@@ -134,7 +134,7 @@ def cmd_download(req):
         # Paket önbelleği: birden çok bölüm varsa hepsini sakla
         cached = 0
         if cache_dir and len(subs) > 1:
-            eps = [episode_in_name(n)[1] for n, _ in subs]
+            eps = [episode_in_name(n, allow_bare=True)[1] for n, _ in subs]
             if sum(1 for e in eps if e is not None) >= 2:
                 pid = safe_name("%s_%s" % (pname, str(item.get("id") or fname)), 60)
                 pdir = os.path.join(cache_dir, "packs", pid)

@@ -389,6 +389,18 @@ def main():
     fake.run()
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "API ayarı kaydedildikten sonra menüye dönmedi"
 
+    # Manual search works even when no video is loaded, and must never auto-download.
+    fake.props["path"] = ""
+    fake.props["filename"] = ""
+    fake.props["media-title"] = ""
+    for fn in fake.events.get("file-loaded", []):
+        fn()
+    before_manual_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
+    fake.messages["trsub-search"]("Big Hero 6 2014")
+    fake.run()
+    assert "Elle başlık araması tamamlandı" in fake.osd_log[-1], "Dosya açık değilken bağımsız başlık araması başlamadı"
+    assert sum(1 for c in fake.commands if c[0] == "sub-add") == before_manual_downloads, "Elle arama otomatik olarak altyazı indirdi"
+
     log = open(os.path.join(conf_home, "trsub.log"), encoding="utf-8").read()
     print("\n== trsub.log (son 12 satır) ==")
     print("\n".join(log.strip().splitlines()[-12:]))

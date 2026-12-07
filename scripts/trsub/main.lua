@@ -172,6 +172,7 @@ local S = {
     downloading = false,
     notice = nil,
     verify_only = false,
+    manual_search_only = false,
     last_title_override = nil,
     timeout_timer = nil,
 }
@@ -1308,7 +1309,7 @@ mp.register_script_message("uosc-cb", function(raw)
             _G.trsub_start_search(true, S.last_title_override, true)
         elseif val == "research" then
             S.display = ""
-            _G.trsub_start_search(true)
+            _G.trsub_start_search(true, S.last_title_override)
         elseif val == "manual" then
             uosc_open_manual_search()
         elseif val == "cfg_subdl" then
@@ -1362,7 +1363,7 @@ mp.register_script_message("uosc-search-cb", function(raw)
         if q ~= "" then
             S.display = ""
             S.notice = "Elle arama başlatıldı: " .. trunc(q, 48)
-            _G.trsub_start_search(true, q)
+            _G.trsub_start_search(true, q, false, true)
             open_menu()
         else
             S.notice = "Arama başlığı boş; bir ad yazıp Enter'a basın."
@@ -1477,6 +1478,13 @@ local function on_search_done()
         if S.menu_open then render() end
         return
     end
+    if S.manual_search_only then
+        S.manual_search_only = false
+        S.notice = string.format("Elle başlık araması tamamlandı: %d sonuç · listeden tıkla: indir/yükle", count)
+        osd(S.notice, 7)
+        if S.menu_open then render() else open_menu() end
+        return
+    end
     S.notice = nil
     local nprov = #enabled_providers()
     if count == 0 then
@@ -1502,10 +1510,22 @@ local function on_search_done()
     end
 end
 
-local function start_search(force, title_override, verify_only)
+local function start_search(force, title_override, verify_only, manual_search_only)
     if not S.media or S.media.path == "" then
-        S.media = collect_media()
-        if S.media.path == "" then osd("Açık bir dosya yok", 2) return end
+        local current_media = collect_media()
+        if current_media.path ~= "" then
+            S.media = current_media
+        elseif (title_override and title_override ~= "") or S.last_title_override then
+            title_override = (title_override and title_override ~= "") and title_override or S.last_title_override
+            S.media = {
+                path = "", filename = tostring(title_override) .. ".mkv", dir = "",
+                title = tostring(title_override), is_url = false,
+            }
+        else
+            S.media = current_media
+            osd("Açık video yok — menüden ‘Başlıkla ara’ ile film/dizi adını gir", 5)
+            return
+        end
     end
     detect_python(function(ok)
         if not ok then
@@ -1516,6 +1536,7 @@ local function start_search(force, title_override, verify_only)
         S.gen = S.gen + 1
         local gen = S.gen
         S.verify_only = verify_only == true
+        S.manual_search_only = manual_search_only == true
         if title_override and title_override ~= "" then
             S.last_title_override = title_override
         elseif not verify_only then
@@ -1597,7 +1618,7 @@ _G.trsub_manual_search = function()
             input.terminate()
             if text and text ~= "" then
                 S.display = ""
-                start_search(true, text)
+                start_search(true, text, false, true)
                 open_menu()
             end
         end,
@@ -1622,6 +1643,7 @@ local function reset_for_new_file()
     S.display = ""
     S.last_title_override = nil
     S.verify_only = false
+    S.manual_search_only = false
     S.searched = false
     S.downloading = false
     S.sel = 1
@@ -1661,7 +1683,7 @@ end)
 mp.add_key_binding(o.key_menu, "menu", toggle_menu)
 mp.add_key_binding(o.key_research, "research", function()
     S.display = ""
-    start_search(true)
+    start_search(true, S.last_title_override)
     if not S.menu_open then open_menu() end
 end)
 mp.add_key_binding(o.key_best, "best", function()
@@ -1685,7 +1707,7 @@ end)
 -- script-message trsub-search "Başlık 2025"  → elle arama (input.conf / konsoldan)
 mp.register_script_message("trsub-search", function(text)
     S.display = ""
-    start_search(true, text)
+    start_search(true, text, false, true)
     open_menu()
 end)
 mp.register_script_message("trsub-menu", toggle_menu)

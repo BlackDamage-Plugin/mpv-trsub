@@ -64,7 +64,7 @@ Linux/macOS (mpv): `scripts/trsub` → `~/.config/mpv/scripts/`, `script-opts/tr
 | Menüde `↑ ↓` / `PgUp PgDn` | Gezin |
 | `Enter` | Seçili altyazıyı indir + yükle; hata satırında ilgili ayarı aç |
 | Fare ile hata satırına tıkla | API anahtarı / DNS / proxy düzeltme akışını aç |
-| Fareyle **Başlıkla ara (film / dizi / anime)** | Açık videodan bağımsız ad/yıl/bölüm ara; büyüteç simgesi veya Enter ile gönder |
+| Fareyle **Başlıkla ara (film / dizi / anime)** | Dosya açık olmasa da ad/yıl/bölüm ara; büyüteç veya Enter ile gönder. Elle arama sonuçları indirilmeyi bekler, otomatik indirmez |
 | Fareyle **Kaynakları doğrula** | Açık video / son elle aranan adla tekrar sorgula; altyazı indirmeden her sağlayıcının yanıtını/hatasını göster |
 | Fareyle **Ağ & API Ayarları** | API anahtarı gir, DNS-over-HTTPS veya HTTP proxy seç; API satırının yanındaki bağlantı simgesi anahtar sayfasını açar |
 | `h` / `v` | SubDL / OpenSubtitles API anahtarını gir ve kaydet |

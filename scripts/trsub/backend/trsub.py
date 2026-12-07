@@ -33,7 +33,7 @@ from core import (Http, ProviderError, SkipProvider, parse_media, score_item, ex
                   _find_tool, _run_quiet, find_ffmpeg, find_ffprobe)
 import providers  # noqa: E402
 
-VERSION = "1.2.4"
+VERSION = "1.2.5"
 
 # Windows'ta stdout'u UTF-8'e zorla (Lua tarafı UTF-8 bekler)
 for _s in (sys.stdout, sys.stderr):

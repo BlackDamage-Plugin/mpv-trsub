@@ -2,6 +2,7 @@ local Element = require('elements/Element')
 local Button = require('elements/Button')
 local CycleButton = require('elements/CycleButton')
 local ManagedButton = require('elements/ManagedButton')
+local TrsubToolsButton = require('elements/TrsubToolsButton')
 local Speed = require('elements/Speed')
 
 -- sizing:
@@ -48,6 +49,7 @@ function Controls:init_options()
 		['stream-quality'] = 'command:high_quality:script-binding uosc/stream-quality?' .. t('Stream quality'),
 		['open-file'] = 'command:file_open:script-binding uosc/open-file?' .. t('Open file'),
 		['items'] = 'command:list_alt:script-binding uosc/items?' .. t('Playlist/Files'),
+		['trsub-sync'] = 'toolbar:sync',
 		prev = 'command:arrow_back_ios:script-binding uosc/prev?' .. t('Previous'),
 		next = 'command:arrow_forward_ios:script-binding uosc/next?' .. t('Next'),
 		first = 'command:first_page:script-binding uosc/first?' .. t('First'),
@@ -190,6 +192,29 @@ function Controls:init_options()
 					on_hide = function() self:reflow() end,
 				})
 				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
+			end
+		elseif kind == 'toolbar' then
+			if #params ~= 1 then
+				mp.error(string.format(
+					'toolbar button needs 1 parameter, %d received: %s', #params, table.concat(params, '/')
+				))
+			else
+				-- Sol tık: otomatik eşitle · Sağ tık: imlecin üstünde araç paneli
+				local element = TrsubToolsButton:new('control_' .. i, {
+					render_order = self.render_order,
+					icon = params[1],
+					anchor_id = 'controls',
+					on_click = function()
+						mp.commandv('script-message-to', 'trsub', 'trsub-sync-toggle')
+					end,
+					on_right_click = function()
+						mp.commandv('script-message-to', 'trsub', 'trsub-tools-open')
+					end,
+					tooltip = tooltip,
+					count_prop = 'sub',
+				})
+				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
+				if badge then self:register_badge_updater(badge, element) end
 			end
 		elseif kind == 'speed' then
 			if not Elements.speed then

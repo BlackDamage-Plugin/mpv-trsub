@@ -438,6 +438,53 @@ def verify_uosc_detection():
     print("✓ uosc algılama: çift menü yok, zorunlu tuş sızıntısı yok")
 
 
+def verify_tools_alignment():
+    """Panel, alt çubuktaki ↻ butonuna sağ tıklanınca TAM ÜSTÜNDE ve o butona
+    göre yatay ortalanmış açılmalı; ekran kenarından taşmamalı."""
+    import re as _re
+    W, H = 1568, 882
+    for btn_x, label in ((196, "sol"), (760, "orta"), (1500, "sag kenar")):
+        tmp = tempfile.mkdtemp(prefix="trsub_align_")
+        conf_home = os.path.join(tmp, "mpv.net")
+        os.makedirs(os.path.join(conf_home, "script-opts"))
+        vdir = os.path.join(tmp, "film")
+        os.makedirs(vdir)
+        video = os.path.join(vdir, "The.Matrix.1999.mkv")
+        with open(video, "wb") as f:
+            f.write(b"\0" * 200)
+        sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
+        with open(sub, "w", encoding="utf-8") as f:
+            f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+        with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+            f.write("providers=cache\nauto_search=no\n")
+        props = {
+            "path": video, "filename": "The.Matrix.1999.mkv", "media-title": "The Matrix (1999)",
+            "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
+            "osd-width": W, "osd-height": H, "mouse-pos": {"x": btn_x, "y": 812},
+            "track-list": [
+                {"type": "video"}, {"type": "audio", "lang": "eng"},
+                {"type": "sub", "lang": "tr", "external": True, "external-filename": sub,
+                 "selected": True, "id": 2},
+            ],
+        }
+        fake = FakeMpv(conf_home, props)
+        L = build_runtime(fake)
+        L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
+        for fn in fake.events.get("file-loaded", []):
+            fn()
+        fake.run()
+        # uosc butonunun sağ tık mesajı
+        fake.messages["trsub-tools-open"]()
+        fake.run()
+        g = L.globals().trsub_tools__geometry_snapshot()
+        px, py, tw = int(g.x), int(g.y), int(g.total_w)
+        assert py + 42 < 812, ("%s: panel butonun/İMLECİN altına düştü (py=%d)" % (label, py))
+        assert px <= btn_x <= px + tw, ("%s: panel buton X=%d'i kapsamıyor (%d..%d)"
+                                        % (label, btn_x, px, px + tw))
+        assert px >= 10 and px + tw <= W - 10, ("%s: panel ekrandan taştı (%d..%d)" % (label, px, px + tw))
+    print("✓ araç paneli alt çubuktaki butonun tam üstünde ve ekran içinde")
+
+
 def main():
     assert os.path.isfile(os.path.join(MPV_SCRIPT_DIR, "uosc", "main.lua")), "scripts/uosc/main.lua eksik"
     assert not os.path.exists(os.path.join(MPV_SCRIPT_DIR, "trsub.lua")), "scripts/trsub.lua gerçek mpv'de mp.get_script_directory()=nil yüzünden patlar"
@@ -545,7 +592,7 @@ def main():
     quick_actions = next(item for item in uosc_menu["items"] if item.get("title") == "Diğer işlemler")
     quick_children = {item.get("value"): item for item in quick_actions.get("items", [])}
     assert {"verify", "research"}.issubset(set(quick_children)), "Kaynak kontrolü ve yeniden ara alt menüsü eksik"
-    for extra in ("extract_embedded", "tools_bar", "open_subs_folder"):
+    for extra in ("extract_embedded", "open_subs_folder"):
         assert extra in quick_children, ("Diğer işlemler alt menüsünde %s eksik (mevcut: %s)"
                                          % (extra, sorted(quick_children)))
     assert all(item.get("actions", [{}])[0].get("label") for item in quick_children.values()), "İşlem ikonlarının hover açıklaması eksik"
@@ -558,25 +605,25 @@ def main():
     # --- yeni mekanikler: goemuelue cikarma / kaydirma / klasor ---
     others = quick_children
     assert others["extract_embedded"].get("actions", [{}])[0].get("name") == "run"
-    # Tek ikon artık yüzen araç şeridini açıyor (alt menü değil)
-    assert others["tools_bar"].get("actions", [{}])[0].get("name") == "open_tools"
-    # sonuç satırlarında 7 ikon yerine TEK araç ikonu olmalı
-    single_icon_rows = []
+    # Satırlarda HİÇ dağınık eylem ikonu olmamalı: araçlar alt çubuktaki ↻
+    # butonuna SAĞ TIK ile imlecin üstünde açılan panelden kullanılır.
     def _walk(items):
         for ch in items:
             yield ch
             for sub in _walk(ch.get("items") or []):
                 yield sub
+    _skip = {"open_subs_folder", "verify", "research", "extract_embedded",
+             "open_log", "toggle_mt", "manual", "best", "try_next"}
     for ch in _walk(uosc_menu["items"]):
+        # yalnızca ALTYAZI SATIRLARI (işlem satırları hariç)
+        if ch.get("value") in _skip:
+            continue
         names = [a.get("name") for a in (ch.get("actions") or [])]
-        if "sub_tools" in names:
-            single_icon_rows.append(ch)
-    assert single_icon_rows, "Altyazı satırlarında araç ikonu (sub_tools) yok"
-    for row in single_icon_rows:
-        names = [a.get("name") for a in row.get("actions") or []]
-        assert names.count("sub_tools") == 1, "Araç ikonu birden fazla olmamalı"
-        for bad in ("resync_plus", "resync_minus", "open_folder", "delete_sub", "restore_backup"):
-            assert bad not in names, ("Satırda dağınık ikon kaldı: %s" % bad)
+        for bad in ("resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big",
+                    "open_folder", "delete_sub", "restore_backup", "sub_tools"):
+            assert bad not in names, ("Satırda dağınık/silinmiş eylem ikonu kaldı: %s (value=%s)"
+                                      % (bad, ch.get("value")))
+    assert "tools_bar" not in quick_children, "Diğer işlemler'de kaldırılmış araç satırı hâlâ var"
     assert others["open_subs_folder"].get("actions", [{}])[0].get("name") == "open_folder"
     assert others["open_log"].get("value") == "open_log"
     assert others["toggle_mt"].get("value") == "toggle_mt"
@@ -665,4 +712,5 @@ if __name__ == "__main__":
     main()
     verify_tools_bar()
     verify_uosc_detection()
+    verify_tools_alignment()
     print("\n✓ araç şeridi testi geçti")

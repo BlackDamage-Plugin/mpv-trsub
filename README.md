@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.4)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.5)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -90,7 +90,7 @@ Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/t
 | `Enter` | Seçili altyazıyı indir + yükle; hata satırında ilgili ayarı aç |
 | Fare ile hata satırına tıkla | API anahtarı / DNS / proxy düzeltme akışını aç |
 | Fareyle **Film / dizi ara…** | Ayrı arama ekranında ad/yıl/bölüm ara; elle arama otomatik indirme yapmaz |
-| Sağ tık (altyazı satırında) / **Diğer işlemler → Altyazı araçları** | İmlecin **hemen üstünde** 9 butonlu araç şeridi açılır: ↻ otomatik eşitle · ↺ eşitlemeyi geri al · ◀ 0,5 sn geri · ▶ 0,5 sn ileri · ◀◀ 5 sn geri · ▶▶ 5 sn ileri · 🕐 yedeğe dön · 📁 klasörü aç · 🗑 sil. Butonun üzerine gelince adı şeridin üstünde görünür; tıkla çalıştır, sağ tık / `Esc` kapat, `1`–`9` tuşları sıradaki aracı çalıştırır |
+| **Alt çubuktaki ↻ senkron butonuna SAĞ TIK** | İmlecin **hemen üstünde** 9 butonlu araç paneli açılır: ↻ otomatik eşitle · ↺ eşitlemeyi geri al · ◀ 0,5 sn geri · ▶ 0,5 sn ileri · ◀◀ 5 sn geri · ▶▶ 5 sn ileri · 🕐 yedeğe dön · 📁 klasörü aç · 🗑 sil. Panel tıkladığın butona göre yatay ortalanır. Butonun üzerine gelince adı görünür; tıkla çalıştır, sağ tık / `Esc` kapat, `1`–`9` tuşları sıradaki aracı çalıştırır. Aynı butona **sol tık** = otomatik eşitle |
 | **Diğer işlemler → Kaynakları kontrol et** | Arama yapıp kaynak durumlarını gösterir; indirme yapmaz. İkon üzerindeki kısa açıklama fareyle görünür |
 | **Diğer işlemler → Yeniden ara** | Tüm etkin kaynakları yeniden tarar; açıklama ikon üzerine gelince görünür |
 | Fareyle **Ağ / API ayarları** | API anahtarlarını, Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle; site bağlantıları alt menüdeki ikonlardadır |

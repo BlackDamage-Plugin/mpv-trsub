@@ -1099,15 +1099,6 @@ local function build_uosc_menu()
                 },
             },
             {
-                title = "Altyazı araçları (kaydır · eşitle · klasör · sil)",
-                icon = "tune",
-                value = "tools_bar",
-                keep_open = true,
-                actions = {
-                    { name = "open_tools", icon = "tune", label = "İmlecin üstünde araç şeridini aç" },
-                },
-            },
-            {
                 title = S.hide_mt and "Makine çevirileri: GİZLİ (göster)" or "Makine çevirilerini gizle",
                 icon = "translate",
                 value = "toggle_mt",
@@ -1269,10 +1260,8 @@ local function build_uosc_menu()
                 active = loc.active,
                 value = lkey,
                 keep_open = true,
-                -- Tek ikon: tıklayınca kaydırma/klasör/sil menüsü açılır (yer tasarrufu)
-                actions = {
-                    { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" },
-                },
+                -- Satırda eylem ikonu YOK: araçlar alt çubuktaki ↻ butonuna
+                -- SAĞ TIK ile imlecin üstünde açılan panelden kullanılır.
             }
         end
     end
@@ -1327,10 +1316,8 @@ local function build_uosc_menu()
                         value = key,
                         keep_open = not o.close_menu_after_download,
                     }
+                    -- Satırda eylem ikonu YOK; yalnızca sayfa bağlantısı kalsın.
                     local row_actions = {}
-                    if it.downloaded and it.downloaded_path and it.downloaded_path ~= "" then
-                        row_actions[#row_actions + 1] = { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" }
-                    end
                     if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
                         row_actions[#row_actions + 1] = { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" }
                     end
@@ -1620,9 +1607,9 @@ local function glyph(kind, size)
         g[#g + 1] = rect(-r * 0.10, -r * 0.60, r * 0.10, r * 0.06)   -- akrep
         g[#g + 1] = rect(-r * 0.02, -r * 0.10, r * 0.52, r * 0.10)   -- yelkovan
     elseif kind == "folder" then        -- klasör
-        g[#g + 1] = { { -r, -r * 0.62 }, { -r * 0.34, -r * 0.62 }, { -r * 0.10, -r * 0.92 },
-                      { r, -r * 0.92 }, { r, r * 0.74 }, { -r, r * 0.74 } }
-        g[#g + 1] = rect(-r * 0.72, -r * 0.30, r * 0.72, -r * 0.18)  -- iç çizgi
+        -- sekme (klasörün kapağı) + gövde: tek parça, sekme belirgin
+        g[#g + 1] = { { -r, -r * 0.12 }, { -r, -r * 0.86 }, { -r * 0.20, -r * 0.86 },
+                      { r * 0.10, -r * 0.34 }, { r, -r * 0.34 }, { r, r * 0.82 }, { -r, r * 0.82 } }
     elseif kind == "delete" then        -- çöp kutusu
         g[#g + 1] = rect(-r * 0.92, -r * 0.66, r * 0.92, -r * 0.50)  -- kapak
         g[#g + 1] = rect(-r * 0.26, -r * 0.94, r * 0.26, -r * 0.72)  -- sap
@@ -1660,7 +1647,17 @@ local function tools_geometry()
     local total_w = count * TOOL_W + (count - 1) * TOOL_GAP
     local screen_w = mp.get_property_native("osd-width") or mp.get_property_number("osd-width") or 1280
     local screen_h = mp.get_property_native("osd-height") or mp.get_property_number("osd-height") or 720
-    local x = math.max(10, math.floor((screen_w - total_w) / 2))
+    -- Yatay: panel imlecin (dolayısıyla tıklanan butonun) ÜSTÜNE ortalanır,
+    -- ama ekran kenarlarından taşmaz.
+    local anchor_x = S.tools_anchor_x
+    if not anchor_x then
+        local mpos = mp.get_property_native("mouse-pos")
+        anchor_x = (type(mpos) == "table" and (mpos.x or mpos[1])) or (screen_w / 2)
+    end
+    local x = math.floor(anchor_x - total_w / 2)
+    local max_x = screen_w - total_w - 10
+    if x > max_x then x = max_x end
+    if x < 10 then x = 10 end
     -- imlecin ÜSTÜNDE: şerit AÇILDIĞI andaki fare y'sine sabitlenir,
     -- aksi halde fareyi takip eder ve imleç hiçbir zaman butona binemez
     local my = S.tools_anchor_y
@@ -1730,6 +1727,7 @@ close_tools = function()
     S.tools_path = nil
     S.tools_hover = nil
     S.tools_anchor_y = nil
+    S.tools_anchor_x = nil
     if TOOLS_TIMER then TOOLS_TIMER:kill() TOOLS_TIMER = nil end
     if _G.trsub_tools_unbind then _G.trsub_tools_unbind() end
     pcall(function() tov:remove() end)
@@ -1813,8 +1811,10 @@ open_tools = function(path)
     local pos = mp.get_property_native("mouse-pos")
     if type(pos) == "table" then
         S.tools_anchor_y = pos.y or pos[2]
+        S.tools_anchor_x = pos.x or pos[1]
     else
         S.tools_anchor_y = nil
+        S.tools_anchor_x = nil
     end
     draw_tools(nil)
     bind_tool_keys()
@@ -1824,6 +1824,26 @@ open_tools = function(path)
 end
 _G.trsub_tools = open_tools
 _G.trsub_tools_close = close_tools
+
+-- ---------------------------------------------------------------------------
+-- Alt kontrol çubuğundaki ↻ butonu (uosc/elements/TrsubToolsButton.lua)
+--   sol tık  -> trsub-sync-toggle : otomatik eşitle
+--   sağ tık  -> trsub-tools-open  : imlecin hemen üstünde araç panelini aç
+-- ---------------------------------------------------------------------------
+mp.register_script_message("trsub-sync-toggle", function()
+    sync_active_subtitle()
+end)
+mp.register_script_message("trsub-tools-open", function()
+    -- panel zaten açıksa kapat (butona tekrar sağ tıklama)
+    if S.tools_open then close_tools() return end
+    local p = active_sub_path()
+    if not p then p = S.downloaded_files and S.downloaded_files[#S.downloaded_files] end
+    if not p then
+        osd("Araçlar için önce bir altyazı gerekiyor (indir ya da dosya seç)", 4)
+        return
+    end
+    open_tools(p)
+end)
 -- test kancaları: şerit geometrisi (sabitlenme) ve buton x'i
 _G.trsub_tools__geometry_snapshot = function()
     local gx, gy, sw, sh, tw = tools_geometry()
@@ -2024,8 +2044,6 @@ mp.register_script_message("uosc-cb", function(raw)
             elseif val == "tool_delete_sub" then
                 delete_subtitle_file(p, nil)
             end
-        elseif val == "tools_bar" then
-            open_tools(active_sub_path())
         elseif val == "resync_menu" then
             if ev.action == "resync_plus" then resync_active("plus")
             elseif ev.action == "resync_minus" then resync_active("minus")
@@ -2055,9 +2073,7 @@ mp.register_script_message("uosc-cb", function(raw)
             end
         elseif type(val) == "string" and S.uosc_locals[val] then
             local p = S.uosc_locals[val]
-            if ev.action == "sub_tools" then
-                open_tools(p)
-            elseif ev.action == "delete_sub" then
+            if ev.action == "delete_sub" then
                 delete_subtitle_file(p, nil)
             elseif ev.action == "restore_backup" then
                 restore_backup(p)
@@ -2076,9 +2092,7 @@ mp.register_script_message("uosc-cb", function(raw)
             end
         elseif type(val) == "string" and S.uosc_items[val] then
             local it = S.uosc_items[val]
-            if ev.action == "sub_tools" and it.downloaded_path then
-                open_tools(it.downloaded_path)
-            elseif ev.action == "delete_sub" and it.downloaded_path then
+            if ev.action == "delete_sub" and it.downloaded_path then
                 delete_subtitle_file(it.downloaded_path, it)
             elseif ev.action == "restore_backup" and it.downloaded_path then
                 restore_backup(it.downloaded_path)

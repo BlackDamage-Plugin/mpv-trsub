@@ -1,59 +1,55 @@
-# mpv-trsub v1.2.4
+# mpv-trsub v1.2.5
 
 ## Türkçe
 
-**Arayüz kilitlenmesi düzeltildi.** v1.2.3'te menünün tıklanamaması, ekranın donması ve altyazı menüsünün bir daha açılmaması, iki menünün üst üste çizilmesinden kaynaklanıyordu.
+**Araç paneli artık doğru yerde.** Menü satırlarındaki fazladan butonlar kaldırıldı; tüm araçlar alt kontrol çubuğundaki **↻ senkron butonuna sağ tıklayınca hemen üstünde** açılan panelde.
 
-### Kök neden
+### Nasıl çalışır
 
-trsub, uosc'nin kurulu olup olmadığını yalnızca `script-opts` klasörünün yanındaki `scripts/uosc` klasörüne bakarak anlıyordu. Bu kontrol `mp.utils.file_info` fonksiyonuna bağlıydı ve **portatif kurulumda / farklı `--config-dir` ile başlatıldığında** yanlış sonuç veriyordu. Sonuç: trsub "uosc yok" sanıp **kendi sahte menüsünü** çiziyor, uosc de **gerçek menüsünü** çiziyordu.
+- **Alt çubuktaki ↻ butonu**: **Sol tık** = otomatik eşitle (eski davranış). **Sağ tık** = imlecin **hemen üstünde** 9 butonlu araç paneli.
+- **Panel butona göre konumlanır**: yatayda tıkladığın butonun üzerine ortalanır (ekran kenarından taşmaz), dikeyde butonun 14 px üstünde durur. Açılış anındaki fare konumuna sabitlenir, böylece fare butonların üzerine binebilir.
+- **Paneldeki 9 araç**: ↻ otomatik eşitle · ↺ eşitlemeyi geri al · ◀ 0,5 sn geri · ▶ 0,5 sn ileri · ◀◀ 5 sn geri · ▶▶ 5 sn ileri · 🕐 yedeğe dön · 📁 klasörü aç · 🗑 sil.
+- **Hover**: farenin üstündeki buton yeşil vurgulanır, adı panelin hemen üstünde yazar.
+- **Klavye**: panel açıkken `1`–`9` araçları çalıştırır, `Esc` / sağ tık kapatır.
 
-İki menü üst üste bindiğinde:
-- tıklamalar alttaki sahte menüye gidiyor → "hiçbir butona tıklanmıyor",
-- uosc'nin fare bölgeleri trsub'ın zorunlu tuş bağlamalarıyla çakışıyor → **arayüz donuyor**,
-- donma sonrası menü bir daha açılmıyor, arama çubuğu ve çeviri sayfasındaki butonlar ölü kalıyordu.
+### Değişenler
 
-### Düzeltmeler
-
-- **uosc algılama iki katmanlı**: hem `scripts/uosc` klasörü, hem trsub'ın **kendi yanındaki** `uosc/main.lua` kontrol ediliyor; ayrıca uosc'nin her başlangıçta yayınladığı `uosc-version` mesajı dinleniyor. Mesaj sonradan gelirse trsub kendi çizimini bırakıp menüyü uosc'ye devrediyor.
-- **Menü açıkken sağ tık artık hiçbir şey yapmıyor.** Eski davranış `close_menu()` + `open_tools()` çağırıyordu; uosc'nin menü kapanma animasyonu sürerken bu, iki overlay ve zorunlu tuş bağlaması çakışması yaratıp arayüzü kilitliyordu. Araç şeridi menüden açılır: **Diğer işlemler → Altyazı araçları**.
-- **Çift menü testi eklendi**: uosc varken trsub'ın kendi menüsünü **çizmediği** ve **hiç zorunlu tuş bağlamadığı** otomatik doğrulanıyor. Düzeltme geri alınınca testin gerçekten patladığı kontrol edildi.
-
-> **Önemli — eski kurulum**: Ekran görüntüsünde satır başına **7 ikon** görünüyorsa (📁 ▶ ◀ ▶▶ ◀◀ ↺ 🗑) bu **v1.2.2** arayüzüdür; v1.2.3+ satır başına **tek ⚙ ikon** kullanır. Kurulumu güncelleyin.
+- **Menü satırları eski sade haline döndü**: altyazı satırlarında eylem ikonu yok; yalnızca indirilemeyen/sayfası olan sonuçlarda ↗ bağlantı ikonu kalır. "Diğer işlemler" altındaki "Altyazı araçları" satırı da kaldırıldı (panele artık ↻ butonundan erişiliyor).
+- **uosc kontrol çubuğu**: eski `command:sync` butonu yerine trsub'ın kendi `toolbar` butonu (`elements/TrsubToolsButton.lua`) kullanılıyor — uosc'nin butonları yalnızca sol tık bölgesi kurduğu için sağ tık desteği bu elemanla eklendi.
+- **Klasör ikonu** belirgin sekme çizgisiyle yeniden çizildi.
 
 ### Doğrulama
 
-- 64 birim testi geçti; Lua harness'ı geçti (uosc'li ve uosc'siz iki senaryo).
-- **Doğrulanamadı**: gerçek mpv + uosc penceresinde elle tıklama (bu ortamda GUI yok). Çift menü senaryosu sentetik mpv API'siyle birebir canlandırıldı.
+- 64 birim testi + Lua harness'ı geçti. Yeni testler: panel butonun **üstünde** mi ve **X aralığını kapsıyor** mu (sol/orta/sağ kenar için ayrı ayrı), menü satırlarında dağınık ikon kalmadı mı, uosc varken çift menü oluşuyor mu.
+- Panel ASS çıktısı piksel olarak render edilip gözle kontrol edildi.
+- **Doğrulanamadı**: gerçek mpv+uosc penceresinde elle sağ tıklama (bu ortamda GUI yok).
 
 ## English
 
-**UI freeze fixed.** In v1.2.3 the unclickable menu, the frozen screen and the subtitle menu never reopening were caused by two menus being drawn on top of each other.
+**The tool panel now opens in the right place.** The extra row buttons are gone; every tool lives in a panel that opens **directly above the ↻ sync button** in the bottom control bar when you right-click it.
 
-### Root cause
+### How it works
 
-trsub detected uosc only by checking for a `scripts/uosc` folder next to `script-opts`. That check depended on `mp.utils.file_info` and gave the wrong answer in **portable installs / with a different `--config-dir`**. Result: trsub believed uosc was absent and drew its **own fake menu**, while uosc drew its **real menu**.
+- **The ↻ button in the bottom bar**: **left click** = auto sync (unchanged). **Right click** = a 9-button tool panel **immediately above the cursor**.
+- **The panel is anchored to the button**: horizontally centred on the button you clicked (never overflowing the screen edge), vertically 14 px above it. It is pinned to the pointer position captured at open time so the mouse can actually reach the buttons.
+- **The 9 tools**: ↻ auto sync · ↺ undo sync · ◀ 0.5 s back · ▶ 0.5 s forward · ◀◀ 5 s back · ▶▶ 5 s forward · 🕐 restore backup · 📁 open folder · 🗑 delete.
+- **Hover**: the button under the pointer highlights green with its name drawn just above the panel.
+- **Keyboard**: with the panel open, `1`–`9` fire tools and `Esc` / right click closes it.
 
-With both menus overlapping:
-- clicks landed on the fake menu underneath → "nothing is clickable",
-- uosc's pointer zones collided with trsub's forced key bindings → **the UI froze**,
-- after the freeze the menu never reopened and the search bar and translation-page buttons stayed dead.
+### Changes
 
-### Fixes
-
-- **Two-layer uosc detection**: checks the `scripts/uosc` folder *and* the `uosc/main.lua` next to trsub itself, and listens for the `uosc-version` message uosc publishes on every start. If the message arrives later, trsub drops its own drawing and hands the menu to uosc.
-- **Right click no longer does anything while the menu is open.** The old behaviour called `close_menu()` + `open_tools()`; while uosc's menu close animation was running this collided two overlays with forced key bindings and froze the UI. Open the tool strip from the menu instead: **Other actions → Subtitle tools**.
-- **Double-menu test added**: with uosc present, trsub must not draw its own menu and must not bind any forced keys. Verified that the test actually fails when the fix is reverted.
-
-> **Important — old install**: if your rows show **7 icons** (📁 ▶ ◀ ▶▶ ◀◀ ↺ 🗑) that is the **v1.2.2** UI; v1.2.3+ uses a single ⚙ icon per row. Please update.
+- **Menu rows return to their clean state**: subtitle rows carry no action icons; only results with a page keep a ↗ link icon. The "Subtitle tools" row under "Other actions" is also gone (the panel is reached from the ↻ button now).
+- **uosc control bar**: the old `command:sync` button is replaced by trsub's own `toolbar` button (`elements/TrsubToolsButton.lua`) — uosc buttons only register a left-click zone, so right-click support is added by this element.
+- **Folder icon** redrawn with a visible tab.
 
 ### Verification
 
-- 64 unit tests pass; the Lua harness passes (both the uosc-present and uosc-absent scenarios).
-- **Not verified**: hand-clicking in a real mpv + uosc window (no GUI here). The double-menu scenario was replayed one-to-one through the synthetic mpv API.
+- 64 unit tests + the Lua harness pass. New tests assert the panel is **above** the button and **covers its X range** (left/centre/right-edge cases), that no scattered icons remain on menu rows, and that no double menu appears when uosc is present.
+- The panel's ASS output was rendered to pixels and inspected visually.
+- **Not verified**: hand right-clicking in a real mpv + uosc window (no GUI in this environment).
 
 <details>
-<summary>Önceki sürümler / Previous releases (v1.2.3 ve öncesi)</summary>
+<summary>Önceki sürümler / Previous releases (v1.2.4 ve öncesi)</summary>
 
 #### v1.2.2
 
@@ -161,6 +157,8 @@ Stability update for subtitle sync process cleanup, installer upgrade file locks
 
 - **`mpv-trsub-setup.exe`** — Full Windows x64 bundle installer.
 - **`mpv-trsub.zip`** — Full portable archive including bundled sync engines.
+
+</details>
 
 </details>
 

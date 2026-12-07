@@ -1807,6 +1807,15 @@ open_tools = function(path)
 end
 _G.trsub_tools = open_tools
 _G.trsub_tools_close = close_tools
+-- test kancaları: şerit geometrisi (sabitlenme) ve buton x'i
+_G.trsub_tools__geometry_snapshot = function()
+    local gx, gy, sw, sh, tw = tools_geometry()
+    return { x = gx, y = gy, screen_w = sw, screen_h = sh, total_w = tw }
+end
+_G.trsub_tools__button_x = function(i)
+    local gx = tools_geometry()
+    return gx + (i - 1) * (TOOL_W + TOOL_GAP)
+end
 
 local function move(delta)
     local idx = selectable_indices()

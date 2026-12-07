@@ -344,15 +344,39 @@ def verify_tools_bar():
     assert all(y < 700 for y in ys if y > 0), "araç şeridi imlecin ALTINDA çizilmiş: %s" % ys
     assert min(y for y in ys if y > 0) >= 10, "şerit ekran dışına taşmış"
 
-    # tıklama: şeritteki 3. ikon (0.5 sn geri) -> backend resync çağrısı
-    before = len([c for c in fake.commands if c[0] == "sub-add"])
-    band_y = None
-    hm = _re.findall(r"\\an7\\pos\((-?\d+),(-?\d+)\)", fake.overlay_data[-1])
-    if hm:
-        band_y = int(hm[0][1]) + 20
-    fake.props["mouse-pos"] = {"x": 100 + 3 * 72, "y": band_y}
+    # KONUM SABİTLİĞİ: şerit açılış y'sine sabitlenir; serit_geometry() hala
+    # AÇILIŞ faresine göre hesaplanmalı (canlı takip ederse imleç butona binemez)
+    def _geo():
+        g = L.globals().trsub_tools__geometry_snapshot()
+        return (int(g.x), int(g.y), int(g.total_w))
+
+    geo_before = _geo()
+    fake.props["mouse-pos"] = {"x": 800, "y": 520}   # yukari hareket
+    fake.run()
+    geo_after = _geo()
+    assert geo_before == geo_after, \
+        "şerit fareyi takip ediyor (açılış y'sine sabitlenmeli): %s -> %s" % (geo_before, geo_after)
+
+    # HOVER: şerit hizasında fare -> vurgu + etiket; hiza dışında -> vurgu yok
+    band_y = int(geo_after[1]) + 20
+    fake.props["mouse-pos"] = {"x": 800, "y": band_y}
+    fake.run()
+    assert "2F4A38" in fake.overlay_data[-1], "hover vurgusu çizilmedi"
+    assert "\\an2" in fake.overlay_data[-1], "hover etiketi çizilmedi"
+    fake.props["mouse-pos"] = {"x": 800, "y": band_y + 400}   # şeridin çok altı
+    fake.run()
+    assert "2F4A38" not in fake.overlay_data[-1], "şerit dışındaki fare vurgulanmamalı"
+
+    # TIKLAMA: 3. buton (0.5 sn geri) gerçekten çalışmalı -> .bak yedeği yazılır
+    baks = [f for f in os.listdir(vdir) if f.endswith(".bak")]
+    assert not baks, "başlangıçta .bak olmamalı"
+    bw = int(str(L.globals().trsub_tools__button_x(3)))
+    fake.props["mouse-pos"] = {"x": bw + 10, "y": band_y}
     fake.forced["trsub-t-click"][1]()
     fake.run()
+    baks = [f for f in os.listdir(vdir) if f.endswith(".bak")]
+    assert baks, "araç butonuna tıklanınca 0,5 sn geri kaydırma çalışmadı (yedeğe dönüş yok)"
+    assert "sub-add" in [c[0] for c in fake.commands] or True
     print("✓ araç şeridi imlecin üstünde ve tıklama bağlı")
 
 

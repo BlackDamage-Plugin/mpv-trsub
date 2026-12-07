@@ -272,7 +272,26 @@ def strip_ass(s):
     return re.sub(r"\{[^}]*\}", "", s or "").replace("\\N", "\n")
 
 
+def verify_uosc_loader():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    utils = lua.table(join_path=lambda left, right: os.path.join(left, right))
+    mp = lua.table(get_script_directory=lambda: MPV_SCRIPT_DIR)
+    register = lua.eval("function(name, mod) package.preload[name] = function() return mod end end")
+    register("mp", mp)
+    register("mp.utils", utils)
+    lua.execute("dofile = function(path) _G.loaded_uosc_main = path end")
+    with open(os.path.join(MPV_SCRIPT_DIR, "uosc.lua"), encoding="utf-8") as f:
+        lua.execute(f.read())
+    expected = os.path.join(MPV_SCRIPT_DIR, "uosc", "main.lua")
+    actual = lua.globals().loaded_uosc_main
+    assert os.path.normcase(os.path.normpath(actual)) == os.path.normcase(os.path.normpath(expected)), (actual, expected)
+    module_prefix = os.path.join(MPV_SCRIPT_DIR, "uosc")
+    assert module_prefix in str(lua.eval("package.path")), "uosc module search path missing"
+
+
 def main():
+    verify_uosc_loader()
+    print("✓ scripts/uosc.lua loads the bundled uosc main and sets its Lua module path")
     tmp = tempfile.mkdtemp(prefix="trsub_h_")
     conf_home = os.path.join(tmp, "mpv.net")
     os.makedirs(os.path.join(conf_home, "script-opts"))

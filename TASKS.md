@@ -41,7 +41,9 @@ Son güncelleme: 2026-12-07
 |---|---|
 | SubSource auth/search/download akışını kişisel API anahtarıyla gerçek serviste doğrula | Açık; yalnız mock test var |
 | Etkin sağlayıcıların erişim/arama durumunu internetli Windows ortamında tek tek doğrula | Açık; sandbox dış ağı TLS EOF veriyor |
-| Inno Setup script'ini Windows compiler ile derle; EXE kurulum/yükseltme/kaldırma ve mpv.net auto-load testini yap | Açık; CI workflow ve kaynak eklendi, EXE henüz üretilmedi |
+| Inno Setup script'ini Windows compiler ile derle; EXE kurulum/yükseltme/kaldırma ve mpv.net auto-load testini yap | Açık; CI workflow ve kaynak eklendi, Windows smoke test bekliyor |
+| `mpv-trsub.zip` içeriğini güncel koddan üret; silinen adapter'ların girmediğini doğrula | Tamam; SHA-256 manifest ve ZIP CRC kontrolü var |
+| Bundled uosc için lisans/atıf ve mpv entry-point dosyalarını pakete dahil et | Tamam; LGPL kopyası, NOTICE ve `scripts/uosc.lua` eklendi |
 
 ## C. Tarihsel görev günlüğü (eski durumlar; güncel yapılacaklar değildir)
 

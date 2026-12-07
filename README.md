@@ -132,7 +132,8 @@ def download(http, item, cfg):
 ## Dosyalar
 
 ```
-scripts/trsub.lua                       mpv auto-load shim (gerekli)
+scripts/trsub.lua                       trsub mpv auto-load shim (gerekli)
+scripts/uosc.lua                        uosc mpv auto-load shim
 scripts/trsub/main.lua                 mpv tarafı: olaylar, paralel arama, menü, indirme, sub-add
 scripts/trsub/backend/trsub.py         Python giriş noktası (mpv modu + komut satırı + selftest)
 scripts/trsub/backend/core.py          HTTP, dosya adı çözümleme, puanlama, arşiv açma, kaydetme

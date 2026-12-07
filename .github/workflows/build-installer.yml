@@ -35,23 +35,46 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
       - name: Run Python tests
         run: python -m unittest discover -s tests -v
 
+      - name: Install Lua test runtime
+        run: python -m pip install --disable-pip-version-check lupa
+
       - name: Run Lua integration harness
         shell: pwsh
         run: |
-          python -m pip install --disable-pip-version-check lupa
-          if ($LASTEXITCODE -ne 0) { throw 'Installing lupa failed' }
-          python tests\harness.py
-          if ($LASTEXITCODE -ne 0) { throw 'Lua integration harness failed' }
+          $output = & python tests\harness.py 2>&1
+          $result = $LASTEXITCODE
+          if ($result -ne 0) {
+            foreach ($line in $output) { Write-Output "::error::$line" }
+            throw "Lua integration harness failed with exit code $result"
+          }
+          $output | ForEach-Object { Write-Output $_ }
+
+      - name: Smoke-test PowerShell install and upgrade
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'trsub-powershell-smoke'
+          New-Item -ItemType Directory -Force -Path (Join-Path $target 'script-opts') | Out-Null
+          Set-Content -Path (Join-Path $target 'script-opts/trsub.conf') -Value 'auto_search=no' -Encoding utf8
+          & (Resolve-Path .\install-windows.ps1) -Target $target -OnlyTrsub
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell installer failed on first install' }
+          if (-not (Test-Path (Join-Path $target 'scripts/trsub.lua'))) { throw 'mpv auto-load shim missing' }
+          if (-not (Test-Path (Join-Path $target 'scripts/trsub/backend/trsub.py'))) { throw 'Python backend missing' }
+          if (-not (Test-Path (Join-Path $target 'trsub-docs/licenses/uosc-LGPL.txt'))) { throw 'Third-party license missing' }
+          & (Resolve-Path .\install-windows.ps1) -Target $target -OnlyTrsub
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell installer failed on upgrade' }
+          $config = Get-Content (Join-Path $target 'script-opts/trsub.conf') -Raw
+          if ($config -notmatch 'auto_search=no') { throw 'Installer overwrote user configuration' }
+          if (Get-ChildItem (Join-Path $target 'scripts') -Force | Where-Object { $_.Name -like '.trsub-stage-*' -or $_.Name -like '.trsub-backup-*' }) { throw 'Installer left staging directories behind' }
 
       - name: Build and verify source package
         run: python tools/package.py
@@ -73,8 +96,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           if (-not (Test-Path dist\mpv-trsub-setup.exe)) { throw 'Installer output missing' }
 
+      - name: Smoke-test EXE install and uninstall
+        shell: pwsh
+        run: |
+          $installer = (Resolve-Path dist\mpv-trsub-setup.exe).Path
+          foreach ($kind in @('trsub', 'full')) {
+            $target = Join-Path $env:RUNNER_TEMP "trsub-inno-$kind"
+            & $installer '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART' "/DIR=$target" "/TYPE=$kind"
+            if ($LASTEXITCODE -ne 0) { throw "Inno install failed for type $kind (exit $LASTEXITCODE)" }
+            if (-not (Test-Path (Join-Path $target 'scripts\trsub.lua'))) { throw "trsub shim missing for type $kind" }
+            if (-not (Test-Path (Join-Path $target 'scripts\trsub\backend\trsub.py'))) { throw "backend missing for type $kind" }
+            if (-not (Test-Path (Join-Path $target 'trsub-docs\licenses\uosc-LGPL.txt'))) { throw "license missing for type $kind" }
+            if (($kind -eq 'full') -and -not (Test-Path (Join-Path $target 'scripts\uosc\main.lua'))) { throw 'Full type omitted uosc' }
+            $uninstaller = Join-Path $target 'unins000.exe'
+            if (-not (Test-Path $uninstaller)) { throw "uninstaller missing for type $kind" }
+            & $uninstaller '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART'
+            if ($LASTEXITCODE -ne 0) { throw "Inno uninstall failed for type $kind (exit $LASTEXITCODE)" }
+            if (Test-Path $target) { throw "Uninstaller left files behind for type $kind" }
+          }
+
       - name: Upload verified artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mpv-trsub-${{ inputs.version || '1.0.0' }}
           path: |

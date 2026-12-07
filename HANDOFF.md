@@ -23,7 +23,7 @@ Bu klasörü devralan kişi/ajan için 5 dakikalık özet. Ayrıntılar: `MPV_EN
 - `scripts/trsub/` → TR altyazı eklentisi (Lua + Python).
 - `scripts/uosc/`, `fonts/`, `scripts/*.lua`, `mpv.conf`, `input.conf`, `script-opts/uosc.conf` → Kullanıcının tam `mpv.net` arayüzü ve tüm eklentileri (tek tık kurulum + tutarlı geliştirme için).
 - `script-opts/trsub.conf` → ayar şablonu (API anahtarları, DoH, proxy burada).
-- `scripts/trsub.lua` → mpv auto-load shim; yanında `scripts/trsub/` backend dizini bulunmalı. `KURULUM.bat` + `install-windows.ps1` → Windows kurulum betikleri. `installer/mpv-trsub.iss` + `.github/workflows/build-installer.yml` → Inno Setup EXE üretim kaynağı; mevcut checkout'ta derlenmiş/test edilmiş EXE yok.
+- `scripts/trsub.lua` + `scripts/trsub/` → trsub mpv auto-load shim ve backend. `scripts/uosc.lua` → bundled uosc için top-level auto-load entry point. `KURULUM.bat` + `install-windows.ps1` → Windows kurulum betikleri. `installer/mpv-trsub.iss` + `.github/workflows/build-installer.yml` → Inno Setup EXE üretim kaynağı; mevcut checkout'ta derlenmiş/test edilmiş EXE yok.
 - `tests/` → `harness.py` + network tests + SubSource mocked API contract tests.
 - `mpv-trsub.zip` → yukarıdakilerin tamamının paketlenmiş hali.
 

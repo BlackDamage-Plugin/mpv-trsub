@@ -24,7 +24,7 @@ CloseApplications=no
 Uninstallable=yes
 
 [Types]
-Name: "full"; Description: "mpv.net tam paket (uosc + trsub + yardımcı betikler)"; Flags: iscustom
+Name: "full"; Description: "mpv.net tam paket (uosc + trsub + yardımcı betikler)"
 Name: "trsub"; Description: "Sadece Türkçe altyazı eklentisi"
 
 [Components]

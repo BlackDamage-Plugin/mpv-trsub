@@ -1,5 +1,7 @@
 --[[ uosc | https://github.com/tomasklaen/uosc ]]
 local uosc_version = '5.13.0'
+local uosc_source = debug.getinfo(1, 'S').source:sub(2)
+local uosc_script_dir = uosc_source:match('^(.*)[/\\][^/\\]+$') or mp.get_script_directory()
 
 mp.commandv('script-message', 'uosc-version', uosc_version)
 
@@ -445,7 +447,7 @@ require('lib/menus')
 -- Determine path to ziggy
 do
 	local bin = 'ziggy-' .. (state.platform == 'windows' and 'windows.exe' or state.platform)
-	config.ziggy_path = os.getenv('MPV_UOSC_ZIGGY') or join_path(mp.get_script_directory(), join_path('bin', bin))
+	config.ziggy_path = os.getenv('MPV_UOSC_ZIGGY') or join_path(uosc_script_dir, join_path('bin', bin))
 end
 
 --[[ STATE UPDATERS ]]

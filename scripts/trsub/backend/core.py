@@ -400,6 +400,26 @@ def to_float(x, default=None):
         return default
 
 
+def _hms(text):
+    """'01:45:03' / '1:45:03.500' / '105' → saniye (float) veya None."""
+    if text is None:
+        return None
+    t = str(text).strip()
+    if not t:
+        return None
+    if ":" not in t:
+        return to_float(t)
+    parts = t.split(":")
+    try:
+        parts = [float(x.replace(",", ".")) for x in parts]
+    except ValueError:
+        return None
+    sec = 0.0
+    for p in parts:
+        sec = sec * 60 + p
+    return sec if sec > 0 else None
+
+
 def safe_name(s, maxlen=80):
     s = re.sub(r"[\\/:*?\"<>|\r\n\t]+", "_", s or "").strip(" .")
     return (s or "sub")[:maxlen]
@@ -435,6 +455,7 @@ class Query:
     codec: str = ""
     group: str = ""
     fps: float = None
+    duration: float = None    # mpv'nin bildirdiği video süresi (sn)
     filesize: int = 0
     moviehash: str = ""
     path: str = ""
@@ -706,6 +727,7 @@ def parse_media(media):
 
     q = Query(path=path, filename=filename, dirname=dirname, is_url=is_url, title_override=override)
     q.fps = to_float(media.get("fps"))
+    q.duration = to_float(media.get("duration"))
 
     src = override or base
     parsed = _parse_name(src)
@@ -809,7 +831,8 @@ def os_hash(path):
 PROVIDER_BONUS = {
     "altyazidb": 10, "turkcealtyazi": 8, "anizium": 9, "yifysubtitles": 6,
     "gestdown": 6, "subsource": 6, "subdl": 4,
-    "opensubtitles": 6, "subtitlecat": -2, "cache": 20,
+    "opensubtitles": 6, "subtitlecat": -2, "thesubtitledb": 7, "cache": 20,
+    "subf2m": 5, "tvsubtitles": 4, "animekalesi": 6, "altyazidb_api": 11,
 }
 
 
@@ -904,6 +927,13 @@ def score_item(item, q):
         if f:
             s += 8 if abs(f - q.fps) < 0.05 else -10
 
+    # altyazının ait olduğu video süresi (AltyaziDB API `duration`) ile
+    # mpv'nin bildirdiği süre tutuyorsa güçlü senkron sinyali
+    dur_item = _hms(item.get("duration"))
+    if dur_item and getattr(q, "duration", None):
+        diff = abs(dur_item - float(q.duration))
+        s += 12 if diff <= 2 else (4 if diff <= 6 else (-6 if diff > 30 else 0))
+
     dl = to_int(item.get("downloads"), 0) or 0
     if dl > 0:
         s += min(10, math.log10(dl + 1) * 3)
@@ -955,6 +985,47 @@ def _find_tool(names, extra_paths=()):
         if p and os.path.isfile(p):
             return p
     return None
+
+
+def find_ffmpeg(cfg=None):
+    """ffmpeg'i bul: trsub.conf ffmpeg_path → PATH → yaygın Windows/mpv kurulum yerleri.
+
+    mpv'nin yanında gelen ffmpeg.exe'yi de dener; böylece kullanıcı elle PATH
+    düzenlemek zorunda kalmaz.
+    """
+    cfg = cfg or {}
+    explicit = (cfg.get("ffmpeg_path") or "").strip()
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    cands = []
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    la = os.environ.get("LOCALAPPDATA", "")
+    if la:
+        cands += [os.path.join(la, "Microsoft", "WinGet", "Links", "ffmpeg.exe")]
+    # backend mpv'nin altında çalışır: <mpv dizini>/scripts/trsub/backend → 3 üst dizin
+    here = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if os.path.isdir(here):
+        cands.append(os.path.join(here, "ffmpeg.exe"))
+        cands.append(os.path.join(here, "ffmpeg", "bin", "ffmpeg.exe"))
+    cands += [os.path.join(pf, "ffmpeg", "bin", "ffmpeg.exe"),
+              "C:\\ffmpeg\\bin\\ffmpeg.exe"]
+    return _find_tool(["ffmpeg", "ffmpeg.exe"], cands)
+
+
+def find_ffprobe(cfg=None):
+    cfg = cfg or {}
+    explicit = (cfg.get("ffmpeg_path") or "").strip()
+    if explicit:
+        d = os.path.dirname(explicit)
+        probe = os.path.join(d, "ffprobe.exe" if explicit.lower().endswith(".exe") else "ffprobe")
+        if os.path.isfile(probe):
+            return probe
+    ff = find_ffmpeg(cfg)
+    if ff:
+        probe = os.path.join(os.path.dirname(ff), "ffprobe.exe" if ff.lower().endswith(".exe") else "ffprobe")
+        if os.path.isfile(probe):
+            return probe
+    return _find_tool(["ffprobe", "ffprobe.exe"])
 
 
 def archive_tools():

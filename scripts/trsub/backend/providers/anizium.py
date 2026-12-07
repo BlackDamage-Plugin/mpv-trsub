@@ -4,7 +4,8 @@ Anizium (api.anizium.co) — Yalnızca altyazı sağlayıcısı (video akışı/
 Eşleşen anime bölümünün Türkçe (.ass/.srt/.vtt) altyazı dosyasını indirir;
 WebVTT gelirse otomatik olarak temiz SRT formatına dönüştürür.
 
-Not: /anime/source ucu Anizium oturumu gerektirir (trsub.conf: anizium_session=).
+Oturum: Cloudstream eklentisinin paketlenmiş user-session başlığı varsayılan kullanılır;
+401 durumunda kullanıcı kendi değerini trsub.conf: anizium_session= alanından verebilir.
 """
 from datetime import datetime, timedelta, timezone
 import os
@@ -13,14 +14,23 @@ import re
 import time
 import urllib.parse
 
-from core import HttpError, ProviderError, SkipProvider, title_matches
+from core import HttpError, ProviderError, title_matches
 
 NAME = "anizium"
 LABEL = "Anizium"
 API_BASE = "https://api.anizium.co"
 WEB_BASE = "https://x.anizium.co"
+# Public fallback user-session header bundled by the upstream Cloudstream plugin.
+# It lets the adapter work without asking users to extract a browser session;
+# users can override it in trsub.conf if Anizium rotates/rejects this value.
+DEFAULT_SESSION = "01570d01545f55510102040f525d390e00094f0556514e2d1d5201580100071e030350115a53534c05550f535143455c085c54101215"
+DEFAULT_PROFILE = "null"
 _TOKEN_KEY = "hlxjl1c2w281ax473rt1ofgrvhyjvi"
 _SUB_EXT_RE = re.compile(r"\.(ass|ssa|srt|vtt)(?:\?|$)", re.I)
+
+
+class AniziumSessionError(ProviderError):
+    """Anizium rejected the caller-provided user-session token."""
 
 
 def generate_cf_control(now_ts=None, weekday_override=None, rand_tag=None):
@@ -50,13 +60,20 @@ def _headers(cfg, with_session=False):
         "Accept": "application/json",
     }
     if with_session:
-        sess = (cfg.get("anizium_session") or "").strip()
-        if sess:
-            h["user-session"] = sess
-        prof = (cfg.get("anizium_profile") or "").strip()
-        if prof:
-            h["user-profile"] = prof
+        sess = (cfg.get("anizium_session") or "").strip() or DEFAULT_SESSION
+        h["user-session"] = sess
+        prof = (cfg.get("anizium_profile") or "").strip() or DEFAULT_PROFILE
+        h["user-profile"] = prof
     return h
+
+
+def _api_json(http, url, cfg):
+    try:
+        return http.get_json(url, headers=_headers(cfg, with_session=True))
+    except HttpError as e:
+        if e.code == 401:
+            raise AniziumSessionError("Anizium oturumu reddedildi (401) — paket varsayılanı çalışmadı; kendi user-session değerini gir")
+        raise
 
 
 def _is_tr_lang(lang, label=""):
@@ -154,11 +171,16 @@ def _collect_subtitles(node, group_hint="", out=None):
             for s in subs:
                 if not isinstance(s, dict):
                     continue
-                url = (s.get("url") or s.get("file") or s.get("src") or s.get("link") or "").strip()
+                url = str(s.get("url") or s.get("file") or s.get("src") or s.get("link") or "").strip()
                 if not url:
                     continue
-                if url.startswith("/"):
+                if url.startswith("//"):
+                    url = "https:" + url
+                elif url.startswith("/"):
                     url = WEB_BASE + url
+                parsed_url = urllib.parse.urlsplit(url)
+                if parsed_url.scheme != "https" or not parsed_url.netloc:
+                    continue
                 lang = s.get("lang") or s.get("language") or s.get("code") or ""
                 label = s.get("label") or s.get("name") or s.get("title") or ""
                 if not _is_tr_lang(lang, label):
@@ -167,7 +189,7 @@ def _collect_subtitles(node, group_hint="", out=None):
                     "url": url,
                     "lang": str(lang or "tr"),
                     "label": str(label or "Türkçe"),
-                    "group": str(hint or ""),
+                    "group": str(s.get("group") or hint or ""),
                 })
         for k, v in node.items():
             if k == "subtitles":
@@ -185,8 +207,10 @@ def _pick_episode(episodes, q):
         return None, None
     want_ep = q.episode
     want_se = q.season
+    # Never silently return the first episode for a film/title-only query. A
+    # single entry can represent a movie; multiple entries require an episode.
     if want_ep is None:
-        return episodes[0]
+        return episodes[0] if len(episodes) == 1 else (None, None)
     # Önce sezon + bölüm tam eşleşme
     for snum, ep in episodes:
         try:
@@ -206,18 +230,22 @@ def _pick_episode(episodes, q):
     return None, None
 
 
+def _source_url(base, episode_id, server, season, episode, premium):
+    """Build the source request used by the Cloudstream loader (video is not fetched)."""
+    params = [("id", episode_id), ("plan", "premium" if premium else "standart")]
+    if premium:
+        params.extend((("season", season), ("episode", episode)))
+    params.append(("server", server))
+    return base + "/anime/source?" + urllib.parse.urlencode(params)
+
+
 def search(http, q, cfg):
-    session = (cfg.get("anizium_session") or "").strip()
-    if not session:
-        raise SkipProvider(
-            "Anizium oturumu yok — x.anizium.co giriş yapıp user-session değerini trsub.conf: anizium_session= alanına gir"
-        )
     if not (q.title or "").strip():
         return []
 
     base = (cfg.get("anizium_api_base") or API_BASE).rstrip("/")
     search_url = "%s/page/search?value=%s" % (base, urllib.parse.quote(q.title))
-    data = http.get_json(search_url, headers=_headers(cfg, with_session=False))
+    data = _api_json(http, search_url, cfg)
     page = (data.get("page") or {}) if isinstance(data, dict) else {}
     rows = page.get("data") or (data.get("data") if isinstance(data, dict) else None) or []
     if not isinstance(rows, list) or not rows:
@@ -239,8 +267,7 @@ def search(http, q, cfg):
     if not anime_id:
         return []
 
-    details = http.get_json("%s/anime/get?id=%s" % (base, urllib.parse.quote(anime_id)),
-                            headers=_headers(cfg, with_session=False))
+    details = _api_json(http, "%s/anime/get?id=%s" % (base, urllib.parse.quote(anime_id)), cfg)
     episodes = _extract_episodes(details)
     snum, ep = _pick_episode(episodes, q)
     if not ep:
@@ -252,15 +279,26 @@ def search(http, q, cfg):
     if not ep_id:
         return []
 
-    try:
-        src = http.get_json("%s/anime/source?id=%s" % (base, urllib.parse.quote(ep_id)),
-                            headers=_headers(cfg, with_session=True))
-    except HttpError as e:
-        if e.code == 401:
-            raise ProviderError("Anizium oturumu geçersiz veya süresi dolmuş (401) — yeni user-session gir")
-        raise
-
-    subs = _collect_subtitles(src)
+    # The plugin's loadLinks implementation queries source servers 1, 2, and 4,
+    # using the premium plan for episode IDs. Parse subtitle metadata only; never
+    # request or resolve the video items returned alongside it.
+    premium = q.episode is not None
+    if premium and (snum is None or ep_num is None):
+        raise ProviderError("Anizium bölüm eşleşmesinde sezon/bölüm bilgisi eksik")
+    subs = []
+    last_error = None
+    for server in (1, 2, 4):
+        url = _source_url(base, ep_id, server, snum or 1, ep_num or 1, premium)
+        try:
+            src = _api_json(http, url, cfg)
+        except AniziumSessionError:
+            raise
+        except ProviderError as e:
+            last_error = e
+            continue
+        subs.extend(_collect_subtitles(src))
+    if not subs and last_error is not None:
+        raise ProviderError("Anizium kaynak sunucularına erişilemedi: %s" % str(last_error))
     items = []
     seen = set()
     sef = (matched_anime.get("sef") or "").strip()
@@ -313,6 +351,9 @@ def download(http, item, cfg):
     url = (item.get("url") or "").strip()
     if not url:
         raise ProviderError("Anizium altyazı bağlantısı boş")
+    parsed_url = urllib.parse.urlsplit(url)
+    if parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise ProviderError("Anizium altyazı bağlantısı geçersiz")
     resp = http.get(url, headers={
         "Origin": WEB_BASE,
         "Referer": WEB_BASE + "/",
@@ -321,6 +362,8 @@ def download(http, item, cfg):
     data = resp.body
     if not data:
         raise ProviderError("Anizium altyazı dosyası boş geldi")
+    if data[:512].lstrip().lower().startswith((b"<!doctype html", b"<html")):
+        raise ProviderError("Anizium altyazı yerine bir web sayfası döndürdü")
 
     fname = item.get("filename") or os.path.basename(urllib.parse.urlparse(url).path) or "anizium.srt"
     head = data[:64].lstrip(b"\xef\xbb\xbf \t\r\n")

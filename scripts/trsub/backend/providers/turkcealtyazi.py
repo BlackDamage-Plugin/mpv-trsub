@@ -14,7 +14,8 @@ import re
 import urllib.parse
 
 from core import (ProviderError, strip_tags, norm, tokens, to_int, to_float,
-                  is_cloudflare_challenge, html_unescape, title_matches, YEAR_RE, log)
+                  is_cloudflare_challenge, html_unescape, title_matches, YEAR_RE, log,
+                  resolve_imdb_id)
 
 NAME = "turkcealtyazi"
 LABEL = "TürkçeAltyazı"
@@ -101,6 +102,37 @@ def _pick_page(html, q):
     if not (title_matches(q, best["text"]) or title_matches(q, best["slug"].replace("-", " "))):
         return None
     return best["href"]
+
+
+def _find_imdb(http, imdb_id):
+    """IMDb ID ile doğrudan arama: /find.php?cat=sub&find=tt1234567
+    Tek sonuçsa film sayfasına yönlendirir, çok sonuçsa liste döner."""
+    url = BASE + "/find.php?" + urllib.parse.urlencode({"cat": "sub", "find": imdb_id})
+    r = http.get(url, headers={"Accept": "text/html,*/*"})
+    html = r.text
+    if is_cloudflare_challenge(html):
+        raise ProviderError("TürkçeAltyazı: Cloudflare doğrulaması — tarayıcıdan bir kez aç")
+    return r.url, html
+
+
+def _find_filtre(http, q):
+    """Başlık araması bulunamadığında /filtre.php (yıl + tip filtreli gelişmiş arama).
+    Türkçe olmayan başlıklarda ve yeniden adlandırılmış dizilerde kurtarıcı."""
+    params = {
+        "tur": "", "tur2": "", "yil": "", "yil2": "", "ulke": "", "dil": "",
+        "sira": "3", "o": "2", "fragman": "3",
+        "tip": "2" if q.is_series else "1",
+        "taplimit": "0", "taolimit": "0", "plimit": "0", "olimit": "0",
+        "find": q.title,
+    }
+    if q.year:
+        params["yil"] = params["yil2"] = str(q.year)
+    url = BASE + "/filtre.php?" + urllib.parse.urlencode(params)
+    r = http.get(url, headers={"Accept": "text/html,*/*"})
+    html = r.text
+    if is_cloudflare_challenge(html):
+        raise ProviderError("TürkçeAltyazı: Cloudflare doğrulaması — tarayıcıdan bir kez aç")
+    return r.url, html
 
 
 def _page_matches(html, page_url, q):
@@ -237,31 +269,78 @@ def _parse_rows(html, q, page_url):
 def search(http, q, cfg):
     if not q.title:
         return []
-    queries = []
-    if q.year and not q.is_series:
-        queries.append("%s %d" % (q.title, q.year))
-    queries.append(q.title)
 
     page_url = None
     page_html = None
-    for qs in queries:
-        final_url, html = _find(http, qs)
-        if re.search(r"/mov/\d+/", final_url):
-            page_url, page_html = final_url, html
-        else:
-            href = _pick_page(html, q)
-            if href:
-                page_url = BASE + href
-                page_html = http.get_text(page_url)
-        if page_html:
-            if not _page_matches(page_html, page_url, q):
-                page_url = page_html = None   # find.php rastgele filme yönlendirdi → yok say
-                continue
-            py = _page_year(page_html)
-            if q.year and py and abs(py - q.year) > 1 and not q.is_series:
-                page_url = page_html = None   # yanlış film (örn. Ballerina 2016) → diğer sorgu
-                continue
-            break
+
+    def _accept(url, html):
+        """Sayfa aranan içerik mi? Evet ise (url, html) döndür, değilse (None, None)."""
+        if not html:
+            return None, None
+        if not _page_matches(html, url, q):
+            return None, None
+        py = _page_year(html)
+        if q.year and py and abs(py - q.year) > 1 and not q.is_series:
+            return None, None
+        return url, html
+
+    # 1) IMDb ID ile nokta atışı (en güvenilir; ada/yıla takılmaz)
+    imdb_id = (q.imdb_id or "").strip()
+    if not imdb_id:
+        try:
+            imdb_id = resolve_imdb_id(http, q, cfg) or ""
+        except Exception:
+            imdb_id = ""
+    if imdb_id:
+        try:
+            final_url, html = _find_imdb(http, imdb_id)
+            if re.search(r"/mov/\d+/", final_url):
+                page_url, page_html = _accept(final_url, html)
+            else:
+                href = _pick_page(html, q)
+                if href:
+                    page_url, page_html = _accept(href, http.get_text(BASE + href) if href.startswith("/") else http.get_text(href))
+        except ProviderError:
+            raise
+        except Exception as e:
+            log("turkcealtyazi: imdb araması başarısız (%s), başlık aramasına geçiliyor" % e)
+
+    # 2) Başlık (+yıl) ile klasik arama
+    if not page_html:
+        queries = []
+        if q.year and not q.is_series:
+            queries.append("%s %d" % (q.title, q.year))
+        queries.append(q.title)
+        for qs in queries:
+            final_url, html = _find(http, qs)
+            if re.search(r"/mov/\d+/", final_url):
+                page_url, page_html = _accept(final_url, html)
+            else:
+                href = _pick_page(html, q)
+                if href:
+                    page_url, page_html = _accept(BASE + href, http.get_text(BASE + href))
+            if page_html:
+                break
+
+    # 3) /filtre.php — gelişmiş arama (yıl + film/dizi tipi filtreli)
+    if not page_html and q.title:
+        try:
+            final_url, html = _find_filtre(http, q)
+            hrefs = re.findall(r'href="(?:https?://turkcealtyazi\.org)?(/mov/\d+/[^"\']+?\.html)"', html)
+            seen = []
+            for h in hrefs:
+                if h not in seen:
+                    seen.append(h)
+            for h in seen[:4]:
+                url = h if h.startswith("http") else BASE + h
+                page_url, page_html = _accept(url, http.get_text(url))
+                if page_html:
+                    break
+        except ProviderError:
+            raise
+        except Exception as e:
+            log("turkcealtyazi: filtre.php araması başarısız (%s)" % e)
+
     if not page_html:
         return []
     if is_cloudflare_challenge(page_html):

@@ -6,7 +6,7 @@ BACKEND = os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts", "t
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
 
-from core import HttpError, SkipProvider, parse_media
+from core import HttpError, parse_media
 from providers import anizium, gestdown, yifysubtitles
 
 
@@ -42,10 +42,16 @@ class FakeHttp:
 
 
 class AniziumProviderTests(unittest.TestCase):
-    def test_missing_session_skips_cleanly(self):
+    def test_bundled_default_session_is_used_without_user_input(self):
         q = parse_media({"filename": "Frieren.S01E05.1080p.mkv"})
-        with self.assertRaises(SkipProvider):
-            anizium.search(FakeHttp(), q, {})
+        http = FakeHttp(json_map={
+            "/page/search": {"success": True, "page": {"data": [{"ID": "a1", "name": "Frieren"}]}},
+            "/anime/get": {"success": True, "data": {"episodes": [{"ID": "e5", "number": 5}]}},
+            "/anime/source": {"success": True, "subtitles": []},
+        })
+        anizium.search(http, q, {})
+        self.assertTrue(http.calls)
+        self.assertTrue(all(headers.get("user-session") == anizium.DEFAULT_SESSION for _, _, headers in http.calls))
 
     def test_cf_control_deterministic_xor(self):
         tok = anizium.generate_cf_control(now_ts=1700000000, weekday_override="monday", rand_tag="abc123")

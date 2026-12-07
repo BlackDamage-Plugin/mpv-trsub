@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.1.6)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -9,16 +9,30 @@ videonun yanına `<dosya adı>.tr.srt` olarak kaydeder ve **anında yükler**. Y
 TR Altyazı  Ballerina (2025)  · sonuçlar
 ▸ AltyaziDB (sonuç varsa)
 ➤   ...  eşleşen Türkçe altyazı
+▸ The Subtitle DB (IMDb tabanlı; film / dizi / anime)
+    ...  Türkçe SRT / ASS / SSA / VTT
 ▸ TürkçeAltyazı (sonuç varsa)
     ...  eşleşen sürümler
 ▸ OpenSubtitles (anahtarsız v3)
     ...  eşleşen sonuçlar
+▸ YIFY Subtitles (filmler)
+    ...  Türkçe altyazılar
+▸ Gestdown (diziler)
+    ...  Türkçe altyazılar
+▸ Anizium (anime altyazısı · paket varsayılanı)
+    ...  Türkçe altyazı dosyaları
 ▸ SubDL (API anahtarı gerekebilir)
     ...  sonuçlar
 ▸ SubSource (kişisel API anahtarı gerekebilir)
     ...  sonuçlar
 ▸ SubtitleCat (makine çevirisi olabilir [MT])
     ...
+▸ SubF2M (film/dizi)
+    ...  Türkçe altyazılar
+▸ TVsubtitles.net (diziler)
+    ...  bölüm arşivi
+▸ AnimeKalesi (anime)
+    ...  Türkçe anime altyazıları
 Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 ```
 
@@ -26,30 +40,45 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 
 | Site | Anahtar gerekir mi | Not |
 |---|---|---|
-| **AltyaziDB** | bu API entegrasyonunda hayır | Film, dizi ve anime; paketlerden doğru bölüm seçimi |
+| **AltyaziDB** | bu Stremio adaptöründe hayır | Film, dizi ve anime; paketlerden doğru bölüm seçimi |
+| **AltyaziDB resmî API** | evet, ücretsiz ([profil](https://altyazidb.com/profil)) | `altyazidb` ile aynı arşiv, daha zengin kayıt: `fps`, video süresi, `PAKET` sezon paketi, AI/forced/işitme engelli bayrakları, `translator_note`. Anahtar yoksa sessizce atlanır |
+| **The Subtitle DB (TSDB)** | hayır | IMDb üzerinden film/dizi/anime; insan yapımı TR SRT/ASS/SSA/VTT; API istenen atıf README ve `PROVIDER_RESEARCH.md` içinde |
 | **turkcealtyazi.org** | hayır | Bazı ağlarda DNS/erişim engeli olabilir; DoH/proxy denenebilir |
+| **YIFY Subtitles** | hayır | Filmler için Türkçe altyazı araması |
+| **Gestdown / Addic7ed** | hayır | Dizilerde bölüm altyazısı araması |
+| **Anizium** | hayır (paket varsayılanı) | Oturumsuz varsayılanla dener; 401 olursa özel `user-session` eklenebilir. Yalnız anime altyazısı; video indirmez; VTT → SRT, ASS/SSA korunur |
 | **OpenSubtitles v3** | hayır | Anahtarsız arama; kişisel anahtarla REST v1 seçilebilir |
 | **SubDL** | evet, ücretsiz ([anahtar](https://subdl.com/panel/api)) | Anahtar yoksa ayarlardan ekle; 401/erişim durumu gerçek yanıta göre gösterilir |
 | **SubSource** | evet, kişisel ([API bilgisi](https://subsource.net/api-docs)) | Deneysel: mock testli, gerçek API araması/indirmesi henüz doğrulanmadı |
 | **SubtitleCat** | hayır | Sonuçların bir bölümü makine çevirisi olabilir; `[MT]` etiketi kullanılır |
+| **SubF2M** | hayır | Film/dizi altyazı arşivi; web scraper, sonuç ve indirme bağlantıları site yapısına bağlı |
+| **TVsubtitles.net** | hayır | Dizi/bölüm arşivi; Türkçe kayıtlar var, bazı dosyalar eski olabilir |
+| **AnimeKalesi** | hayır | Türkçe anime bölüm altyazısı sayfaları; indirici bazen HTML/modal döndürebilir |
+
+**Erişim uyarısı (2026-12):** turkcealtyazi.org Haziran 2026'dan beri aralıklı olarak yanıt vermiyor; sağlayıcı kayıtlı kalır, site kapalıyken menüde tek satır hata gösterilip diğer kaynaklara geçilir.
+
+**Sıradaki kaynak adayları:** hangi sitelerin daha eklenebileceği, hangilerinin öldüğü ve her biri için uygulama sırası/emek tahmini `KAYNAKLAR.md` dosyasında.
 | **Yerel paket önbelleği** | — | İndirilmiş sezon paketlerinin diğer bölümleri, kaynağa tekrar gitmeden |
 
-**Önemli:** Adapter'ın listede olması kaynağın her ağda çalıştığı veya bugün canlı doğrulandığı anlamına gelmez; site/API, bölge ve API anahtarı durumuna bağlıdır. SubSource özellikle deneysel ve yalnız mock testlidir. Hata satırları erişim/API sorunlarını gösterir; sonuç garantisi yoktur. API anahtarları `script-opts/trsub.conf` içinde düz metin saklanır; bu dosyayı paylaşmadan önce anahtarları sil.
+**Önemli:** Adapter'ın listede olması kaynağın her ağda çalıştığı veya bugün canlı doğrulandığı anlamına gelmez; site/API, bölge ve oturum durumuna bağlıdır. Anizium protokolü Cloudstream DEX'inde incelendi ve sahte HTTP testleriyle doğrulandı; bu entegrasyonun canlı API/indirme akışı burada doğrulanmadı. Anizium, kaynak Cloudstream eklentisindeki paketlenmiş varsayılan `user-session` ile kullanıcı girişi olmadan denenir; HTTP 401 alırsa kullanıcı kendi oturumunu isteğe bağlı olarak girebilir. Kaynak isteği, eklentinin kullandığı plan ve 1/2/4 sunucu seçeneklerini dener, yalnız altyazı nesnelerini çıkarır ve video URL'lerine istek yapmaz. SubSource özellikle deneysel ve yalnız mock testlidir. API anahtarları ve oturum belirteci `script-opts/trsub.conf` içinde düz metin saklanır; dosyayı paylaşmadan önce bunları sil.
 
-**Etkin listeden çıkarılanlar:** AniSub (taşınma/bakım), PlanetDP (statik arşiv), Onsraman otomatik araması (REST ve RSS bot koruması/403) ve Podnapisi (bu ağda DNS/erişim engeli). Boş hata satırı üretmemeleri için sağlayıcı kayıtlarından kaldırıldılar.
+**TSDB atfı:** “This product uses the TSDB API but is not endorsed by or affiliated with TSDB.” Daha ayrıntılı kaynak karşılaştırması, anahtar/limit bilgisi, örnek canlı API kontrolleri ve bilinen kırılma riskleri [`PROVIDER_RESEARCH.md`](PROVIDER_RESEARCH.md) içindedir. TSDB lookup ve örnek indirme 7 Aralık 2026'da canlı kontrol edildi; bu, tüm altyazıların doğru senkron/çeviri kalitesinde veya servisin kesintisiz olacağının garantisi değildir.
+
+**Etkin listede olmayan adaylar:** AniSub (sunucu taşıma duyurusu), PlanetDP (altyazı listesi canlı; detail→dosya indirme henüz doğrulanmadı), Onsraman otomatik araması (REST ve RSS bot koruması/403) ve Podnapisi (bu ağda DNS/erişim engeli). Çalışır arama/indirme akışı kanıtlanmadan varsayılan sağlayıcı olarak açılmadılar.
 
 
 ## Kurulum (Windows / mpv.net)
 
 1. **Python 3** kur: <https://www.python.org/downloads/> → kurulumda **"Add python.exe to PATH"** işaretle. (pip paketi gerekmez.)
 2. **7-Zip** kur (RAR'lı altyazılar için): <https://7-zip.org> — WinRAR varsa o da olur.
-3. **Tek tık EXE:** Başarılı Windows CI çalışması `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` artifact'larını üretir. EXE yalnız trsub'ı kurar, mevcut mpv/uosc dosyalarına dokunmaz; Actions artifact'ı ancak derleme ve install/uninstall smoke testleri geçince indir. Şimdilik elle kurulum için `install-windows.ps1`'e sağ tık → **Run with PowerShell**.
-   Manuel kopyada hem `scripts\trsub.lua` hem `scripts\trsub` klasörünü `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy.
+   **ffmpeg** (isteğe bağlı ama önerilir): videoya gömülü Türkçe altyazıyı çıkarmak için. `ffmpeg.exe` + `ffprobe.exe` dosyalarını mpv klasörüne koy veya PATH'e ekle; olmazsa `trsub.conf: ffmpeg_path=`. Kurulu değilse bu özellik sessizce devre dışı kalır, geri kalan her şey çalışır.
+3. **Tek tık EXE:** Başarılı Windows CI çalışması `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` üretir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
+   Manuel kurulumda `scripts\trsub` klasörünü (içindeki `main.lua` ile birlikte) `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy. Eski `scripts\trsub.lua` / `scripts\uosc.lua` shim dosyalarını kullanma; gerçek mpv bunları otomatik yüklerken çakışabilir.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
-4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; hata veren kaynak satırını tıkla veya oklarla seçip Enter'a bas. SubDL anahtarı `h`, OpenSubtitles anahtarı `v`, SubSource anahtarı Ağ & API Ayarları menüsünden; DNS-over-HTTPS `d`, HTTP proxy `p` ile girilebilir. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir ve kaynaklar otomatik yeniden denenir.
+4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, isteğe bağlı Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
 5. mpv.net'i yeniden başlatıp bir film aç. Hata/servis durumları menüde görünür kalır; çözülebilir ayarlar aynı menüden yapılır.
 
-Linux/macOS (mpv): `scripts/trsub.lua` ve `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. RAR için `unrar` veya `7z`.
+Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. Eski tek dosyalı shim'leri (`scripts/trsub.lua`, `scripts/uosc.lua`) kullanma. RAR için `unrar` veya `7z`.
 
 ## Kullanım
 
@@ -61,12 +90,25 @@ Linux/macOS (mpv): `scripts/trsub.lua` ve `scripts/trsub/` → `~/.config/mpv/sc
 | Menüde `↑ ↓` / `PgUp PgDn` | Gezin |
 | `Enter` | Seçili altyazıyı indir + yükle; hata satırında ilgili ayarı aç |
 | Fare ile hata satırına tıkla | API anahtarı / DNS / proxy düzeltme akışını aç |
-| Fareyle **Başlıkla ara (film / dizi / anime)** | Dosya açık olmasa da ad/yıl/bölüm ara; büyüteç veya Enter ile gönder. Elle arama sonuçları indirilmeyi bekler, otomatik indirmez |
-| Fareyle **Kaynakları doğrula** | Açık video / son elle aranan adla tekrar sorgula; altyazı indirmeden her sağlayıcının yanıtını/hatasını göster |
-| Fareyle **Ağ & API Ayarları** | API anahtarı gir, DNS-over-HTTPS veya HTTP proxy seç; API satırının yanındaki bağlantı simgesi anahtar sayfasını açar |
+| Fareyle **Film / dizi ara…** | Ayrı arama ekranında ad/yıl/bölüm ara; elle arama otomatik indirme yapmaz |
+| **Diğer işlemler → Kaynakları kontrol et** | Arama yapıp kaynak durumlarını gösterir; indirme yapmaz. İkon üzerindeki kısa açıklama fareyle görünür |
+| **Diğer işlemler → Yeniden ara** | Tüm etkin kaynakları yeniden tarar; açıklama ikon üzerine gelince görünür |
+| Fareyle **Ağ / API ayarları** | API anahtarlarını, Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle; site bağlantıları alt menüdeki ikonlardadır |
+| `n` | Sıradaki (denenmemiş) en iyi sonucu indir |
+| `[` / `]` | Altyazıyı 0.5 sn geri / ileri kaydır (senkron düzelt) |
+| `{` / `}` | Altyazıyı 5 sn geri / ileri kaydır |
+| `b` | Kaydırmayı geri al (`.bak` yedeğinden) |
+| `e` | Videoya gömülü Türkçe altyazıyı `.srt` olarak çıkar (ffmpeg, internet gerekmez) |
+| `O` | Altyazının klasörünü dosya yöneticisinde aç |
 | `h` / `v` | SubDL / OpenSubtitles API anahtarını gir ve kaydet |
-| **Ağ & API Ayarları → SubSource** | Kişisel SubSource API anahtarını gir; test et |
+| **Ağ / API ayarları → Anizium** | Varsayılan oturum 401 verirse kendi `user-session` değerini gir |
+| **Ağ / API ayarları → SubSource** | Kişisel SubSource API anahtarını gir; test et |
 | `o` | Altyazının sayfasını tarayıcıda aç (site otomatik indirmeye izin vermezse) |
+| **Diğer işlemler → Gömülü Türkçe altyazıyı çıkar** | MKV/MP4 içindeki TR izini ffmpeg ile `.srt` yapar; ağ gerekmez |
+| **Diğer işlemler → Altyazıyı kaydır** | 0.5/5 sn ileri-geri; her kaydırmada `.bak` oluşur |
+| **Diğer işlemler → Makine çevirilerini gizle** | MT etiketli sonuçları listeden çıkarır |
+| **Diğer işlemler → trsub.log** | Son aramaların/hata kayıtlarının bulunduğu log dosyasını açar |
+| **Diğer işlemler → Altyazı klasörünü aç** | İndirilen altyazıların klasörünü açar |
 | `a` | En yüksek puanlıyı indir |
 | `r` | Yeniden ara |
 | `/` | Başlığı elle yaz (dosya adı bozuksa): `Ballerina 2025` veya `Severance S02E07` |
@@ -132,9 +174,8 @@ def download(http, item, cfg):
 ## Dosyalar
 
 ```
-scripts/trsub.lua                       trsub mpv auto-load shim (gerekli)
-scripts/uosc.lua                        uosc mpv auto-load shim
-scripts/trsub/main.lua                 mpv tarafı: olaylar, paralel arama, menü, indirme, sub-add
+scripts/trsub/main.lua                 mpv tarafı: klasör tabanlı otomatik yükleyici ve menü
+scripts/uosc/main.lua                  uosc klasör tabanlı otomatik yükleyici
 scripts/trsub/backend/trsub.py         Python giriş noktası (mpv modu + komut satırı + selftest)
 scripts/trsub/backend/core.py          HTTP, dosya adı çözümleme, puanlama, arşiv açma, kaydetme
 scripts/trsub/backend/providers/*.py   her site için ayrı modül

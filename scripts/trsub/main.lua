@@ -31,12 +31,13 @@ local o = {
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
     -- siteler (virgülle; sıra = menü sırası)
-    providers = "cache,altyazidb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat",
+    providers = "cache,altyazidb,thesubtitledb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat,subf2m,tvsubtitles,animekalesi",
     machine_translations = true,   -- makine çevirilerini de listele (SubtitleCat, SubDL AI)
     max_results_per_provider = 15,
     -- API anahtarları / oturumlar
     subdl_api_key = "",            -- https://subdl.com/panel/api
     subsource_api_key = "",        -- kişisel anahtar: https://subsource.net/api-docs
+    altyazidb_api_key = "",         -- resmî API: altyazidb.com/profil → API anahtarı
     opensubtitles_api_key = "",    -- https://www.opensubtitles.com/consumers
     opensubtitles_username = "",
     opensubtitles_password = "",
@@ -49,8 +50,11 @@ local o = {
     search_timeout = 45,           -- tüm arama için üst sınır (saniye)
     -- kayıt
     save_next_to_video = true,     -- false ise ~~/trsub_cache/subs/ altına kaydeder
+    resync_step = 0.5,             -- altyazı kaydırma adımı (saniye); Shift+ok ile 5 sn
+    probe_embedded_subs = true,    -- videoda gömülü TR altyazı var mı bak (ffprobe)
     -- python
     python_path = "",              -- boş: otomatik bul (python / py -3 / python3). Konsol penceresi açılıyorsa: pythonw
+    ffmpeg_path = "",              -- boş: otomatik bul (PATH + mpv klasörü). Gömülü altyazı çıkarma için
     -- görünüm
     font_size = 20,
     max_rows = 14,
@@ -93,7 +97,20 @@ local CONF_HOME = mp.command_native({ "expand-path", "~~home/" })
 local CACHE_DIR = utils.join_path(CONF_HOME, "trsub_cache")
 local LOG_PATH = utils.join_path(CONF_HOME, "trsub.log")
 
+-- Log dosyası 2 MB'ı geçince bir defaya mahsus döndür (trsub.log → trsub.log.1)
+local LOG_ROTATED = false
+local function rotate_log_if_needed()
+    if LOG_ROTATED then return end
+    LOG_ROTATED = true
+    local info = utils.file_info and utils.file_info(LOG_PATH)
+    if not info or (info.size or 0) < 2 * 1024 * 1024 then return end
+    local old = LOG_PATH .. ".1"
+    os.remove(old)
+    os.rename(LOG_PATH, old)
+end
+
 local function log(...)
+    rotate_log_if_needed()
     local parts = {}
     for i = 1, select("#", ...) do parts[#parts + 1] = tostring(select(i, ...)) end
     local line = table.concat(parts, " ")
@@ -184,17 +201,21 @@ local S = {
 }
 local PY = nil
 local LABELS = {
-    cache = "Yerel paket önbelleği", altyazidb = "AltyaziDB", turkcealtyazi = "TürkçeAltyazı",
+    cache = "Yerel paket önbelleği", altyazidb = "AltyaziDB", altyazidb_api = "AltyaziDB (resmî API)",
+    thesubtitledb = "The Subtitle DB",
+    turkcealtyazi = "TürkçeAltyazı",
     yifysubtitles = "YIFY Subtitles", gestdown = "Gestdown (Addic7ed)", anizium = "Anizium",
     subdl = "SubDL", subsource = "SubSource (deneysel)", opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
+    subf2m = "SubF2M", tvsubtitles = "TVsubtitles.net", animekalesi = "AnimeKalesi",
 }
 
 local ACTIVE_PROVIDERS = {
-    cache = true, altyazidb = true, opensubtitles = true, turkcealtyazi = true,
+    cache = true, altyazidb = true, altyazidb_api = true, thesubtitledb = true, opensubtitles = true, turkcealtyazi = true,
     yifysubtitles = true, gestdown = true, anizium = true,
     subdl = true, subsource = true, subtitlecat = true,
+    subf2m = true, tvsubtitles = true, animekalesi = true,
 }
-local DEFAULT_PROVIDERS = { "cache", "altyazidb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat" }
+local DEFAULT_PROVIDERS = { "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi" }
 local function enabled_providers()
     local out, seen = {}, {}
     for _, name in ipairs(split(o.providers, ",")) do
@@ -212,6 +233,7 @@ local function backend_config()
     return {
         subdl_api_key = o.subdl_api_key,
         subsource_api_key = o.subsource_api_key,
+        altyazidb_api_key = o.altyazidb_api_key,
         opensubtitles_api_key = o.opensubtitles_api_key,
         opensubtitles_username = o.opensubtitles_username,
         opensubtitles_password = o.opensubtitles_password,
@@ -223,6 +245,7 @@ local function backend_config()
         machine_translations = o.machine_translations and "yes" or "no",
         max_results_per_provider = o.max_results_per_provider,
         save_next_to_video = o.save_next_to_video and "yes" or "no",
+        ffmpeg_path = o.ffmpeg_path,
         debug = o.debug and "yes" or "no",
     }
 end
@@ -418,6 +441,8 @@ end
 
 local PROVIDER_SITES = {
     altyazidb = "https://altyazidb.online",
+    altyazidb_api = "https://altyazidb.com",
+    thesubtitledb = "https://thesubtitledb.org",
     opensubtitles = "https://www.opensubtitles.com",
     turkcealtyazi = "https://turkcealtyazi.org",
     yifysubtitles = "https://yifysubtitles.ch",
@@ -426,6 +451,9 @@ local PROVIDER_SITES = {
     subdl = "https://subdl.com/panel/api",
     subsource = "https://subsource.net/api-docs",
     subtitlecat = "https://www.subtitlecat.com",
+    subf2m = "https://subf2m.co",
+    tvsubtitles = "https://www.tvsubtitles.net",
+    animekalesi = "https://animekalesi.com",
 }
 
 local function provider_action(provider, result)
@@ -434,10 +462,12 @@ local function provider_action(provider, result)
     local low = reason:lower()
     if provider == "subdl" and (not tostring(o.subdl_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı (subdl.com/panel/api)", "SubDL API anahtarı")
+    elseif provider == "altyazidb_api" and (not tostring(o.altyazidb_api_key or ""):match("%S") or low:find("anahtar", 1, true)) then
+        prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı (altyazidb.com → üye ol → profil → API)", "AltyaziDB API anahtarı")
     elseif provider == "subsource" and (not tostring(o.subsource_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı")
-    elseif provider == "anizium" and (not tostring(o.anizium_session or ""):match("%S") or low:find("oturum", 1, true) or low:find("401", 1, true)) then
-        prompt_setting("anizium_session", "Anizium user-session (x.anizium.co — yalnızca anime altyazı)", "Anizium oturumu")
+    elseif provider == "anizium" and (low:find("oturum", 1, true) or low:find("401", 1, true)) then
+        prompt_setting("anizium_session", "Anizium özel user-session (paket varsayılanı reddedildiyse)", "Anizium oturumu")
     elseif provider == "opensubtitles" and (not tostring(o.opensubtitles_api_key or ""):match("%S") or low:find("401", 1, true) or low:find("api anahtarı", 1, true)) then
         prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (opsiyonel — boşsa v3 anahtarsız)", "OpenSubtitles API anahtarı")
     elseif low:find("dns", 1, true) or low:find("name or service", 1, true) then
@@ -448,8 +478,9 @@ local function provider_action(provider, result)
 end
 
 _G.trsub_config_subdl = function() prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı", "SubDL API anahtarı") end
+_G.trsub_config_altyazidb_api = function() prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı (altyazidb.com → profil → API)", "AltyaziDB API anahtarı") end
 _G.trsub_config_subsource = function() prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı") end
-_G.trsub_config_anizium = function() prompt_setting("anizium_session", "Anizium user-session (x.anizium.co)", "Anizium oturumu") end
+_G.trsub_config_anizium = function() prompt_setting("anizium_session", "Anizium özel user-session (paket varsayılanı reddedildiyse)", "Anizium oturumu") end
 _G.trsub_config_opensubtitles = function() prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (ücretsiz)", "OpenSubtitles API anahtarı") end
 _G.trsub_config_dns = function() prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı") end
 _G.trsub_config_proxy = function() prompt_setting("proxy", "HTTP proxy URL (boş bırakıp Enter ile kaldır)", "HTTP proxy") end
@@ -467,6 +498,31 @@ local function open_url(url)
     mp.command_native_async({ name = "subprocess", args = args, playback_only = false, detach = true }, function() end)
     osd("Tarayıcıda açılıyor…", 2)
 end
+
+function open_folder(path)
+    if not path or path == "" then return end
+    local dir = path
+    -- dosya verildiyse klasörünü al
+    if (dir:match("%.[%w]+$")) then
+        local d = utils.split_path(dir)
+        if d and d ~= "" then dir = d end
+    end
+    dir = dir:gsub("[/\\]+$", "")
+    if dir == "" then return end
+    if is_windows() then
+        mp.command_native_async({ name = "subprocess", args = { "explorer.exe", dir },
+                                  playback_only = false, detach = true }, function() end)
+        osd("📂 Klasör açılıyor: " .. trunc(dir, 60), 3)
+        return
+    end
+    if is_macos() then
+        mp.command_native_async({ name = "subprocess", args = { "open", dir }, playback_only = false, detach = true }, function() end)
+    else
+        mp.command_native_async({ name = "subprocess", args = { "xdg-open", dir }, playback_only = false, detach = true }, function() end)
+    end
+    osd("📂 Klasör açılıyor: " .. trunc(dir, 60), 3)
+end
+_G.trsub_open_folder = open_folder
 
 -- ---------------------------------------------------------------------------
 -- medya bilgisi
@@ -494,6 +550,7 @@ local function collect_media()
 end
 
 local all_items, render, close_menu
+local resync_active, restore_backup, open_folder, resync_subtitle, load_sub
 
 local function norm_path(p)
     p = tostring(p or ""):gsub("\\", "/")
@@ -565,6 +622,21 @@ local function local_tr_subs()
     return out
 end
 
+-- Aynı dosya zaten yüklüyse yeniden sub-add etmek yerine onu seçer.
+function load_sub(path, title, lang)
+    if not path or path == "" then return false end
+    local np = norm_path(path)
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "sub" and t.external and t["external-filename"]
+            and norm_path(t["external-filename"]) == np then
+            pcall(mp.set_property_number, "sid", t.id)
+            return true, false
+        end
+    end
+    mp.commandv("sub-add", path, "select", title or ("[trsub] " .. trunc(path_basename(path), 40)), lang or "tr")
+    return true, true
+end
+
 local function select_local_sub(path)
     if not path or path == "" then return end
     local np = norm_path(path)
@@ -576,7 +648,7 @@ local function select_local_sub(path)
             return
         end
     end
-    mp.commandv("sub-add", path, "select", "[trsub] " .. trunc(path_basename(path), 40), "tr")
+    load_sub(path, "[trsub] " .. trunc(path_basename(path), 40), "tr")
     osd("✓ Altyazı yüklendi: " .. trunc(path_basename(path), 48), 3)
     if o.close_menu_after_download then close_menu() else render() end
 end
@@ -617,6 +689,67 @@ local function delete_subtitle_file(path, it)
     osd("🗑 Altyazı silindi: " .. trunc(path_basename(path), 48), 4)
     render()
 end
+
+function resync_subtitle(path, delta)
+    if not path or path == "" then return end
+    if S.resyncing then osd("Zaten bir kaydırma sürüyor…", 2) return end
+    S.resyncing = true
+    run_backend({ cmd = "resync", path = path, delta = delta }, function(data, err)
+        S.resyncing = false
+        if not data or not data.ok then
+            osd("Kaydırma başarısız: " .. trunc((data and data.error) or err or "?", 90), 6)
+            return
+        end
+        local sign = delta >= 0 and "+" or ""
+        log(string.format("kaydırıldı: %s %s%.2fs (%d satır)", path, sign, delta, data.shifted or 0))
+        -- mpv dosyayı yeniden okusun: izi kaldır + tekrar ekle
+        local np = norm_path(path)
+        for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+            if t.type == "sub" and t.external and t["external-filename"] and norm_path(t["external-filename"]) == np then
+                pcall(mp.commandv, "sub-remove", tostring(t.id))
+            end
+        end
+        load_sub(path, "[trsub] " .. trunc(path_basename(path), 40), "tr")
+        osd(string.format("⏱ Kaydırıldı %s%.2f sn · %d satır", sign, delta, data.shifted or 0), 4)
+        render()
+    end, false)
+end
+
+local function active_sub_path()
+    -- seçili harici altyazı, yoksa son indirilen
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "sub" and t.external and t.selected and t["external-filename"] then
+            return t["external-filename"]
+        end
+    end
+    local dl = S.downloaded_files or {}
+    return dl[#dl]
+end
+
+local function extract_embedded_sub()
+    local m = S.media or collect_media()
+    if not m or not m.path or m.is_url then
+        osd("Gömülü altyazı çıkarmak için yerel video dosyası açık olmalı", 5)
+        return
+    end
+    osd("Gömülü Türkçe altyazı aranıyor… (ffmpeg)", 4)
+    run_backend({ cmd = "extract_subs", path = m.path, media = m }, function(data, err)
+        if not data or not data.ok then
+            osd("Çıkarılamadı: " .. trunc((data and data.error) or err or "?", 110), 8)
+            return
+        end
+        load_sub(data.path, "[trsub] gömülü Türkçe altyazı", "tr")
+        S.downloaded_files[#S.downloaded_files + 1] = data.path
+        osd("✓ Gömülü Türkçe altyazı çıkarıldı ve yüklendi: " .. trunc(path_basename(data.path), 50), 6)
+        log("gömülü altyazı çıkarıldı: " .. tostring(data.path))
+        if S.menu_open then render() end
+    end, false)
+end
+_G.trsub_extract_embedded = extract_embedded_sub
+
+
+_G.trsub_resync = function(delta) resync_subtitle(active_sub_path(), delta) end
+_G.trsub_resync_active = resync_active
 
 local function has_tr_sub()
     for _, t in ipairs(mp.get_property_native("track-list") or {}) do
@@ -870,8 +1003,8 @@ local function build_uosc_menu()
         local bsc = tonumber(best.score) or 0
         local bhint = string.format("[%s] %dp", blabel, bsc)
         items[#items + 1] = {
-            title = "En iyi eşleşmeyi indir & yükle",
-            ass_safe_title = "{\\b1\\1c&H70EE80&}⚡ En iyi eşleşmeyi indir & yükle{\\b0}",
+            title = "En iyi eşleşme",
+            ass_safe_title = "{\\b1\\1c&H70EE80&}⚡ En iyi eşleşme{\\b0}",
             hint = bhint,
             ass_safe_hint = string.format("{\\1a&H00&\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(bhint)),
             icon = "bolt",
@@ -880,45 +1013,111 @@ local function build_uosc_menu()
             keep_open = false,
         }
     end
+    if total > 1 then
+        items[#items + 1] = {
+            title = "Sıradaki sonucu dene",
+            icon = "skip_next",
+            value = "try_next",
+            keep_open = true,
+            actions = {
+                { name = "try_next", icon = "skip_next", label = "Senkron/kalite tutmadıysa bir sonraki en iyi altyazıyı indir" },
+            },
+        }
+    end
     items[#items + 1] = {
-        title = "Başlıkla ara (film / dizi / anime)…",
-        ass_safe_title = "{\\b1\\1c&HFFD466&}Başlıkla ara (film / dizi / anime)…{\\b0}",
-        hint = "Açık videodan bağımsız başlık ara",
-        ass_safe_hint = "{\\1a&H10&\\1c&HFFD466&}Açık videodan bağımsız başlık ara",
+        title = "Film / dizi ara…",
+        ass_safe_title = "{\\b1\\1c&HFFD466&}Film / dizi ara…{\\b0}",
         icon = "search",
         value = "manual",
         keep_open = true,
+        actions = {
+            { name = "open_search", icon = "search", label = "Film, dizi veya anime adıyla altyazı ara" },
+        },
     }
     items[#items + 1] = {
-        title = "Kaynakları doğrula (arama yap, indirme yapma)",
-        ass_safe_title = "{\\b1\\1c&H70EE80&}Kaynakları doğrula (arama yap, indirme yapma){\\b0}",
-        hint = "Açık video / son elle aranan başlık · sağlayıcı hata ve anahtar durumları",
-        ass_safe_hint = "{\\1a&H10&\\1c&H70EE80&}Açık video / son aranan başlık · indirme yapmaz",
-        icon = "network_check",
-        value = "verify",
-        keep_open = true,
-        separator = true,
-    }
-    items[#items + 1] = {
-        title = S.running > 0 and "Aramayı yeniden başlat" or "Yeniden ara",
-        ass_safe_title = "{\\b1\\1c&H60C8FF&}" .. (S.running > 0 and "Aramayı yeniden başlat" or "Yeniden ara") .. "{\\b0}",
-        hint = S.running > 0 and "Mevcut istekleri iptal edip baştan tara" or "Tüm siteleri tekrar tara",
-        ass_safe_hint = "{\\1a&H28&\\1c&H60C8FF&}" .. (S.running > 0 and "Mevcut istekleri iptal edip baştan tara" or "Tüm siteleri tekrar tara"),
-        icon = "refresh",
-        value = "research",
-        keep_open = true,
+        title = "Diğer işlemler",
+        ass_safe_title = "{\\b1\\1c&H70EE80&}Diğer işlemler{\\b0}",
+        icon = "more_horiz",
+        items = {
+            {
+                title = "Kaynakları kontrol et",
+                icon = "network_check",
+                value = "verify",
+                keep_open = true,
+                actions = {
+                    { name = "run", icon = "network_check", label = "Kaynakları ara ve durumlarını göster; indirme yapma" },
+                },
+            },
+            {
+                title = S.running > 0 and "Aramayı baştan başlat" or "Yeniden ara",
+                icon = "refresh",
+                value = "research",
+                keep_open = true,
+                actions = {
+                    { name = "run", icon = "refresh", label = S.running > 0 and "Devam eden aramayı iptal edip tüm kaynakları tara" or "Tüm etkin kaynaklarda yeniden ara" },
+                },
+            },
+            {
+                title = "Gömülü Türkçe altyazıyı çıkar",
+                icon = "content_cut",
+                value = "extract_embedded",
+                separator = true,
+                keep_open = true,
+                actions = {
+                    { name = "run", icon = "content_cut", label = "Videonun içindeki Türkçe altyazı izini .srt olarak dışa aktar" },
+                },
+            },
+            {
+                title = "Altyazıyı kaydır (senkron düzelt)",
+                icon = "sync",
+                value = "resync_menu",
+                keep_open = true,
+                actions = {
+                    { name = "resync_plus", icon = "fast_forward", label = "Altyazıyı 0.5 sn ileri al (geç geliyorsa)" },
+                    { name = "resync_minus", icon = "fast_rewind", label = "Altyazıyı 0.5 sn geri al (erken geliyorsa)" },
+                    { name = "resync_plus_big", icon = "keyboard_double_arrow_right", label = "5 sn ileri al" },
+                    { name = "resync_minus_big", icon = "keyboard_double_arrow_left", label = "5 sn geri al" },
+                },
+            },
+            {
+                title = S.hide_mt and "Makine çevirileri: GİZLİ (göster)" or "Makine çevirilerini gizle",
+                icon = "translate",
+                value = "toggle_mt",
+                keep_open = true,
+                actions = {
+                    { name = "toggle_mt", icon = "translate", label = "MT (makine çevirisi) sonuçlarını listeden gizle veya geri getir" },
+                },
+            },
+            {
+                title = "trsub.log dosyasını aç",
+                icon = "description",
+                value = "open_log",
+                keep_open = true,
+                actions = {
+                    { name = "open_log", icon = "description", label = "Son aramaların/hataların kaydını metin düzenleyicide aç" },
+                },
+            },
+            {
+                title = "Altyazı klasörünü aç",
+                icon = "folder_open",
+                value = "open_subs_folder",
+                keep_open = true,
+                actions = {
+                    { name = "open_folder", icon = "folder_open", label = "İndirilen altyazıların klasörünü dosya yöneticisinde aç" },
+                },
+            },
+        },
     }
     local doh_cur = tostring(o.dns_over_https or "cloudflare"):lower()
     local subdl_ok = tostring(o.subdl_api_key or ""):match("%S") ~= nil
     local subsource_ok = tostring(o.subsource_api_key or ""):match("%S") ~= nil
+    local altyazidb_api_ok = tostring(o.altyazidb_api_key or ""):match("%S") ~= nil
     local anizium_ok = tostring(o.anizium_session or ""):match("%S") ~= nil
     local os_ok = tostring(o.opensubtitles_api_key or ""):match("%S") ~= nil
     local proxy_cur = tostring(o.proxy or "")
     items[#items + 1] = {
-        title = "Ağ & API Ayarları",
-        ass_safe_title = "{\\b1\\1c&HFF99DD&}Ağ & API Ayarları{\\b0}",
-        hint = "DoH: " .. doh_cur,
-        ass_safe_hint = "{\\1a&H20&\\1c&HFF99DD&}DoH: " .. uosc_escape(doh_cur),
+        title = "Ağ / API ayarları",
+        ass_safe_title = "{\\b1\\1c&HFF99DD&}Ağ / API ayarları{\\b0}",
         icon = "tune",
         footnote = "Tıkla: API anahtarını gir · sağ ikon: anahtar sayfası · Esc / ←: ana menüye dön. DoH çözümü, ağın resolver erişimine bağlıdır; garanti değildir.",
         items = {
@@ -933,6 +1132,16 @@ local function build_uosc_menu()
                 actions = { { name = "open_site", icon = "open_in_new", label = "SubDL API anahtarı sayfasını aç" } },
             },
             {
+                title = "AltyaziDB resmî API anahtarı gir (opsiyonel)",
+                ass_safe_title = "{\\1c&H9BE86B&}AltyaziDB resmî API anahtarı gir (opsiyonel)",
+                hint = altyazidb_api_ok and "anahtar girildi · zengin meta veri" or "anahtarsız sürüm etkin",
+                ass_safe_hint = altyazidb_api_ok and "{\\1a&H00&\\1c&H70EE80&}anahtar girildi · fps/süre/paket bilgisi" or "{\\1a&H25&\\1c&H9BE86B&}anahtarsız sürüm etkin · tıkla gir",
+                icon = "key",
+                value = "cfg_altyazidb_api",
+                keep_open = true,
+                actions = { { name = "open_site", icon = "open_in_new", label = "AltyaziDB API profil sayfasını aç" } } ,
+            },
+            {
                 title = "SubSource kişisel API anahtarı gir",
                 ass_safe_title = "{\\1c&H60C8FF&}SubSource kişisel API anahtarı gir",
                 hint = subsource_ok and "girildi · test et" or "gerekli · kişisel anahtar",
@@ -943,14 +1152,14 @@ local function build_uosc_menu()
                 actions = { { name = "open_site", icon = "open_in_new", label = "SubSource API docs sayfasını aç" } },
             },
             {
-                title = "Anizium oturumu gir (anime altyazı)",
-                ass_safe_title = "{\\1c&HFF88CC&}Anizium oturumu gir (anime altyazı)",
-                hint = anizium_ok and "girildi · test et" or "user-session gerekir",
-                ass_safe_hint = anizium_ok and "{\\1a&H00&\\1c&H70EE80&}girildi · test et" or "{\\1a&H25&\\1c&H80C8FF&}user-session · tıkla gir",
+                title = "Anizium oturumu (isteğe bağlı)",
+                ass_safe_title = "{\\1c&HFF88CC&}Anizium oturumu (isteğe bağlı)",
+                hint = anizium_ok and "özel oturum ayarlı" or "paket varsayılanı etkin",
+                ass_safe_hint = anizium_ok and "{\\1a&H00&\\1c&H70EE80&}özel oturum ayarlı" or "{\\1a&H00&\\1c&H70EE80&}giriş yapmadan kullan",
                 icon = "key",
                 value = "cfg_anizium",
                 keep_open = true,
-                actions = { { name = "open_site", icon = "open_in_new", label = "x.anizium.co sitesini aç" } },
+                actions = { { name = "open_site", icon = "open_in_new", label = "Anizium sitesini tarayıcıda aç" } },
             },
             {
                 title = "OpenSubtitles API anahtarı gir",
@@ -1009,8 +1218,6 @@ local function build_uosc_menu()
         items[#items + 1] = {
             title = lhead,
             ass_safe_title = string.format("{\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(lhead)),
-            hint = "üzerine gel: sil",
-            ass_safe_hint = "{\\1a&H35&\\1c&H70EE80&}tıkla: seç · sağ ikon: sil",
             icon = "folder_open",
             bold = true,
             selectable = false,
@@ -1035,6 +1242,12 @@ local function build_uosc_menu()
                 value = lkey,
                 keep_open = true,
                 actions = {
+                    { name = "open_folder", icon = "folder_open", label = "Altyazının klasörünü aç" },
+                    { name = "resync_plus", icon = "fast_forward", label = "0.5 sn ileri al" },
+                    { name = "resync_minus", icon = "fast_rewind", label = "0.5 sn geri al" },
+                    { name = "resync_plus_big", icon = "keyboard_double_arrow_right", label = "5 sn ileri al" },
+                    { name = "resync_minus_big", icon = "keyboard_double_arrow_left", label = "5 sn geri al" },
+                    { name = "restore_backup", icon = "undo", label = "Kaydırmayı geri al (.bak)" },
                     { name = "delete_sub", icon = "delete", label = "İndirilen altyazıyı diskten sil" },
                 },
             }
@@ -1063,6 +1276,7 @@ local function build_uosc_menu()
                     separator = true,
                 }
                 for _, it in ipairs(list) do
+                    if not (S.hide_mt and it.machine) then
                     idx = idx + 1
                     local key = "item_" .. idx
                     S.uosc_items[key] = it
@@ -1092,6 +1306,10 @@ local function build_uosc_menu()
                     }
                     local row_actions = {}
                     if it.downloaded and it.downloaded_path and it.downloaded_path ~= "" then
+                        row_actions[#row_actions + 1] = { name = "open_folder", icon = "folder_open", label = "Altyazının klasörünü aç" }
+                        row_actions[#row_actions + 1] = { name = "resync_plus", icon = "fast_forward", label = "0.5 sn ileri al" }
+                        row_actions[#row_actions + 1] = { name = "resync_minus", icon = "fast_rewind", label = "0.5 sn geri al" }
+                        row_actions[#row_actions + 1] = { name = "restore_backup", icon = "undo", label = "Kaydırmayı geri al (.bak)" }
                         row_actions[#row_actions + 1] = { name = "delete_sub", icon = "delete", label = "İndirilen altyazıyı diskten sil" }
                     end
                     if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
@@ -1099,6 +1317,7 @@ local function build_uosc_menu()
                     end
                     if #row_actions > 0 then row.actions = row_actions end
                     items[#items + 1] = row
+                    end
                 end
             else
                 local st = "sonuç yok"
@@ -1130,7 +1349,7 @@ local function build_uosc_menu()
                 elseif p == "subsource" then
                     orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "SubSource API anahtarını gir/değiştir" }
                 elseif p == "anizium" then
-                    orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "Anizium oturumunu (user-session) gir/değiştir" }
+                    orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "Anizium user-session gir/değiştir" }
                 elseif p == "opensubtitles" then
                     orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "OpenSubtitles API anahtarını gir/değiştir" }
                 end
@@ -1202,8 +1421,8 @@ local function uosc_open_manual_search()
     end
     local menu = {
         type = "trsub-search",
-        title = "Başlıkla ara — film / dizi / anime (ör. Big Hero 6 2014)",
-        footnote = "Başlığı yaz · ‘Başlığı ara’ düğmesine tıkla veya Enter’a bas · Esc: geri",
+        title = "Altyazı ara",
+        footnote = "Film, dizi veya anime adını yaz · Enter / büyüteç ile ara · Esc: geri",
         search_style = "palette",
         search_debounce = 0,
         search_suggestion = default,
@@ -1212,24 +1431,21 @@ local function uosc_open_manual_search()
         callback = { SCRIPT_NAME, "uosc-search-cb" },
         items = {
             {
-                title = "Başlığı ara",
-                hint = "Tıkla veya Enter · ör. Ballerina 2025",
+                title = "Ara",
                 icon = "search",
                 value = "manual-search-submit",
                 keep_open = true,
+                actions = {
+                    { name = "submit_search", icon = "search", label = "Yazdığın başlığa göre altyazı ara" },
+                },
             },
             {
-                title = "İptal — ana menüye dön",
-                hint = "Tıkla veya Esc",
+                title = "Geri",
                 icon = "arrow_back",
                 value = "manual-search-cancel",
-            },
-            {
-                title = "Başlıkta sezon/bölüm de belirtebilirsin",
-                hint = "Ör. Severance S02E07",
-                icon = "info_outline",
-                muted = true,
-                selectable = false,
+                actions = {
+                    { name = "cancel_search", icon = "arrow_back", label = "Aramayı kapat ve sonuçlara dön" },
+                },
             },
         },
     }
@@ -1301,7 +1517,7 @@ render = function()
     if total == 0 and S.running == 0 then
         lines[#lines + 1] = "{\\1c&H9A9A9A&}Sonuç yok — r: yeniden ara · /: başlığı elle yaz"
     end
-    lines[#lines + 1] = "{\\1c&H888888&}Hata satırına tıkla/Enter: çözüm · h/v: API anahtarı · d: DoH DNS · p: proxy · sonuçta Enter: indir · Esc: kapat"
+    lines[#lines + 1] = "{\\1c&H888888&}Enter: indir · n: sıradaki · [ ]: kaydır · b: geri al · e: gömülü çıkar · O: klasör · h/v: API · d: DNS · p: proxy · Esc: kapat"
     if S.downloading then lines[#lines + 1] = "{\\1c&H00D7FF&}⏳ indiriliyor…" end
 
     local text = string.format("{\\an7}{\\fs%d}{\\bord1.5}{\\shad0}{\\3c&H000000&}{\\pos(20,20)}", fs) .. table.concat(lines, "\\N")
@@ -1361,6 +1577,14 @@ local function bind_menu_keys()
     add("p", "proxy", function() _G.trsub_config_proxy() end)
     add("o", "open", function() _G.trsub_open_selected() end)
     add("a", "best", function() _G.trsub_download_best(false) end)
+    add("n", "next", function() _G.trsub_try_next() end)
+    add("[", "resync-dn", function() resync_active("minus") end)
+    add("]", "resync-up", function() resync_active("plus") end)
+    add("{", "resync-dn-big", function() resync_active("big_minus") end)
+    add("}", "resync-up-big", function() resync_active("big") end)
+    add("b", "restore", function() _G.trsub_restore_backup(active_sub_path()) end)
+    add("O", "folder", function() open_folder(active_sub_path() or (S.media and S.media.dir) or CACHE_DIR) end)
+    add("e", "extract", function() _G.trsub_extract_embedded() end)
     add("r", "research", function() _G.trsub_start_search(true) end)
     add("/", "manual", function() _G.trsub_manual_search() end)
     add("ESC", "esc", function() _G.trsub_close_menu() end)
@@ -1410,6 +1634,8 @@ mp.register_script_message("uosc-cb", function(raw)
         local val = ev.value
         if val == "best" then
             _G.trsub_download_best(false)
+        elseif val == "try_next" then
+            _G.trsub_try_next()
         elseif val == "verify" then
             _G.trsub_start_search(true, S.last_title_override, true)
         elseif val == "research" then
@@ -1419,6 +1645,8 @@ mp.register_script_message("uosc-cb", function(raw)
             uosc_open_manual_search()
         elseif val == "cfg_subdl" then
             if ev.action == "open_site" then open_url("https://subdl.com/panel/api") else _G.trsub_config_subdl() end
+        elseif val == "cfg_altyazidb_api" then
+            if ev.action == "open_site" then open_url("https://altyazidb.com/profil") else _G.trsub_config_altyazidb_api() end
         elseif val == "cfg_subsource" then
             if ev.action == "open_site" then open_url("https://subsource.net/api-docs") else _G.trsub_config_subsource() end
         elseif val == "cfg_anizium" then
@@ -1427,6 +1655,31 @@ mp.register_script_message("uosc-cb", function(raw)
             if ev.action == "open_site" then open_url("https://www.opensubtitles.com/consumers") else _G.trsub_config_opensubtitles() end
         elseif val == "cfg_proxy" then
             _G.trsub_config_proxy()
+        elseif val == "open_subs_folder" then
+            local dl = S.downloaded_files or {}
+            local p = dl[#dl]
+            if not p and S.media and S.media.dir and S.media.dir ~= "" then p = S.media.dir end
+            open_folder(p or CACHE_DIR)
+        elseif val == "extract_embedded" then
+            extract_embedded_sub()
+        elseif val == "toggle_mt" then
+            S.hide_mt = not S.hide_mt
+            S.notice = S.hide_mt and "Makine çevirileri gizlendi (MT)" or "Makine çevirileri gösteriliyor"
+            osd(S.notice, 4)
+            render()
+        elseif val == "open_log" then
+            if utils.file_info and utils.file_info(LOG_PATH) then
+                open_url(LOG_PATH)
+                osd("Log dosyası açılıyor: " .. trunc(LOG_PATH, 60), 4)
+            else
+                osd("Log dosyası henüz yok: " .. trunc(LOG_PATH, 60), 5)
+            end
+        elseif val == "resync_menu" then
+            if ev.action == "resync_plus" then resync_active("plus")
+            elseif ev.action == "resync_minus" then resync_active("minus")
+            elseif ev.action == "resync_plus_big" then resync_active("big")
+            elseif ev.action == "resync_minus_big" then resync_active("big_minus")
+            end
         elseif val == "doh_cloudflare" then
             save_setting("dns_over_https", "cloudflare", "DNS-over-HTTPS (Cloudflare)")
         elseif val == "doh_google" then
@@ -1452,6 +1705,18 @@ mp.register_script_message("uosc-cb", function(raw)
             local p = S.uosc_locals[val]
             if ev.action == "delete_sub" then
                 delete_subtitle_file(p, nil)
+            elseif ev.action == "restore_backup" then
+                restore_backup(p)
+            elseif ev.action == "open_folder" then
+                open_folder(p)
+            elseif ev.action == "resync_plus" then
+                resync_subtitle(p, tonumber(o.resync_step) or 0.5)
+            elseif ev.action == "resync_minus" then
+                resync_subtitle(p, -(tonumber(o.resync_step) or 0.5))
+            elseif ev.action == "resync_plus_big" then
+                resync_subtitle(p, (tonumber(o.resync_step) or 0.5) * 10)
+            elseif ev.action == "resync_minus_big" then
+                resync_subtitle(p, -(tonumber(o.resync_step) or 0.5) * 10)
             else
                 select_local_sub(p)
             end
@@ -1459,6 +1724,14 @@ mp.register_script_message("uosc-cb", function(raw)
             local it = S.uosc_items[val]
             if ev.action == "delete_sub" and it.downloaded_path then
                 delete_subtitle_file(it.downloaded_path, it)
+            elseif ev.action == "restore_backup" and it.downloaded_path then
+                restore_backup(it.downloaded_path)
+            elseif ev.action == "open_folder" and it.downloaded_path then
+                open_folder(it.downloaded_path)
+            elseif ev.action == "resync_plus" and it.downloaded_path then
+                resync_subtitle(it.downloaded_path, tonumber(o.resync_step) or 0.5)
+            elseif ev.action == "resync_minus" and it.downloaded_path then
+                resync_subtitle(it.downloaded_path, -(tonumber(o.resync_step) or 0.5))
             elseif ev.action == "open_page" then
                 open_url(it.page or it.url)
             else
@@ -1512,6 +1785,63 @@ end)
 -- ---------------------------------------------------------------------------
 -- indirme
 -- ---------------------------------------------------------------------------
+-- Sıradaki (henüz denenmemiş) en iyi sonucu indirir. İndirme başarısız olursa
+-- otomatik olarak bir sonrakine geçer; hepsi tükenirse durur.
+local function next_candidate(avoid)
+    local tried = S.tried or {}
+    local best
+    for _, it in ipairs(all_items()) do
+        local key = tostring(it.provider) .. "|" .. tostring(it.id or it.release)
+        if not tried[key] and not it.browser_only and not it.downloaded then
+            if not avoid or key ~= avoid then
+                if not best or (it.score or 0) > (best.score or 0) then best = it end
+            end
+        end
+    end
+    return best
+end
+
+_G.trsub_try_next = function()
+    S.tried = S.tried or {}
+    local it = next_candidate()
+    if not it then
+        osd("Denenecek başka sonuç kalmadı", 4)
+        return
+    end
+    S.tried[tostring(it.provider) .. "|" .. tostring(it.id or it.release)] = true
+    download_item(it, true)
+end
+
+
+function resync_active(direction)
+    local path = active_sub_path()
+    if not path then osd("Kaydırılacak altyazı yok — önce indir/yükle", 4) return end
+    local step = tonumber(o.resync_step) or 0.5
+    if direction == "big" or direction == "big_minus" then step = step * 10 end
+    if direction == "minus" or direction == "big_minus" then step = -step end
+    resync_subtitle(path, step)
+end
+-- Kaydırmayı geri al: .bak dosyasını yerine koy
+function restore_backup(path)
+    if not path or path == "" then return end
+    run_backend({ cmd = "restore_backup", path = path }, function(data, err)
+        if not data or not data.ok then
+            osd("Geri alınamadı: " .. trunc((data and data.error) or err or "?", 90), 6)
+            return
+        end
+        local np = norm_path(path)
+        for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+            if t.type == "sub" and t.external and t["external-filename"] and norm_path(t["external-filename"]) == np then
+                pcall(mp.commandv, "sub-remove", tostring(t.id))
+            end
+        end
+        load_sub(path, "[trsub] " .. trunc(path_basename(path), 40), "tr")
+        osd("↩ Altyazı yedekten geri yüklendi (kaydırma iptal)", 4)
+        render()
+    end, false)
+end
+_G.trsub_restore_backup = restore_backup
+
 local function download_item(it, auto)
     if not it then return end
     if it.browser_only then return open_url(it.page or it.url) end
@@ -1527,18 +1857,30 @@ local function download_item(it, auto)
         if not data or not data.ok then
             local e = (data and data.error) or err or "bilinmeyen hata"
             log("indirme hatası [" .. label .. "]: " .. e)
+            if auto then
+                osd("İndirme hatası: " .. trunc(e, 70) .. " · sıradaki sonuç deneniyor…", 6)
+                local nxt = next_candidate()
+                if nxt then
+                    S.tried = S.tried or {}
+                    S.tried[tostring(nxt.provider) .. "|" .. tostring(nxt.id or nxt.release)] = true
+                    render()
+                    download_item(nxt, true)
+                    return
+                end
+            end
             osd("İndirme hatası: " .. trunc(e, 90) .. ((it.page and it.page ~= "") and "  (o: sayfayı aç)" or ""), 7)
             render()
             return
         end
         local title = string.format("[trsub] %s · %s", label, trunc(it.release or "", 40))
-        mp.commandv("sub-add", data.path, "select", title, "tr")
+        local _, added = load_sub(data.path, title, "tr")
         it.downloaded = true
         it.downloaded_path = data.path
         S.downloaded_files[#S.downloaded_files + 1] = data.path
         local extra = ""
         if (data.pack_cached or 0) > 1 then extra = string.format("  (+%d bölüm önbelleğe alındı)", data.pack_cached) end
         if data.created == false then extra = extra .. "  (zaten vardı)" end
+        if added == false then extra = extra .. "  (yüklüydü, seçildi)" end
         log("yüklendi: " .. data.path .. extra)
         osd("✓ Türkçe altyazı yüklendi: [" .. label .. "] " .. trunc(it.release or "", 45) .. extra, 5)
         if o.close_menu_after_download then close_menu() else render() end
@@ -1791,9 +2133,38 @@ mp.register_event("file-loaded", function()
     mp.add_timeout(0.8, function()
         if gen ~= S.gen then return end
         if o.skip_if_tr_exists and has_tr_sub() then return end
-        start_search(false)
+        _G.trsub_probe_embedded(function(found)
+            if gen ~= S.gen then return end
+            if found and not has_tr_sub() then
+                S.notice = "Videoda gömülü Türkçe altyazı var · menüden ‘Gömülü Türkçe altyazıyı çıkar’"
+                osd(S.notice, 6)
+            end
+            start_search(false)
+        end)
     end)
 end)
+
+-- Gömülü Türkçe altyazı izi varsa (ffprobe) bildir; arama hiç sonuç vermezse
+-- doğrudan çıkarmayı öner. Ağ gerekmez, en hızlı kazanç.
+local function probe_embedded_subs(cb)
+    if not o.probe_embedded_subs then if cb then cb(false) end return end
+    local m = S.media
+    if not m or not m.path or m.path == "" or m.is_url then if cb then cb(false) end return end
+    run_backend({ cmd = "probe_subs", path = m.path }, function(data)
+        local trs = {}
+        if data and data.ok then
+            for _, t in ipairs(data.tracks or {}) do
+                if t.tr then trs[#trs + 1] = t end
+            end
+            S.has_embedded_tr = #trs > 0
+            if #trs > 0 then
+                dbg(string.format("gömülü TR altyazı izi: %d", #trs))
+            end
+        end
+        if cb then cb(#trs > 0) end
+    end, false)
+end
+_G.trsub_probe_embedded = probe_embedded_subs
 
 mp.register_event("end-file", function()
     abort_all()

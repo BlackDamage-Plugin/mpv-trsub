@@ -377,21 +377,36 @@ def main():
     search_menu = json.loads(search_cmd[3])
     assert search_menu.get("on_search") == "callback" and search_menu.get("callback") == ["trsub", "uosc-search-cb"]
     assert any(row.get("selectable") is False for row in search_menu["items"]), "Arama paletinde Empty yerine kullanım ipucu görünmüyor"
-    assert search_menu.get("search_debounce") == "submit" and not search_menu.get("search_submit"), "Elle arama büyüteci Enter olayına bağlı değil veya açılışta erken submit ediyor"
-    fake.messages["uosc-search-cb"](json.dumps({"type": "close"}))
+    assert search_menu.get("search_debounce") == 0 and not search_menu.get("search_submit"), "Elle arama alanı query değişimini yakalayıp açılışta submit etmemeli"
+    assert any(row.get("value") == "manual-search-submit" for row in search_menu["items"]), "Fareyle tıklanabilir ‘Başlığı ara’ düğmesi eksik"
+    assert any(row.get("value") == "manual-search-cancel" for row in search_menu["items"]), "Elle aramada görünür iptal/geri düğmesi eksik"
+    fake.messages["uosc-search-cb"](json.dumps({"type": "search", "query": "Ballerina 2025"}))
+    fake.messages["uosc-search-cb"](json.dumps({"type": "activate", "value": "manual-search-submit"}))
+    fake.run()
+    assert "Elle başlık araması tamamlandı" in fake.osd_log[-1], "Fareyle tıklanan elle arama düğmesi sorguyu başlatmadı"
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual"}))
+    fake.messages["uosc-search-cb"](json.dumps({"type": "activate", "value": "manual-search-cancel"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Elle arama iptal edilince ana menüye dönmedi"
 
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
     setting_menu = json.loads(fake.commands[-1][3])
     assert setting_menu.get("on_search") == "callback" and setting_menu.get("callback") == ["trsub", "uosc-setting-cb"]
-    assert any(row.get("selectable") is False for row in setting_menu["items"]), "API anahtarı giriş ekranında yönerge satırı görünmüyor"
-    assert setting_menu.get("search_debounce") == "submit" and not setting_menu.get("search_submit"), "API anahtarı büyüteci submit olayına bağlı değil veya açılışta kaydediliyor"
-    fake.messages["uosc-setting-cb"](json.dumps({"type": "close"}))
-    assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Ayar girişi iptal edilince ana menüye dönmedi"
-    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
-    fake.messages["uosc-setting-cb"](json.dumps({"type": "search", "query": ""}))
+    assert any(row.get("value") == "setting-save" for row in setting_menu["items"]), "Fareyle tıklanabilir kaydet/doğrula düğmesi eksik"
+    assert any(row.get("value") == "setting-cancel" for row in setting_menu["items"]), "API ayarında görünür iptal/geri düğmesi eksik"
+    assert setting_menu.get("search_debounce") == 0 and not setting_menu.get("search_submit"), "API ayarı sorgu değişimini yakalamalı, açılışta kaydetmemeli"
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "search", "query": "test-key"}))
+    before_setting_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "activate", "value": "setting-save"}))
     fake.run()
+    assert sum(1 for c in fake.commands if c[0] == "sub-add") == before_setting_downloads, "API anahtarını doğrulamak indirme başlatmamalı"
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "API ayarı kaydedildikten sonra menüye dönmedi"
+    saved_config = open(os.path.join(conf_home, "script-opts", "trsub.conf"), encoding="utf-8").read()
+    assert "subdl_api_key=test-key" in saved_config, "Tıklanabilir kaydet düğmesi query alanındaki anahtarı kaydetmedi"
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "activate", "value": "setting-cancel"}))
+    assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "API ayarı iptal edilince ana menüye dönmedi"
+    fake.messages["uosc-cb"](json.dumps({"type": "back"}))
+    assert fake.commands[-1][:3] == ["script-message-to", "uosc", "close-menu"], "Ana menünün geri eylemi menüyü kapatmadı"
 
     # Manual search works even when no video is loaded, and must never auto-download.
     fake.props["path"] = ""

@@ -313,7 +313,7 @@ local function save_setting(name, value, label)
         S.notice = label .. " kaydedildi. Kaynaklar yeniden deneniyor…"
         log("ayar güncellendi: " .. name)
         osd(S.notice, 4)
-        if _G.trsub_start_search then _G.trsub_start_search(true) end
+        if _G.trsub_start_search then _G.trsub_start_search(true, S.last_title_override, true) end
     end, false)
 end
 
@@ -341,22 +341,36 @@ local function prompt_setting(name, prompt, label)
         local menu = {
             type = "trsub-setting",
             title = prompt,
-            footnote = "Değeri yapıştır · büyüteç veya Enter: kaydet · Esc: iptal ve menüye dön",
+            footnote = "Yaz/yapıştır · ‘Kaydet ve doğrula’ düğmesine tıkla · Enter/büyüteç de kaydeder · Esc: iptal",
             search_style = "palette",
-            search_debounce = "submit",
-            search_suggestion = tostring(o[name] or ""),
+            search_suggestion = "",
+            search_debounce = 0,
             on_search = "callback",
             callback = { SCRIPT_NAME, "uosc-setting-cb" },
             items = {
                 {
-                    title = "Yukarıya değeri yapıştırıp (Ctrl+V) Enter'a bas",
-                    hint = "Esc: iptal ve menüye dön",
+                    title = "Kaydet ve kaynakları doğrula",
+                    hint = "Tıkla · girilen anahtar ekranda düz metin görünür",
+                    icon = "save",
+                    value = "setting-save",
+                    keep_open = true,
+                },
+                {
+                    title = "İptal — ayarı kaydetmeden geri dön",
+                    hint = "Tıkla veya Esc",
+                    icon = "arrow_back",
+                    value = "setting-cancel",
+                },
+                {
+                    title = "Değeri yukarıdaki alana yapıştır veya yaz",
+                    hint = "Ardından ‘Kaydet ve kaynakları doğrula’yı tıkla",
                     icon = "info_outline",
                     muted = true,
                     selectable = false,
                 },
             },
         }
+        S.uosc_prompt.query = ""
         local json = utils.format_json(menu)
         if json then
             S.menu_open = false
@@ -810,12 +824,16 @@ local function build_uosc_menu()
     elseif S.running > 0 then
         footnote = string.format("Aranıyor… (%d site bekleniyor) · Sonuç satırına tıkla: indir+yükle", S.running)
     else
-        local errors = 0
+        local errors, skipped = 0, 0
         for _, result in pairs(S.results) do
-            if result.status == "error" then errors = errors + 1 end
+            if result.status == "error" then errors = errors + 1
+            elseif result.status == "skipped" then skipped = skipped + 1 end
         end
         footnote = string.format("%d sonuç · satıra tıkla: indir+yükle · ⋮: işlem · Esc: kapat", total)
-        if errors > 0 then footnote = footnote .. string.format(" · %d kaynak hatalı/ayrıntısı aşağıda", errors) end
+        if errors + skipped > 0 then
+            footnote = footnote .. string.format(" · kaynak durumu: %d hata, %d atlandı · sorunlu satıra tıkla: ayar/website", errors, skipped)
+            footnote = footnote .. " · 403/bakım/erişim engeli uygulama dışı; alternatif kaynak kullan"
+        end
     end
     if S.notice and S.notice ~= "" then footnote = S.notice .. " · " .. footnote end
 
@@ -1132,22 +1150,35 @@ local function uosc_open_manual_search()
     local menu = {
         type = "trsub-search",
         title = "Başlıkla ara — film / dizi / anime (ör. Big Hero 6 2014)",
-        footnote = "Başlığı yaz · büyüteç veya Enter: ara · Esc: ana menüye dön",
+        footnote = "Başlığı yazıp ‘Başlığı ara’ düğmesine tıkla · Enter/büyüteç de çalışır · Esc: geri",
         search_style = "palette",
-        search_debounce = "submit",
+        search_debounce = 0,
         search_suggestion = default,
         on_search = "callback",
         callback = { SCRIPT_NAME, "uosc-search-cb" },
         items = {
             {
-                title = "Yukarıya film / dizi / anime adını yazıp Enter'a bas",
-                hint = "ör. Ballerina 2025 · Severance S02E07",
+                title = "Başlığı ara",
+                hint = "Tıkla veya Enter/büyüteç · ör. Ballerina 2025",
+                icon = "search",
+                value = "manual-search-submit",
+            },
+            {
+                title = "İptal — ana menüye dön",
+                hint = "Tıkla veya Esc",
+                icon = "arrow_back",
+                value = "manual-search-cancel",
+            },
+            {
+                title = "Başlıkta sezon/bölüm de belirtebilirsin",
+                hint = "Ör. Severance S02E07",
                 icon = "info_outline",
                 muted = true,
                 selectable = false,
             },
         },
     }
+    S.uosc_search_query = default
     local json = utils.format_json(menu)
     if json then
         S.menu_open = false
@@ -1316,6 +1347,9 @@ mp.register_script_message("uosc-cb", function(raw)
     if ev.type == "close" then
         S.menu_open = false
         return
+    elseif ev.type == "back" then
+        close_menu()
+        return
     end
     if ev.type == "activate" then
         local val = ev.value
@@ -1376,17 +1410,31 @@ mp.register_script_message("uosc-search-cb", function(raw)
     if type(ev) ~= "table" then return end
     if ev.type == "search" then
         local q = tostring(ev.query or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        local previous = S.uosc_search_query
+        S.uosc_search_query = q
+        -- Debounce=0 reports edits immediately; a repeated query means Enter/magnifier.
+        if q ~= previous then return end
         if q ~= "" then
             S.display = ""
             S.notice = "Elle arama başlatıldı: " .. trunc(q, 48)
             _G.trsub_start_search(true, q, false, true)
             open_menu()
         else
-            S.notice = "Arama başlığı boş; bir ad yazıp Enter'a basın."
+            S.notice = "Arama başlığı boş; önce bir ad yazın."
             osd(S.notice, 4)
-            open_menu()
         end
-    elseif ev.type == "close" then
+    elseif ev.type == "activate" and ev.value == "manual-search-submit" then
+        local q = tostring(S.uosc_search_query or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if q == "" then
+            S.notice = "Arama başlığı boş; önce bir ad yazın."
+            osd(S.notice, 4)
+            return
+        end
+        S.display = ""
+        S.notice = "Elle arama başlatıldı: " .. trunc(q, 48)
+        _G.trsub_start_search(true, q, false, true)
+        open_menu()
+    elseif ev.type == "activate" and ev.value == "manual-search-cancel" or ev.type == "close" or ev.type == "back" then
         open_menu()
     end
 end)
@@ -1394,14 +1442,23 @@ end)
 mp.register_script_message("uosc-setting-cb", function(raw)
     local ev = utils.parse_json(raw or "")
     if type(ev) ~= "table" then return end
-    if ev.type == "search" and S.uosc_prompt then
-        local pr = S.uosc_prompt
+    local pr = S.uosc_prompt
+    if not pr then return end
+    if ev.type == "search" then
+        local q = tostring(ev.query or "")
+        local previous = pr.query
+        pr.query = q
+        -- Captures typed text without persisting until the user explicitly submits.
+        if q ~= previous then return end
         S.uosc_prompt = nil
-        validate_and_save(pr.name, ev.query or "", pr.label)
+        validate_and_save(pr.name, q, pr.label)
         open_menu()
-    elseif ev.type == "close" then
+    elseif ev.type == "activate" and ev.value == "setting-save" then
         S.uosc_prompt = nil
-        -- Prompt kapatıldığında kullanıcıyı boş ekranda bırakma; menü/ayarlar yeniden erişilebilir kalsın.
+        validate_and_save(pr.name, pr.query or "", pr.label)
+        open_menu()
+    elseif ev.type == "activate" and ev.value == "setting-cancel" or ev.type == "close" or ev.type == "back" then
+        S.uosc_prompt = nil
         open_menu()
     end
 end)

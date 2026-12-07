@@ -27,17 +27,28 @@ class FakeResponse(io.BytesIO):
 
 
 class NetworkSetupTests(unittest.TestCase):
-    @mock.patch("urllib.request.urlopen")
-    def test_doh_resolution_is_cached(self, urlopen):
+    @mock.patch("core.socket.create_connection")
+    @mock.patch("core.http.client.HTTPSConnection")
+    def test_doh_resolution_bootstraps_without_system_dns_and_is_cached(self, https_connection, create_connection):
         payload = {"Status": 0, "Answer": [{"name": "blocked.example", "type": 1,
                                              "TTL": 120, "data": "203.0.113.8"}]}
-        urlopen.return_value = FakeResponse(json.dumps(payload).encode("utf-8"))
+        response = mock.Mock(status=200)
+        response.read.return_value = json.dumps(payload).encode("utf-8")
+        conn = https_connection.return_value
+        conn.getresponse.return_value = response
+        marker = object()
+        create_connection.return_value = marker
         client = Http({"dns_over_https": "cloudflare"})
 
         self.assertEqual(client._resolve_doh("blocked.example"), ["203.0.113.8"])
         self.assertEqual(client._resolve_doh("blocked.example"), ["203.0.113.8"])
-        self.assertEqual(urlopen.call_count, 1)
-        self.assertIn("cloudflare-dns.com/dns-query", urlopen.call_args.args[0].full_url)
+        self.assertEqual(https_connection.call_count, 1)
+        https_connection.assert_called_once()
+        self.assertEqual(https_connection.call_args.args[0], "cloudflare-dns.com")
+        conn.request.assert_called_once()
+        self.assertEqual(conn.request.call_args.args[0:2], ("GET", "/dns-query?name=blocked.example&type=A"))
+        self.assertIs(conn._create_connection(("cloudflare-dns.com", 443), 4, None), marker)
+        create_connection.assert_called_once_with(("1.1.1.1", 443), 4, None)
 
     @mock.patch("core.socket.create_connection")
     def test_https_connection_uses_resolved_ip(self, create_connection):

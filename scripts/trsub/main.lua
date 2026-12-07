@@ -171,6 +171,8 @@ local S = {
     downloaded_files = {},
     downloading = false,
     notice = nil,
+    verify_only = false,
+    last_title_override = nil,
     timeout_timer = nil,
 }
 local PY = nil
@@ -338,10 +340,11 @@ local function prompt_setting(name, prompt, label)
         local menu = {
             type = "trsub-setting",
             title = prompt,
-            footnote = "Değeri yazıp Enter: kaydet · Esc: iptal ve menüye dön",
+            footnote = "Değeri yapıştır · büyüteç veya Enter: kaydet · Esc: iptal ve menüye dön",
             search_style = "palette",
-            search_submit = true,
+            search_debounce = "submit",
             search_suggestion = tostring(o[name] or ""),
+            on_search = { SCRIPT_NAME, "uosc-setting-cb" },
             callback = { SCRIPT_NAME, "uosc-setting-cb" },
             items = {},
         }
@@ -824,13 +827,23 @@ local function build_uosc_menu()
         }
     end
     items[#items + 1] = {
-        title = "Elle başlık ara…",
-        ass_safe_title = "{\\b1\\1c&HFFD466&}Elle başlık ara…{\\b0}",
-        hint = "Film / Dizi / Anime adı yaz",
-        ass_safe_hint = "{\\1a&H28&\\1c&HFFD466&}Film / Dizi / Anime adı yaz",
+        title = "Başlıkla ara (film / dizi / anime)…",
+        ass_safe_title = "{\\b1\\1c&HFFD466&}Başlıkla ara (film / dizi / anime)…{\\b0}",
+        hint = "Açık videodan bağımsız başlık ara",
+        ass_safe_hint = "{\\1a&H10&\\1c&HFFD466&}Açık videodan bağımsız başlık ara",
         icon = "search",
         value = "manual",
         keep_open = true,
+    }
+    items[#items + 1] = {
+        title = "Kaynakları doğrula (arama yap, indirme yapma)",
+        ass_safe_title = "{\\b1\\1c&H70EE80&}Kaynakları doğrula (arama yap, indirme yapma){\\b0}",
+        hint = "Açık video / son elle aranan başlık · sağlayıcı hata ve anahtar durumları",
+        ass_safe_hint = "{\\1a&H10&\\1c&H70EE80&}Açık video / son aranan başlık · indirme yapmaz",
+        icon = "network_check",
+        value = "verify",
+        keep_open = true,
+        separator = true,
     }
     items[#items + 1] = {
         title = S.running > 0 and "Aramayı yeniden başlat" or "Yeniden ara",
@@ -1035,9 +1048,16 @@ local function build_uosc_menu()
                     value = pkey,
                     keep_open = true,
                 }
-                if PROVIDER_SITES[p] then
-                    orow.actions = { { name = "open_site", icon = "open_in_new", label = "Siteyi tarayıcıda aç" } }
+                orow.actions = {}
+                if p == "subdl" then
+                    orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "SubDL API anahtarını gir/değiştir" }
+                elseif p == "opensubtitles" then
+                    orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "OpenSubtitles API anahtarını gir/değiştir" }
                 end
+                if PROVIDER_SITES[p] then
+                    orow.actions[#orow.actions + 1] = { name = "open_site", icon = "open_in_new", label = "Siteyi tarayıcıda aç" }
+                end
+                if #orow.actions == 0 then orow.actions = nil end
                 others[#others + 1] = orow
             end
         elseif S.pending[p] then
@@ -1102,11 +1122,12 @@ local function uosc_open_manual_search()
     end
     local menu = {
         type = "trsub-search",
-        title = "TR Altyazı Ara (ör. Ballerina 2025 / Severance S02E07)",
-        footnote = "Başlığı yazıp Enter'a bas",
+        title = "Başlıkla ara — film / dizi / anime (ör. Big Hero 6 2014)",
+        footnote = "Başlığı yaz · büyüteç veya Enter: ara · Esc: ana menüye dön",
         search_style = "palette",
-        search_submit = true,
+        search_debounce = "submit",
         search_suggestion = default,
+        on_search = { SCRIPT_NAME, "uosc-search-cb" },
         callback = { SCRIPT_NAME, "uosc-search-cb" },
         items = {},
     }
@@ -1283,6 +1304,8 @@ mp.register_script_message("uosc-cb", function(raw)
         local val = ev.value
         if val == "best" then
             _G.trsub_download_best(false)
+        elseif val == "verify" then
+            _G.trsub_start_search(true, S.last_title_override, true)
         elseif val == "research" then
             S.display = ""
             _G.trsub_start_search(true)
@@ -1304,6 +1327,10 @@ mp.register_script_message("uosc-cb", function(raw)
             local info = S.uosc_providers[val]
             if ev.action == "open_site" and PROVIDER_SITES[info.provider] then
                 open_url(PROVIDER_SITES[info.provider])
+            elseif ev.action == "configure_key" and info.provider == "subdl" then
+                _G.trsub_config_subdl()
+            elseif ev.action == "configure_key" and info.provider == "opensubtitles" then
+                _G.trsub_config_opensubtitles()
             else
                 provider_action(info.provider, info.result)
             end
@@ -1433,8 +1460,24 @@ local function abort_all()
 end
 
 local function on_search_done()
-    S.notice = nil
     local best, count = best_item()
+    if S.verify_only then
+        S.verify_only = false
+        local answered, errors, skipped = 0, 0, 0
+        for _, p in ipairs(enabled_providers()) do
+            local result = S.results[p]
+            if result then
+                if result.status == "error" then errors = errors + 1
+                elseif result.status == "skipped" then skipped = skipped + 1
+                else answered = answered + 1 end
+            end
+        end
+        S.notice = string.format("Kaynak testi bitti: %d yanıt, %d hata, %d atlandı · sonuç satırına tıkla: ayrıntı", answered, errors, skipped)
+        osd(S.notice, 8)
+        if S.menu_open then render() end
+        return
+    end
+    S.notice = nil
     local nprov = #enabled_providers()
     if count == 0 then
         local errs = 0
@@ -1459,7 +1502,7 @@ local function on_search_done()
     end
 end
 
-local function start_search(force, title_override)
+local function start_search(force, title_override, verify_only)
     if not S.media or S.media.path == "" then
         S.media = collect_media()
         if S.media.path == "" then osd("Açık bir dosya yok", 2) return end
@@ -1472,6 +1515,12 @@ local function start_search(force, title_override)
         abort_all()
         S.gen = S.gen + 1
         local gen = S.gen
+        S.verify_only = verify_only == true
+        if title_override and title_override ~= "" then
+            S.last_title_override = title_override
+        elseif not verify_only then
+            S.last_title_override = nil
+        end
         S.results = {}
         S.query = nil
         S.display = ""
@@ -1571,6 +1620,8 @@ local function reset_for_new_file()
     S.results = {}
     S.query = nil
     S.display = ""
+    S.last_title_override = nil
+    S.verify_only = false
     S.searched = false
     S.downloading = false
     S.sel = 1

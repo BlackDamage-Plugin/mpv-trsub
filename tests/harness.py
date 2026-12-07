@@ -361,13 +361,33 @@ def main():
     uosc_menu = json.loads(menu_cmd[3])
     assert uosc_menu["type"] == "trsub-menu"
     assert any(item.get("value") == "manual" for item in uosc_menu["items"])
+    assert any(item.get("value") == "verify" for item in uosc_menu["items"]), "Kaynak doğrulama düğmesi eksik"
+    before_verify_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "verify"}))
+    fake.run()
+    assert "Kaynak testi bitti" in fake.osd_log[-1], "Kaynak doğrulama testi sonucu gösterilmedi"
+    assert sum(1 for c in fake.commands if c[0] == "sub-add") == before_verify_downloads, "Kaynak doğrulama test modunda altyazı indirdi"
     settings = next(item for item in uosc_menu["items"] if item.get("title") == "Ağ & API Ayarları")
     subdl = next(item for item in settings["items"] if item.get("value") == "cfg_subdl")
     assert subdl.get("actions", [{}])[0].get("name") == "open_site"
-    fake.messages["uosc-setting-cb"](json.dumps({"type": "close"}))
-    assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Ayar girişi iptal edilince ana menüye dönmedi"
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual"}))
+    search_cmd = fake.commands[-1]
+    search_menu = json.loads(search_cmd[3])
+    assert search_menu.get("on_search") == ["trsub", "uosc-search-cb"]
+    assert search_menu.get("search_debounce") == "submit" and not search_menu.get("search_submit"), "Elle arama büyüteci Enter olayına bağlı değil veya açılışta erken submit ediyor"
     fake.messages["uosc-search-cb"](json.dumps({"type": "close"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Elle arama iptal edilince ana menüye dönmedi"
+
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
+    setting_menu = json.loads(fake.commands[-1][3])
+    assert setting_menu.get("on_search") == ["trsub", "uosc-setting-cb"]
+    assert setting_menu.get("search_debounce") == "submit" and not setting_menu.get("search_submit"), "API anahtarı büyüteci submit olayına bağlı değil veya açılışta kaydediliyor"
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "close"}))
+    assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Ayar girişi iptal edilince ana menüye dönmedi"
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "search", "query": ""}))
+    fake.run()
+    assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "API ayarı kaydedildikten sonra menüye dönmedi"
 
     log = open(os.path.join(conf_home, "trsub.log"), encoding="utf-8").read()
     print("\n== trsub.log (son 12 satır) ==")

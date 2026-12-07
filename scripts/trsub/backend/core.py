@@ -40,6 +40,12 @@ ARCHIVE_EXTS = (".zip", ".rar", ".7z")
 
 IS_WINDOWS = sys.platform.startswith("win")
 
+# Known resolver IPs let DoH bootstrap even when the configured/system DNS is blocked.
+DOH_BOOTSTRAP = {
+    "cloudflare": ("cloudflare-dns.com", ("1.1.1.1", "1.0.0.1"), "/dns-query"),
+    "google": ("dns.google", ("8.8.8.8", "8.8.4.4"), "/resolve"),
+}
+
 
 # --------------------------------------------------------------------------
 # Hatalar
@@ -185,19 +191,38 @@ class Http:
         now = time.monotonic()
         if cached and cached[0] > now:
             return list(cached[1])
-        if self._doh_mode == "google":
-            base = "https://dns.google/resolve"
-        elif self._doh_mode == "cloudflare":
-            base = "https://cloudflare-dns.com/dns-query"
-        else:
+        endpoint = DOH_BOOTSTRAP.get(self._doh_mode)
+        if not endpoint:
             return []
+        doh_host, bootstrap_ips, doh_path = endpoint
         query = urllib.parse.urlencode({"name": host, "type": "A"})
-        req = urllib.request.Request(base + "?" + query, headers={
-            "Accept": "application/dns-json", "User-Agent": UA,
-        })
+        request_path = doh_path + "?" + query
+        conn = None
         try:
-            with urllib.request.urlopen(req, timeout=min(self.timeout, 6)) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+            # Keep hostname for TLS SNI/certificate verification and HTTP Host, but
+            # open the TCP socket to the resolver's published IP (no OS DNS lookup).
+            conn = http.client.HTTPSConnection(
+                doh_host, timeout=min(self.timeout, 6), context=ssl.create_default_context())
+
+            def connect_bootstrap(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+                last_error = None
+                for ip in bootstrap_ips:
+                    try:
+                        return socket.create_connection((ip, address[1]), timeout, source_address)
+                    except OSError as exc:
+                        last_error = exc
+                if last_error:
+                    raise last_error
+                raise OSError("DoH resolver bootstrap failed")
+
+            conn._create_connection = connect_bootstrap
+            conn.request("GET", request_path, headers={
+                "Accept": "application/dns-json", "User-Agent": UA,
+            })
+            response = conn.getresponse()
+            if response.status < 200 or response.status >= 300:
+                raise OSError("DoH endpoint returned HTTP %s" % response.status)
+            payload = json.loads(response.read().decode("utf-8"))
             answers = payload.get("Answer") or []
             ips = [a.get("data") for a in answers if a.get("type") in (1, 28) and a.get("data")]
             ttl = min([int(a.get("TTL") or 60) for a in answers] or [60])
@@ -209,6 +234,12 @@ class Http:
         except Exception:
             self._doh_cache[host] = (time.monotonic() + 15, [])
             return []
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     def request(self, url, data=None, headers=None, method=None, timeout=None, referer=None):
         h = {

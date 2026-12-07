@@ -8,6 +8,7 @@ api.onedrive.com üzerinden doğrudan indirmeye çevrilir.
 """
 import re
 import urllib.parse
+import xml.etree.ElementTree as ET
 
 from core import (ProviderError, HttpError, strip_tags, html_unescape, norm, tokens, title_matches,
                   onedrive_direct, YEAR_RE, to_int, log)
@@ -35,19 +36,48 @@ def _label_before(text):
     return text[i:end].strip(".-_(),")
 
 
+def _rss_posts(http, q):
+    """Public WordPress RSS fallback if the public REST API is blocked/rate-limited."""
+    url = "https://%s/?%s" % (SITE, urllib.parse.urlencode({"s": q.title, "feed": "rss2"}))
+    response = http.get(url, headers={"Accept": "application/rss+xml,application/xml,text/xml,*/*"})
+    try:
+        root = ET.fromstring(response.body)
+    except ET.ParseError:
+        raise ProviderError("Onsraman RSS: sunucu geçerli XML döndürmedi") from None
+    posts = []
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1].lower() != "item":
+            continue
+        fields = {}
+        for child in node:
+            fields[child.tag.rsplit("}", 1)[-1].lower()] = child.text or ""
+        title = html_unescape(fields.get("title", "")).strip()
+        link = fields.get("link", "").strip()
+        if title and link:
+            posts.append({"title": title, "URL": link, "date": fields.get("pubdate", ""),
+                          "content": fields.get("encoded") or fields.get("description") or ""})
+    if not posts:
+        raise ProviderError("Onsraman RSS: arama yanıtında yazı bulunamadı")
+    return posts
+
+
 def search(http, q, cfg):
     if not q.title:
         return []
     params = {"search": q.title, "number": 10, "fields": "title,URL,date,content"}
     try:
         data = http.get_json(API + "?" + urllib.parse.urlencode(params), headers={"Accept": "application/json"})
+        posts = data.get("posts") or []
     except HttpError as e:
-        if e.code in (403, 503):
-            raise ProviderError("WordPress.com tarayıcı doğrulaması (%s) — tarayıcıda aç: https://%s/?s=%s"
-                                % (e.code, SITE, urllib.parse.quote_plus(q.title))) from None
-        raise
+        if e.code not in (403, 429, 503):
+            raise
+        try:
+            posts = _rss_posts(http, q)
+        except ProviderError as rss_error:
+            raise ProviderError("WordPress REST API HTTP %s; RSS yedeği de çalışmadı: %s — tarayıcıda aç: https://%s/?s=%s"
+                                % (e.code, rss_error, SITE, urllib.parse.quote_plus(q.title))) from None
     items = []
-    for post in data.get("posts") or []:
+    for post in posts:
         title = html_unescape(post.get("title") or "")
         if not title_matches(q, title):
             continue

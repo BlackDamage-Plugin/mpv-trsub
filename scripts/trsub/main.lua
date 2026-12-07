@@ -1095,7 +1095,6 @@ local function build_uosc_menu()
                 title = "Altyazı araçları (kaydır · eşitle · klasör · sil)",
                 icon = "tune",
                 value = "tools_bar",
-                keep_open = true,
                 actions = {
                     { name = "open_tools", icon = "tune", label = "İmlecin üstünde araç panelini aç" },
                 },
@@ -1259,17 +1258,14 @@ local function build_uosc_menu()
         for li, loc in ipairs(locals) do
             local lkey = "local_" .. li
             S.uosc_locals[lkey] = loc.path
-            local lcol = loc.active and "70EE80" or "E6ECF5"
             local lhint = loc.active and "✓ AKTİF" or "hazır"
-            local lhint_ass = loc.active and "{\\1a&H00&\\b1\\1c&H70EE80&}✓ AKTİF{\\b0}" or "{\\1a&H30&\\1c&HB0C0D0&}hazır"
             items[#items + 1] = {
                 title = trunc(loc.name, 62),
                 ass_safe_title = string.format(
-                    "{\\fscx92\\fscy86\\1c&H%s&}%s\\N{\\fscx76\\fscy72\\1a&H20&\\1c&HD8E0EC&}↳ %s",
-                    lcol, uosc_escape(trunc(loc.name, 62)), uosc_escape(trunc(loc.path, 68))
+                    "{\\fscx92\\fscy86}%s\\N{\\fscx76\\fscy72\\alpha&H48&}↳ %s",
+                    uosc_escape(trunc(loc.name, 62)), uosc_escape(trunc(loc.path, 68))
                 ),
                 hint = lhint,
-                ass_safe_hint = lhint_ass,
                 icon = loc.active and "check_circle" or "description",
                 active = loc.active,
                 value = lkey,
@@ -1322,10 +1318,9 @@ local function build_uosc_menu()
 
                     local main_txt = trunc(it.release or it.title or "?", 62)
                     local sub_txt = uosc_item_subline(it)
-                    local main_col = it.downloaded and "70EE80" or (it.machine and "C0C8D4" or "F4F6FA")
                     local ass_title = string.format(
-                        "{\\fscx92\\fscy86\\1c&H%s&}%s\\N{\\fscx76\\fscy72\\1a&H20&\\1c&HD8E0EC&}↳ %s",
-                        main_col, uosc_escape(main_txt), uosc_escape(sub_txt)
+                        "{\\fscx92\\fscy86}%s\\N{\\fscx76\\fscy72\\alpha&H48&}↳ %s",
+                        uosc_escape(main_txt), uosc_escape(sub_txt)
                     )
                     local hint_plain, hint_ass = uosc_item_hint(it)
 
@@ -1734,10 +1729,10 @@ local function draw_tools(hover_index)
                 "{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&H2F4A38&\\1a&H00&\\p1}m 0 0 l %d 0 %d %d 0 %d{\\p0}",
                 bx, y, TOOL_W, TOOL_W, TOOL_H, TOOL_H)
         end
-        -- 3) ikon (ASS çizim)
+        -- 3) ikon (ASS çizim, \an5 ile (-r..+r) merkezli glif tam düğme ortasına oturur)
         local col = (i == hover_index) and "&H70EE80&" or "&HD8DEE8&"
         parts[#parts + 1] = string.format(
-            "{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c%s\\1a&H00&\\p1}%s{\\p0}",
+            "{\\an5\\pos(%d,%d)\\bord0\\shad0\\1c%s\\1a&H00&\\p1}%s{\\p0}",
             bx + math.floor(TOOL_W / 2), y + math.floor(TOOL_H / 2), col, glyph(t.g, 22))
     end
 
@@ -1750,7 +1745,7 @@ local function draw_tools(hover_index)
             lx, y - pad - 8, TOOLS[hover_index].label)
     end
 
-    tov.data = table.concat(parts)
+    tov.data = table.concat(parts, "\n")
     tov:update()
 end
 
@@ -1765,6 +1760,14 @@ close_tools = function()
     if _G.trsub_tools_unbind then _G.trsub_tools_unbind() end
     pcall(function() tov:remove() end)
 end
+
+-- İLERİ BİLDİRİM (forward declaration):
+-- Bu fonksiyonlar dosyanın ilerisinde (satır ~2600) tanımlanıyor ama araç şeridi
+-- ve ↻ butonu onları DAHA ÖNCE çağırıyor. `local function` ile tanımlandıkları
+-- için o noktada nil oluyorlardı -> sol tık/eşitle butonu Lua hatası veriyordu.
+local sync_active_subtitle, undo_sync_subtitle
+-- resync_subtitle (satır 718) ve restore_backup (satır 2230) global tanımlı,
+-- ileri bildirim gerekmiyor.
 
 local function run_tool(t)
     local p = S.tools_path or active_sub_path()
@@ -1834,7 +1837,7 @@ open_tools = function(path)
     if S.tools_open then close_tools() return end
     -- uosc menüsü açıksa kapat: şerit menünün ÜSTÜNDE tek başına görünsün
     if UOSC_ACTIVE then
-        pcall(mp.commandv, "script-message-to", "uosc", "close-menu", "trsub-menu")
+        pcall(mp.commandv, "script-message-to", "uosc", "close-menu")
         S.menu_open = false
     end
     S.tools_path = path
@@ -1987,6 +1990,7 @@ end
 _G.trsub_close_menu = close_menu
 
 local function open_menu()
+    if S.tools_open then close_tools() end
     if UOSC_ACTIVE then
         local was_open = S.menu_open
         S.menu_open = true
@@ -2540,6 +2544,7 @@ end
 local function reset_for_new_file()
     abort_all()
     close_menu()
+    if S.tools_open then close_tools() end
     S.gen = S.gen + 1
     S.results = {}
     S.query = nil

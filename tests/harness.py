@@ -242,9 +242,21 @@ def build_runtime(fake):
     def register_script_message(name, fn):
         fake.messages[name] = fn
 
+    def get_property_number(name, default=None):
+        try:
+            return float(fake.props.get(name, default))
+        except (TypeError, ValueError):
+            return default
+
+    def get_property_bool(name, default=False):
+        v = fake.props.get(name, default)
+        if isinstance(v, str):
+            return v == "yes"
+        return bool(v)
+
     mp = L.table(
+        get_property_bool=get_property_bool, get_property_number=get_property_number,
         get_property=get_property, get_property_native=get_property_native,
-        get_property_number=lambda name, default=None: fake.props.get(name, default),
         set_property_number=lambda name, value: fake.props.__setitem__(name, value), command_native=command_native,
         command_native_async=command_native_async, commandv=commandv, register_event=register_event,
         add_key_binding=add_key_binding, add_forced_key_binding=add_forced_key_binding,

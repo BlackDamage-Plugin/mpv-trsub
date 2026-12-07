@@ -34,7 +34,7 @@ end
 function TrsubToolsButton:render()
 	local ass = Button.render(self)
 
-	if self:get_visibility() <= 0 then return end
+	if self:get_visibility() <= 0 then return ass end
 
 	-- Sağ tık bölgesi: butonun tamamı. primary_click ile aynı hitbox.
 	cursor:zone('secondary_click', self, function()

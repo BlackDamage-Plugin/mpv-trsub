@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+mpv olmadan main.lua'yı çalıştıran mini test ortamı (lupa + LuaJIT).
+
+Gerçek Python backend'i çağırır; ağ gerektirmeyen "cache" sağlayıcısı ve hata yolu
+(turkcealtyazi → sandbox'ta DNS yok) üzerinden tam akışı sınar:
+  file-loaded → arama → sonuçlar → menü render → otomatik indirme → sub-add
+
+Çalıştır:  python3 tests/harness.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import shutil
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT_DIR = os.path.join(ROOT, "scripts", "trsub")
+
+try:
+    from lupa.luajit21 import LuaRuntime
+except Exception:
+    from lupa import LuaRuntime
+
+
+class FakeMpv:
+    def __init__(self, conf_home, props):
+        self.conf_home = conf_home
+        self.props = props
+        self.queue = []       # (due, seq, fn, args)
+        self.seq = 0
+        self.now = 0.0
+        self.events = {}
+        self.bindings = {}
+        self.forced = {}
+        self.messages = {}
+        self.osd_log = []
+        self.overlay_data = []
+        self.commands = []
+        self.subprocess_log = []
+
+    # ---- kuyruk / zamanlayıcı ----
+    def later(self, delay, fn, *args):
+        self.seq += 1
+        self.queue.append((self.now + delay, self.seq, fn, args))
+
+    def run(self, max_steps=500):
+        steps = 0
+        while self.queue and steps < max_steps:
+            self.queue.sort(key=lambda x: (x[0], x[1]))
+            due, _, fn, args = self.queue.pop(0)
+            self.now = max(self.now, due)
+            fn(*args)
+            steps += 1
+        return steps
+
+    # ---- subprocess ----
+    def subprocess(self, args, stdin_data, cb):
+        argv = list(args)
+        self.subprocess_log.append(argv)
+        try:
+            r = subprocess.run(argv, input=(stdin_data or "").encode("utf-8"), stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=60)
+            res = {"status": r.returncode, "stdout": r.stdout.decode("utf-8", "replace"),
+                   "stderr": r.stderr.decode("utf-8", "replace"), "killed_by_us": False}
+            self.later(0.1, cb, True, res, None)
+        except Exception as e:
+            self.later(0.1, cb, False, None, str(e))
+
+
+def lua_to_py(L, v):
+    if lupa_is_table(v):
+        keys = list(v.keys())
+        if keys and all(isinstance(k, int) for k in keys) and sorted(keys) == list(range(1, len(keys) + 1)):
+            return [lua_to_py(L, v[i]) for i in range(1, len(keys) + 1)]
+        return {str(k): lua_to_py(L, v[k]) for k in keys}
+    return v
+
+
+def lupa_is_table(v):
+    return hasattr(v, "keys") and hasattr(v, "values") and not isinstance(v, (dict, str, bytes))
+
+
+def py_to_lua(L, v):
+    if isinstance(v, dict):
+        t = L.table()
+        for k, val in v.items():
+            t[k] = py_to_lua(L, val)
+        return t
+    if isinstance(v, (list, tuple)):
+        t = L.table()
+        for i, val in enumerate(v, 1):
+            t[i] = py_to_lua(L, val)
+        return t
+    return v
+
+
+def build_runtime(fake):
+    L = LuaRuntime(unpack_returned_tuples=True)
+    G = L.globals()
+
+    # ---- mp.utils ----
+    def join_path(a, b):
+        if not a:
+            return b
+        if b and (b.startswith("/") or (len(b) > 1 and b[1] == ":")):
+            return b
+        return a.rstrip("/\\") + "/" + b
+
+    def split_path(p):
+        d, f = os.path.split(p)
+        return (d + "/" if d else ""), f
+
+    def format_json(t):
+        try:
+            return json.dumps(lua_to_py(L, t), ensure_ascii=False)
+        except Exception as e:
+            print("format_json error", e)
+            return None
+
+    def parse_json(s, trail=None):
+        try:
+            return py_to_lua(L, json.loads(s))
+        except Exception:
+            return None
+
+    utils = L.table(join_path=join_path, split_path=split_path, format_json=format_json, parse_json=parse_json)
+
+    # ---- mp ----
+    def get_property(name, default=None):
+        v = fake.props.get(name, default)
+        return str(v) if v is not None and not isinstance(v, (dict, list)) else (py_to_lua(L, v) if v is not None else default)
+
+    def get_property_native(name, default=None):
+        v = fake.props.get(name, default)
+        return py_to_lua(L, v) if isinstance(v, (dict, list)) else v
+
+    def command_native(t):
+        a = lua_to_py(L, t)
+        if a and a[0] == "expand-path":
+            p = a[1]
+            if p.startswith("~~home/") or p == "~~home/":
+                return fake.conf_home + "/" + p[len("~~home/"):]
+            if p.startswith("~~/"):
+                return fake.conf_home + "/" + p[3:]
+            return p
+        return None
+
+    def command_native_async(t, cb):
+        a = lua_to_py(L, t)
+        if a.get("name") == "subprocess":
+            fake.subprocess(a["args"], a.get("stdin_data"), lambda ok, res, err: cb(ok, py_to_lua(L, res) if res else None, err))
+            return {"id": fake.seq}
+        fake.later(0, cb, True, None, None)
+        return {"id": 0}
+
+    def commandv(*args):
+        fake.commands.append(list(args))
+        if args and args[0] == "sub-add":
+            tl = fake.props.setdefault("track-list", [])
+            tl.append({"type": "sub", "lang": args[4] if len(args) > 4 else "", "title": args[3] if len(args) > 3 else "", "external": True})
+
+    def register_event(name, fn):
+        fake.events.setdefault(name, []).append(fn)
+
+    def add_key_binding(key, name, fn, opts=None):
+        fake.bindings[name] = (key, fn)
+
+    def add_forced_key_binding(key, name, fn, opts=None):
+        fake.forced[name] = (key, fn)
+
+    def remove_key_binding(name):
+        fake.forced.pop(name, None)
+        fake.bindings.pop(name, None)
+
+    def osd_message(text, dur=None):
+        fake.osd_log.append(text)
+        print("  [OSD]", text)
+
+    class Timer:
+        def __init__(self, delay, fn, periodic=False):
+            self.fn = fn
+            self.delay = delay
+            self.periodic = periodic
+            self.alive = True
+            fake.later(delay, self.tick)
+
+        def tick(self):
+            if not self.alive:
+                return
+            self.fn()
+            if self.periodic and self.alive:
+                fake.later(self.delay, self.tick)
+
+        def kill(self):
+            self.alive = False
+
+    def add_timeout(delay, fn):
+        return Timer(delay, fn)
+
+    def add_periodic_timer(delay, fn):
+        return Timer(delay, fn, True)
+
+    def create_osd_overlay(fmt):
+        ov = L.table()
+        ov.data = ""
+
+        def update(self_=None):
+            fake.overlay_data.append(ov.data)
+
+        def remove(self_=None):
+            fake.overlay_data.append(None)
+        ov.update = update
+        ov.remove = remove
+        return ov
+
+    def register_script_message(name, fn):
+        fake.messages[name] = fn
+
+    mp = L.table(
+        get_property=get_property, get_property_native=get_property_native, command_native=command_native,
+        command_native_async=command_native_async, commandv=commandv, register_event=register_event,
+        add_key_binding=add_key_binding, add_forced_key_binding=add_forced_key_binding,
+        remove_key_binding=remove_key_binding, osd_message=osd_message, add_timeout=add_timeout,
+        add_periodic_timer=add_periodic_timer, create_osd_overlay=create_osd_overlay,
+        register_script_message=register_script_message, abort_async_command=lambda h: None,
+        get_script_directory=lambda: SCRIPT_DIR,
+    )
+    msg = L.table(info=lambda *a: None, warn=lambda *a: None, error=lambda *a: None, verbose=lambda *a: None, debug=lambda *a: None)
+
+    conf_path = os.path.join(fake.conf_home, "script-opts", "trsub.conf")
+
+    def read_options(o, name):
+        if not os.path.isfile(conf_path):
+            return
+        for line in open(conf_path, encoding="utf-8"):
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip(), v.strip()
+            cur = o[k]
+            if isinstance(cur, bool):
+                o[k] = v.lower() in ("yes", "true", "1")
+            elif isinstance(cur, (int, float)):
+                o[k] = float(v) if "." in v else int(v)
+            else:
+                o[k] = v
+    options = L.table(read_options=read_options)
+
+    reg = L.eval("function(name, mod) package.preload[name] = function() return mod end end")
+    reg("mp", mp)
+    reg("mp.utils", utils)
+    reg("mp.msg", msg)
+    reg("mp.options", options)
+    return L
+
+
+def strip_ass(s):
+    import re
+    return re.sub(r"\{[^}]*\}", "", s or "").replace("\\N", "\n")
+
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="trsub_h_")
+    conf_home = os.path.join(tmp, "mpv.net")
+    os.makedirs(os.path.join(conf_home, "script-opts"))
+    video_dir = os.path.join(tmp, "Diziler", "Sousou no Frieren")
+    os.makedirs(video_dir)
+    video = os.path.join(video_dir, "[SubsPlease] Sousou no Frieren - 05 (1080p) [ABCD1234].mkv")
+    with open(video, "wb") as f:
+        f.write(b"\0" * 200000)
+
+    # yerel paket önbelleği hazırla (ağ gerektirmeyen sağlayıcı)
+    pack = os.path.join(conf_home, "trsub_cache", "packs", "subdl_test")
+    os.makedirs(pack)
+    for ep in (4, 5, 6):
+        with open(os.path.join(pack, "Sousou.no.Frieren.S01E%02d.tr.srt" % ep), "w", encoding="utf-8") as f:
+            f.write("1\n00:00:01,000 --> 00:00:03,000\nBölüm %d — Türkçe altyazı\n" % ep)
+    with open(os.path.join(pack, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump({"title": "Sousou no Frieren", "season": 1, "provider": "subdl", "provider_label": "SubDL"}, f)
+
+    with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+        f.write("providers=cache,turkcealtyazi\nauto_download=best\ndebug=yes\n")
+
+    props = {
+        "path": video, "filename": os.path.basename(video), "media-title": os.path.basename(video),
+        "container-fps": 23.976, "duration": 1420.0, "working-directory": tmp, "platform": "linux",
+        "track-list": [{"type": "video"}, {"type": "audio", "lang": "jpn"}, {"type": "sub", "lang": "eng", "title": "English"}],
+    }
+    fake = FakeMpv(conf_home, props)
+    L = build_runtime(fake)
+    src = open(os.path.join(SCRIPT_DIR, "main.lua"), encoding="utf-8").read()
+    L.execute(src)
+    print("✓ main.lua yüklendi; kısayollar:", sorted(fake.bindings.keys()))
+
+    print("\n== file-loaded ==")
+    for fn in fake.events.get("file-loaded", []):
+        fn()
+    fake.run()
+
+    print("\n== komutlar ==")
+    for c in fake.commands:
+        print("  ", c)
+    assert any(c[0] == "sub-add" for c in fake.commands), "sub-add çağrılmadı!"
+    sub_path = [c for c in fake.commands if c[0] == "sub-add"][0][1]
+    assert os.path.isfile(sub_path), sub_path
+    print("  altyazı dosyası:", os.path.basename(sub_path))
+    assert "E05" in open(sub_path, encoding="utf-8-sig").read() or "Bölüm 5" in open(sub_path, encoding="utf-8-sig").read()
+
+    print("\n== menü ==")
+    fake.bindings["menu"][1]()
+    fake.run()
+    last = [d for d in fake.overlay_data if d][-1]
+    print(strip_ass(last))
+    assert "Yerel" in last and "TürkçeAltyazı" in last
+
+    print("\n== menüde gezinme + enter ==")
+    fake.forced["trsub-m-down"][1]()
+    fake.forced["trsub-m-enter"][1]()
+    fake.run()
+    print("  son OSD:", fake.osd_log[-1])
+
+    print("\n== elle arama (script-message) ==")
+    fake.messages["trsub-search"]("Sousou no Frieren S01E06")
+    fake.run()
+    last = strip_ass([d for d in fake.overlay_data if d][-1])
+    print(last)
+    assert "E06" in last
+
+    log = open(os.path.join(conf_home, "trsub.log"), encoding="utf-8").read()
+    print("\n== trsub.log (son 12 satır) ==")
+    print("\n".join(log.strip().splitlines()[-12:]))
+    shutil.rmtree(tmp, ignore_errors=True)
+    print("\nTÜM TESTLER GEÇTİ")
+
+
+if __name__ == "__main__":
+    main()

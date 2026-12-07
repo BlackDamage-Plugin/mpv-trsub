@@ -32,7 +32,7 @@ from core import (Http, ProviderError, SkipProvider, parse_media, score_item, ex
                   safe_name, episode_in_name, log, archive_tools, sniff, SUB_EXTS)
 import providers  # noqa: E402
 
-VERSION = "1.1.3"
+VERSION = "1.1.4"
 
 # Windows'ta stdout'u UTF-8'e zorla (Lua tarafı UTF-8 bekler)
 for _s in (sys.stdout, sys.stderr):

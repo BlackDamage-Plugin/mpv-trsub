@@ -17,6 +17,7 @@ from importlib import import_module
 ALL = [
     "cache",
     "altyazidb",
+    "thesubtitledb",
     "opensubtitles",
     "turkcealtyazi",
     "yifysubtitles",
@@ -25,6 +26,9 @@ ALL = [
     "subdl",
     "subsource",
     "subtitlecat",
+    "subf2m",
+    "tvsubtitles",
+    "animekalesi",
 ]
 
 _loaded = {}

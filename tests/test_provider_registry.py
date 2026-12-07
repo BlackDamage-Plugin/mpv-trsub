@@ -18,15 +18,31 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertEqual(
             providers.ALL,
             [
-                "cache", "altyazidb", "opensubtitles", "turkcealtyazi",
+                "cache", "altyazidb", "thesubtitledb", "opensubtitles", "turkcealtyazi",
                 "yifysubtitles", "gestdown", "anizium",
-                "subdl", "subsource", "subtitlecat",
+                "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi",
             ],
         )
         for retired in ("anisub", "planetdp", "onsraman", "podnapisi"):
             self.assertNotIn(retired, providers.ALL)
             with self.assertRaises(KeyError):
                 providers.get(retired)
+
+    def test_thesubtitledb_is_in_default_mpv_configuration(self):
+        root = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root, "scripts", "trsub", "main.lua"), encoding="utf-8") as f:
+            lua = f.read()
+        with open(os.path.join(root, "script-opts", "trsub.conf"), encoding="utf-8") as f:
+            conf = f.read()
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn('thesubtitledb = "The Subtitle DB"', lua)
+        self.assertIn('providers = "cache,altyazidb,thesubtitledb,', lua)
+        self.assertIn("thesubtitledb", conf)
+        self.assertIn("The Subtitle DB", readme)
+        for source in ("subf2m", "tvsubtitles", "animekalesi"):
+            self.assertIn(source, lua)
+            self.assertIn(source, conf)
 
     def test_all_registered_providers_import(self):
         for name in providers.ALL:

@@ -1,43 +1,47 @@
-# mpv-trsub v1.1.3
+# mpv-trsub v1.1.4
 
 ## Türkçe
 
-Anizium artık Cloudstream eklentisinde paketlenmiş `user-session` varsayılanıyla giriş istemeden denenir. Kullanıcı oturumu yalnız varsayılan reddedilirse isteğe bağlı olarak girilebilir. `v1.1.2` Anizium altyazı uyarlaması, `v1.1.1` mpv/mpv.net shim düzeltmesi ve YIFY Subtitles / Gestdown sağlayıcıları dahildir.
+Film, dizi ve IMDb eşleşmesi bulunan animeler için anahtarsız The Subtitle DB (TSDB) API sağlayıcısı; ayrıca anahtarsız SubF2M, TVsubtitles.net ve AnimeKalesi scraper'ları eklendi. SubF2M film/dizi, TVsubtitles dizi/bölüm, AnimeKalesi anime altyazılarına yöneliktir. `PROVIDER_RESEARCH.md` kanıt seviyelerini ve kaynak/limit değerlendirmesini içerir; üç yeni HTML kaynağının canlı indirme akışı henüz her biri için doğrulanmış değildir.
 
 ### Bu sürümde
 
-- Anizium `user-session` varsayılanı sağlayıcıya eklendi; boş `anizium_session` artık sağlayıcıyı atlamaz.
-- Varsayılan oturum 401 ile reddedilirse Anizium ayarından özel `user-session` girilebilir.
-- Anizium yalnız HTTPS Türkçe altyazı bağlantılarını indirir, video akışına/indirmesine dokunmaz; `.vtt` → `.srt` dönüşümü ve `.ass` / `.ssa` desteği korunur.
+- Varsayılan kaynak listesine TSDB, SubF2M, TVsubtitles.net ve AnimeKalesi eklendi; kişisel API key gerekmez (SubDL/SubSource gibi mevcut key'li opsiyonlar dışında). Arama hataları diğer sağlayıcıları durdurmaz.
+- SubF2M film/dizi, TVsubtitles.net dizi bölümü, AnimeKalesi yalnız anime altyazılarını tarar; HTML/bot koruması nedeniyle canlı indirme her kaynakta garanti değildir.
+- Film ve bölüm araması IMDb kimliğiyle yapılır; kimlik çözülemezse tür ve bölüm bilgili başlık aramasına düşer.
+- AI ile üretilmiş altyazılar sonuçtan çıkarılır; sağlayıcı HTTP 404'ü boş sonuç, 429/503'ü hata olarak doğru ayırır.
+- Türkçe altyazı ve indirme uç noktaları canlı örneklerle kontrol edildi. Tam katalog veya altyazı senkron/çeviri kalitesi garanti edilmez.
+- README ve `PROVIDER_RESEARCH.md` içinde TSDB'nin istediği atıf/bağlı olmama bildirimi yer alır.
+- Windows CI: Python testleri, Lua harness, PowerShell kurulum yükseltme, ZIP doğrulaması ve NSIS EXE kurulum/kaldırma smoke testleri.
 
-### Doğrulama ve sınırlar
+### Kaynak kullanım notu
 
-- Varsayılan oturumun tüm Anizium API çağrılarına eklendiği mock HTTP testleriyle doğrulanır.
-- Python testleri, Lua harness ve Windows kurulum/kaldırma smoke testleri çalıştırılır.
-- Anizium canlı API/indirme akışı bu sürüm çalışmasında doğrulanmış değildir; varsayılan oturumun geçerliliği servis tarafından değiştirilebilir.
+Kimlik tabanlı TSDB lookup uçları anahtarsızdır; başlık arama/indirme kullanım limitleri vardır. Arama, yalnız oynatılan içerik için tetiklenir; toplu katalog indirme yapılmaz. EXE içine kişisel API anahtarı veya servis hesabı gömülmez.
 
 ### İndirilebilir dosyalar
 
-- **`mpv-trsub-setup.exe`** — Tam Windows kurulumu.
+- **`mpv-trsub-setup.exe`** — Tam Windows kurulum paketi.
 - **`mpv-trsub.zip`** — Elle kurulum ve kaynak paketi.
 
 ---
 
 ## English
 
-Anizium now tries the `user-session` fallback bundled in the Cloudstream plugin, without asking users to log in first. A personal session can optionally be entered if the fallback is rejected. Includes the `v1.1.2` Anizium subtitle adapter, the `v1.1.1` mpv/mpv.net shim fix, and YIFY Subtitles / Gestdown.
+Added the keyless The Subtitle DB (TSDB) API provider plus keyless SubF2M, TVsubtitles.net, and AnimeKalesi scrapers. SubF2M covers movies/TV, TVsubtitles.net covers TV episodes, and AnimeKalesi covers anime subtitles only. `PROVIDER_RESEARCH.md` records evidence levels and reliability; live download flows are not yet confirmed for every new HTML source.
 
 ### What's new
 
-- Added the upstream-bundled Anizium `user-session` fallback; an empty `anizium_session` no longer skips the provider.
-- If the fallback receives HTTP 401, users can configure a personal `user-session` in Anizium settings.
-- Anizium still downloads only HTTPS Turkish subtitle URLs, never video; `.vtt` → `.srt` conversion and `.ass` / `.ssa` support are retained.
+- Added TSDB, SubF2M, TVsubtitles.net, and AnimeKalesi to the default source list; these do not require personal API keys. Existing optional key-based providers remain optional.
+- SubF2M covers movies/TV, TVsubtitles.net covers TV episodes, and AnimeKalesi searches anime subtitles only. HTML/bot protections mean live downloads are not guaranteed for every source.
+- Searches movies and episodes by IMDb ID, with a type/episode-aware title fallback when an ID cannot be resolved.
+- Excludes AI-generated subtitle rows and distinguishes an HTTP 404 (no result) from 429/503 service errors.
+- Live Turkish lookup and download examples were checked. This does not guarantee coverage, subtitle sync, translation quality, or uninterrupted service.
+- Added TSDB's required attribution/non-endorsement notice to the README and `PROVIDER_RESEARCH.md`.
+- Windows CI runs Python tests, the Lua harness, PowerShell install/upgrade checks, ZIP verification, and NSIS EXE install/uninstall smoke tests.
 
-### Verification and limitations
+### Source usage note
 
-- Mock HTTP tests verify that the fallback session is attached to Anizium API calls.
-- Python tests, Lua harness, and Windows install/uninstall smoke tests are run.
-- Anizium's live API/download flow has not been verified in this release work; the service may rotate or reject its bundled default session.
+ID-based TSDB lookups do not need a key; title search and downloads have usage limits. Searches run for the currently played media, not as bulk catalogue downloads. No personal API key or service account is embedded in the EXE.
 
 ### Downloads
 

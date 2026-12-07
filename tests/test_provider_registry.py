@@ -18,7 +18,7 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertEqual(
             providers.ALL,
             [
-                "cache", "altyazidb", "thesubtitledb", "opensubtitles", "turkcealtyazi",
+                "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi",
                 "yifysubtitles", "gestdown", "anizium",
                 "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi",
             ],

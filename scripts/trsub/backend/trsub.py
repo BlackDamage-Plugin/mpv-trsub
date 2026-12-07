@@ -32,7 +32,7 @@ from core import (Http, ProviderError, SkipProvider, parse_media, score_item, ex
                   safe_name, episode_in_name, log, archive_tools, sniff, SUB_EXTS)
 import providers  # noqa: E402
 
-VERSION = "1.1.4"
+VERSION = "1.1.5"
 
 # Windows'ta stdout'u UTF-8'e zorla (Lua tarafı UTF-8 bekler)
 for _s in (sys.stdout, sys.stderr):
@@ -175,7 +175,8 @@ def cmd_providers(req):
 
 def cmd_set_option(req):
     """Persist an interactive setup value without rewriting unrelated mpv options."""
-    allowed = {"subdl_api_key", "subsource_api_key", "opensubtitles_api_key", "opensubtitles_username",
+    allowed = {"subdl_api_key", "subsource_api_key", "altyazidb_api_key",
+               "opensubtitles_api_key", "opensubtitles_username",
                "opensubtitles_password", "anizium_session", "anizium_profile", "proxy", "dns_over_https"}
     name = str(req.get("option") or "")
     value = str(req.get("value") or "")
@@ -384,6 +385,7 @@ def selftest(cfg):
     sites = [
         ("v3-cinemeta.strem.io (IMDb)", "https://v3-cinemeta.strem.io/catalog/movie/top/search=Ballerina.json"),
         ("altyazidb.online", "https://altyazidb.online/manifest.json"),
+        ("altyazidb.com (resmî API)", "https://altyazidb.com/api/v1/me"),
         ("opensubtitles-v3.strem.io", "https://opensubtitles-v3.strem.io/manifest.json"),
         ("turkcealtyazi.org", "https://turkcealtyazi.org/"),
         ("yifysubtitles.ch", "https://yifysubtitles.ch/movie-imdb/tt0468569"),

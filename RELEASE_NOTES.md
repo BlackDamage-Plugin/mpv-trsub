@@ -1,5 +1,32 @@
-# mpv-trsub v1.1.4
+# mpv-trsub v1.1.5
 
+## Türkçe
+
+Resmî **AltyaziDB API** sağlayıcısı (`altyazidb_api`) ve **turkcealtyazi.org** için IMDb ile nokta atışı arama + `/filtre.php` yedek yolu. Ayrıca altyazının ait olduğu **video süresi** artık puanlamaya katılıyor — süre tutan altyazı üste çıkıyor.
+
+### Bu sürümde
+
+- **AltyaziDB resmî API (`altyazidb_api`)**: `https://altyazidb.com/api/v1` üzerinden `X-API-Key` ile arama ve indirme. Kayıt: altyazidb.com → üye ol → profil → API anahtarı → `trsub.conf: altyazidb_api_key=`. Anahtar yoksa sağlayıcı sessizce atlanır; mevcut anahtarsız `altyazidb` adaptörü eskisi gibi çalışmaya devam eder.
+- Resmî API ile gelen ek bilgiler: `fps`, altyazının ait olduğu video **süresi**, `PAKET` sezon paketleri (`is_package`, `episode_range`), `ai_ceviri` (makine çevirisi → ceza), `forced`, `foreign_parts`, `hearing_impaired`, çevirmen/yükleyen ve `translator_note`.
+- **Süre senkron sinyali**: mpv'nin bildirdiği `duration` ile altyazının süresi ±2 sn içinde eşleşirse sonuç güçlü biçimde öne alınır, 30 sn'den fazla sapmada ceza uygulanır. (Yalnız süre bilgisi veren sağlayıcılarda etkilidir.)
+- **turkcealtyazi.org araması güçlendirildi**: ① IMDb ID ile doğrudan `find.php?cat=sub&find=tt…` (nokta atışı, ada/yıla takılmaz), ② başlık + yıl araması, ③ yeni `/filtre.php` gelişmiş arama yedeği (yıl ve film/dizi tipi filtreli). Yanlış içeriğe yönlenme koruması korunuyor.
+- Ağ / API ayarları menüsüne "AltyaziDB resmî API anahtarı" satırı eklendi; hata satırından tek tıkla anahtar girişi. `v` kısayolu SubDL/OpenSubtitles için aynı kaldı.
+- Varsayılan kaynak listesine `altyazidb_api` eklendi (anahtarsızsa atlanır, yani varsayılan davranış değişmez).
+- Ağsız sözleşme testleri: yeni `tests/test_altyazidb_api_provider.py` (7 test) — anahtarsız atlama, IMDb/başlık araması, TR-dışı eleme, yanlış bölüm eleme, PAKET koruma, 401/429 mesajları, indirme başlığı.
+
+### Doğrulama durumu
+
+- Birim testleri: 45/45 geçti (`python3 -m unittest discover -s tests`), Lua harness: **TÜM TESTLER GEÇTİ**.
+- Canlı API çağrısı bu ortamda yapılamadı (sandbox dışa TLS kapalı); AltyaziDB API sözleşmesi resmî dokümana (v1.7.0) göre uygulandı ve mock'landı. Gerçek anahtarla ilk denemede 401/429 mesajları yol gösterir.
+
+### İndirilebilir dosyalar
+
+- **`mpv-trsub-setup.exe`** — Tam Windows kurulum paketi.
+- **`mpv-trsub.zip`** — Elle kurulum ve kaynak paketi.
+
+---
+
+# mpv-trsub v1.1.4 (önceki sürüm)
 ## Türkçe
 
 Film, dizi ve IMDb eşleşmesi bulunan animeler için anahtarsız The Subtitle DB (TSDB) API sağlayıcısı; ayrıca anahtarsız SubF2M, TVsubtitles.net ve AnimeKalesi scraper'ları eklendi. SubF2M film/dizi, TVsubtitles dizi/bölüm, AnimeKalesi anime altyazılarına yöneliktir. `PROVIDER_RESEARCH.md` kanıt seviyelerini ve kaynak/limit değerlendirmesini içerir; üç yeni HTML kaynağının canlı indirme akışı henüz her biri için doğrulanmış değildir.

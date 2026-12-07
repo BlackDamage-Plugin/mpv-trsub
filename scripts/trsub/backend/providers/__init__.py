@@ -17,6 +17,7 @@ from importlib import import_module
 ALL = [
     "cache",
     "altyazidb",
+    "altyazidb_api",
     "thesubtitledb",
     "opensubtitles",
     "turkcealtyazi",

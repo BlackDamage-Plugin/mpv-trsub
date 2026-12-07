@@ -65,6 +65,8 @@ jobs:
           $output | ForEach-Object { Write-Output $_ }
 
       - name: Test real uosc controls and Lua click paths
+        env:
+          PYTHONUTF8: "1"
         run: |
           python tests/uosc_render_check.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

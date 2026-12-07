@@ -347,6 +347,7 @@ def main():
     prompt_options = lua_to_py(L, fake.input_requests[-1])
     input_prompt = prompt_options.get("prompt", "")
     assert "SubDL" in input_prompt and "API anahtarı" in input_prompt
+    assert prompt_options.get("default_text") == "", "API anahtarı alanı mevcut gizli anahtarı önceden göstermemeli"
     # Boş değerle kaydetme akışını doğrula (gerçek anahtar olmadan dış API'ye çıkmaz).
     prompt_options["submit"]("")
     fake.run()
@@ -385,6 +386,14 @@ def main():
     fake.run()
     assert "Elle başlık araması tamamlandı" in fake.osd_log[-1], "Fareyle tıklanan elle arama düğmesi sorguyu başlatmadı"
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual"}))
+    before_enter_searches = len(fake.playback_only_log)
+    enter_query = "A distinct title 2034"
+    fake.messages["uosc-search-cb"](json.dumps({"type": "search", "query": enter_query}))
+    assert len(fake.playback_only_log) == before_enter_searches, "Arama metni yazarken otomatik arama başlamamalı"
+    fake.messages["uosc-search-cb"](json.dumps({"type": "search", "query": enter_query}))
+    fake.run()
+    assert "Elle başlık araması tamamlandı" in fake.osd_log[-1], "Enter/büyüteç gönderimi başlığı aratmadı"
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual"}))
     fake.messages["uosc-search-cb"](json.dumps({"type": "activate", "value": "manual-search-cancel"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Elle arama iptal edilince ana menüye dönmedi"
 
@@ -394,7 +403,7 @@ def main():
     assert any(row.get("value") == "setting-save" for row in setting_menu["items"]), "Fareyle tıklanabilir kaydet/doğrula düğmesi eksik"
     assert any(row.get("value") == "setting-cancel" for row in setting_menu["items"]), "API ayarında görünür iptal/geri düğmesi eksik"
     assert setting_menu.get("search_debounce") == 0 and not setting_menu.get("search_submit"), "API ayarı sorgu değişimini yakalamalı, açılışta kaydetmemeli"
-    fake.messages["uosc-setting-cb"](json.dumps({"type": "search", "query": "test-key"}))
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "search", "query": "  test-key  "}))
     before_setting_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
     fake.messages["uosc-setting-cb"](json.dumps({"type": "activate", "value": "setting-save"}))
     fake.run()
@@ -402,6 +411,14 @@ def main():
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "API ayarı kaydedildikten sonra menüye dönmedi"
     saved_config = open(os.path.join(conf_home, "script-opts", "trsub.conf"), encoding="utf-8").read()
     assert "subdl_api_key=test-key" in saved_config, "Tıklanabilir kaydet düğmesi query alanındaki anahtarı kaydetmedi"
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
+    enter_setting_menu = json.loads(fake.commands[-1][3])
+    assert enter_setting_menu.get("search_suggestion") == "", "API anahtarı arama alanında önceden doldurulmamalı"
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "search", "query": "\tenter-key\n"}))
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "search", "query": "\tenter-key\n"}))
+    fake.run()
+    saved_config = open(os.path.join(conf_home, "script-opts", "trsub.conf"), encoding="utf-8").read()
+    assert "subdl_api_key=enter-key" in saved_config, "Enter/büyüteç API anahtarını kaydetmedi"
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
     fake.messages["uosc-setting-cb"](json.dumps({"type": "activate", "value": "setting-cancel"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "API ayarı iptal edilince ana menüye dönmedi"

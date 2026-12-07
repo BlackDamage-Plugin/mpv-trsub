@@ -325,6 +325,8 @@ local function validate_and_save(name, value, label)
             osd("DNS seçeneği cloudflare, google veya off olmalı", 5)
             return
         end
+    elseif name:match("_api_key$") then
+        value = tostring(value):gsub("^%s+", ""):gsub("%s+$", "")
     elseif name == "proxy" then
         value = tostring(value):gsub("^%s+", ""):gsub("%s+$", "")
         if value ~= "" and not value:lower():match("^https?://") then
@@ -382,7 +384,7 @@ local function prompt_setting(name, prompt, label)
     if not input then return end
     input.get({
         prompt = prompt .. " (Enter: kaydet, Esc: vazgeç): ",
-        default_text = tostring(o[name] or ""),
+        default_text = name:match("_api_key$") and "" or tostring(o[name] or ""),
         submit = function(value)
             input.terminate()
             validate_and_save(name, value, label)
@@ -832,7 +834,7 @@ local function build_uosc_menu()
         footnote = string.format("%d sonuç · satıra tıkla: indir+yükle · ⋮: işlem · Esc: kapat", total)
         if errors + skipped > 0 then
             footnote = footnote .. string.format(" · kaynak durumu: %d hata, %d atlandı · sorunlu satıra tıkla: ayar/website", errors, skipped)
-            footnote = footnote .. " · 403/bakım/erişim engeli uygulama dışı; alternatif kaynak kullan"
+            footnote = footnote .. " · API/DNS sorunu: satıra tıkla · bot/403/bakım dış servis/ağ kaynaklı olabilir"
         end
     end
     if S.notice and S.notice ~= "" then footnote = S.notice .. " · " .. footnote end
@@ -896,8 +898,8 @@ local function build_uosc_menu()
             {
                 title = "SubDL API anahtarı gir",
                 ass_safe_title = "{\\1c&HD8E248&}SubDL API anahtarı gir",
-                hint = subdl_ok and "✓ tanımlı" or "yok (ücretsiz)",
-                ass_safe_hint = subdl_ok and "{\\1a&H00&\\1c&H70EE80&}✓ tanımlı" or "{\\1a&H25&\\1c&H80C8FF&}yok · tıkla gir",
+                hint = subdl_ok and "girildi · test et" or "eksik (ücretsiz)",
+                ass_safe_hint = subdl_ok and "{\\1a&H00&\\1c&H70EE80&}girildi · test et" or "{\\1a&H25&\\1c&H80C8FF&}eksik · tıkla gir",
                 icon = "key",
                 value = "cfg_subdl",
                 keep_open = true,
@@ -906,8 +908,8 @@ local function build_uosc_menu()
             {
                 title = "OpenSubtitles API anahtarı gir",
                 ass_safe_title = "{\\1c&HFFBA55&}OpenSubtitles API anahtarı gir",
-                hint = os_ok and "✓ REST v1" or "v3 anahtarsız aktif",
-                ass_safe_hint = os_ok and "{\\1a&H00&\\1c&H70EE80&}✓ REST v1" or "{\\1a&H25&\\1c&HFFBA55&}v3 anahtarsız aktif",
+                hint = os_ok and "anahtar girildi · test et" or "v3 anahtarsız aktif",
+                ass_safe_hint = os_ok and "{\\1a&H00&\\1c&H70EE80&}anahtar girildi · test et" or "{\\1a&H25&\\1c&HFFBA55&}v3 anahtarsız aktif",
                 icon = "key",
                 value = "cfg_os",
                 keep_open = true,

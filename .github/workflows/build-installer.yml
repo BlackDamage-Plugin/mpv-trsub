@@ -99,6 +99,7 @@ jobs:
           $compileOutput = @()
           if (Test-Path $stdoutPath) { $compileOutput += Get-Content $stdoutPath }
           if (Test-Path $stderrPath) { $compileOutput += Get-Content $stderrPath }
+          Write-Output "::notice::ISCC exit code=$compileExit; captured output lines=$($compileOutput.Count)"
           if ($compileExit -ne 0) {
             foreach ($line in $compileOutput) { Write-Output "::error::$line" }
             Write-Output "::error::ISCC process exit code: $compileExit"

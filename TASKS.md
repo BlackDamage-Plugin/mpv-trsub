@@ -1,6 +1,6 @@
 # trsub — Görev Listesi
 
-> **Durum notu (2026-12-07):** Aşağıdaki D- ve T- kayıtları tarihsel geliştirme günlüğüdür. `anisub`, `planetdp`, `onsraman`, `podnapisi` sağlayıcıları güncel kayıt defterinden/varsayılanlardan çıkarıldı; eski kod yolları artık mevcut değildir. Güncel etkin kaynaklar ve doğrulama sınırları için `README.md`, `PLAN.md` ve `HANDOFF.md`'ye bakın. SubSource mock testlidir, canlı doğrulanmamıştır. Inno Setup EXE kaynağı/CI workflow'u henüz derlenmedi veya test edilmedi.
+> **Durum notu (2026-12-07):** Aşağıdaki D- ve T- kayıtları tarihsel geliştirme günlüğüdür. `anisub`, `planetdp`, `onsraman`, `podnapisi` sağlayıcıları güncel kayıt defterinden/varsayılanlardan çıkarıldı; eski kod yolları artık mevcut değildir. Güncel etkin kaynaklar ve doğrulama sınırları için `README.md`, `PLAN.md` ve `HANDOFF.md`'ye bakın. SubSource mock testlidir, canlı doğrulanmamıştır. NSIS EXE kaynağı/CI workflow'u Windows'ta henüz derlenmedi veya test edilmedi.
 
 Durum sözlüğü: ✅ tamam · 🔶 çevrimdışı doğrulandı, canlı test bekliyor · ⬜ yapılmadı · ❌ iptal/engel
 Öncelik: **P0** çalışması için şart · **P1** önemli · **P2** iyileştirme
@@ -41,7 +41,7 @@ Son güncelleme: 2026-12-07
 |---|---|
 | SubSource auth/search/download akışını kişisel API anahtarıyla gerçek serviste doğrula | Açık; yalnız mock test var |
 | Etkin sağlayıcıların erişim/arama durumunu internetli Windows ortamında tek tek doğrula | Açık; sandbox dış ağı TLS EOF veriyor |
-| Inno Setup script'ini Windows compiler ile derle; EXE kurulum/yükseltme/kaldırma ve mpv.net auto-load testini yap | Açık; CI workflow ve kaynak eklendi, Windows smoke test bekliyor |
+| NSIS script'ini Windows compiler ile derle; EXE kurulum/kaldırma ve mpv.net auto-load testini yap | Açık; CI workflow ve kaynak eklendi, Windows smoke test bekliyor |
 | `mpv-trsub.zip` içeriğini güncel koddan üret; silinen adapter'ların girmediğini doğrula | Tamam; SHA-256 manifest ve ZIP CRC kontrolü var |
 | Bundled uosc için lisans/atıf ve mpv entry-point dosyalarını pakete dahil et | Tamam; LGPL kopyası, NOTICE ve `scripts/uosc.lua` eklendi |
 

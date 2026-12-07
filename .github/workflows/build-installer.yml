@@ -79,9 +79,9 @@ jobs:
       - name: Build and verify source package
         run: python tools/package.py
 
-      - name: Install Inno Setup
+      - name: Install NSIS
         shell: pwsh
-        run: choco install innosetup --yes --no-progress
+        run: choco install nsis --yes --no-progress
 
       - name: Compile installer
         shell: pwsh
@@ -89,48 +89,36 @@ jobs:
           APP_VERSION: ${{ inputs.version }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '1.0.0' }
-          if ($env:APP_VERSION -notmatch '^\d+(\.\d+){1,3}$') { throw 'Version must contain numeric dot-separated components' }
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) { Write-Output "::error::Inno Setup compiler not found: $iscc"; throw 'ISCC not found' }
-          $stdoutPath = Join-Path $env:RUNNER_TEMP 'iscc.stdout.log'
-          $stderrPath = Join-Path $env:RUNNER_TEMP 'iscc.stderr.log'
-          $process = Start-Process -FilePath $iscc -ArgumentList @("/DAppVersion=$env:APP_VERSION", 'installer\mpv-trsub.iss') -WorkingDirectory $PWD.Path -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
-          $compileExit = $process.ExitCode
-          $compileOutput = @()
-          if (Test-Path $stdoutPath) { $compileOutput += Get-Content $stdoutPath }
-          if (Test-Path $stderrPath) { $compileOutput += Get-Content $stderrPath }
-          Write-Output "::notice::ISCC exit code=$compileExit; captured output lines=$($compileOutput.Count)"
-          if ($compileExit -ne 0) {
-            foreach ($line in $compileOutput) { Write-Output "::error::$line" }
-            Write-Output "::error::ISCC process exit code: $compileExit"
-            throw "ISCC failed with exit code $compileExit"
-          }
-          $compileOutput | ForEach-Object { Write-Output $_ }
-          if (-not (Test-Path dist\mpv-trsub-setup.exe)) {
-            Get-ChildItem -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::workspace item: $($_.Name)" }
-            Get-ChildItem -Path $env:RUNNER_TEMP -Filter 'mpv-trsub-setup.exe' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::found output elsewhere: $($_.FullName)" }
-            Write-Output '::error::ISCC returned success but installer output was not found at dist/mpv-trsub-setup.exe'
-            throw 'Installer output missing'
-          }
+          if ($env:APP_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be three numeric dot-separated components' }
+          $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
+          if (-not $makensis) {
+            $candidates = @((Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'), (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'), (Join-Path $env:ChocolateyInstall 'lib\nsis\tools\makensis.exe'))
+            $makensisPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          } else { $makensisPath = $makensis.Source }
+          if (-not $makensisPath) { throw 'NSIS makensis.exe not found after installation' }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          & $makensisPath "/DVERSION=$env:APP_VERSION" installer\mpv-trsub.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path dist\mpv-trsub-setup.exe)) { throw 'Installer output missing' }
 
       - name: Smoke-test EXE install and uninstall
         shell: pwsh
         run: |
           $installer = (Resolve-Path dist\mpv-trsub-setup.exe).Path
-          foreach ($kind in @('trsub', 'full')) {
-            $target = Join-Path $env:RUNNER_TEMP "trsub-inno-$kind"
-            & $installer '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART' "/DIR=$target" "/TYPE=$kind"
-            if ($LASTEXITCODE -ne 0) { throw "Inno install failed for type $kind (exit $LASTEXITCODE)" }
-            if (-not (Test-Path (Join-Path $target 'scripts\trsub.lua'))) { throw "trsub shim missing for type $kind" }
-            if (-not (Test-Path (Join-Path $target 'scripts\trsub\backend\trsub.py'))) { throw "backend missing for type $kind" }
-            if (-not (Test-Path (Join-Path $target 'trsub-docs\licenses\uosc-LGPL.txt'))) { throw "license missing for type $kind" }
-            if (($kind -eq 'full') -and -not (Test-Path (Join-Path $target 'scripts\uosc\main.lua'))) { throw 'Full type omitted uosc' }
-            $uninstaller = Join-Path $target 'unins000.exe'
-            if (-not (Test-Path $uninstaller)) { throw "uninstaller missing for type $kind" }
-            & $uninstaller '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART'
-            if ($LASTEXITCODE -ne 0) { throw "Inno uninstall failed for type $kind (exit $LASTEXITCODE)" }
-            if (Test-Path $target) { throw "Uninstaller left files behind for type $kind" }
+          $target = Join-Path $env:RUNNER_TEMP 'trsub-nsis-smoke'
+          if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+          & $installer '/S' "/D=$target"
+          if ($LASTEXITCODE -ne 0) { throw "NSIS install failed (exit $LASTEXITCODE)" }
+          foreach ($relative in @('scripts\trsub.lua', 'scripts\trsub\backend\trsub.py', 'script-opts\trsub.conf', 'trsub-docs\licenses\uosc-LGPL.txt')) {
+            if (-not (Test-Path (Join-Path $target $relative))) { throw "Expected installed file missing: $relative" }
           }
+          $uninstaller = Join-Path $target 'uninstall-mpv-trsub.exe'
+          if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing' }
+          & $uninstaller '/S'
+          if ($LASTEXITCODE -ne 0) { throw "NSIS uninstall failed (exit $LASTEXITCODE)" }
+          if (Test-Path (Join-Path $target 'scripts\trsub.lua')) { throw 'Uninstaller left plugin files behind' }
+          if (-not (Test-Path (Join-Path $target 'script-opts\trsub.conf'))) { throw 'Uninstaller removed user settings' }
+          Remove-Item -Recurse -Force $target
 
       - name: Upload verified artifacts
         uses: actions/upload-artifact@v7

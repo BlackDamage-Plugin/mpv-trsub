@@ -128,7 +128,7 @@ Eşik: `auto_min_score=45` (varsayılan). Pratikte 60+ "aynı sürüm", 45 "doğ
 | `providers/cache.py` | `trsub_cache/packs/<id>/meta.json` tarama | Lua harness'ta işlev akışı testli |
 | `script-opts/trsub.conf` | tüm ayarlar, açıklamalı | ✅ |
 | `install-windows.ps1` | kopyalama + Python/7-Zip kontrolü; trsub directory update staging | kaynak incelendi; Windows'ta çalıştırılmadı |
-| `installer/mpv-trsub.iss` | Inno Setup EXE kaynağı | derleme/kurulum Windows'ta henüz doğrulanmadı |
+| `installer/mpv-trsub.nsi` | NSIS Windows kullanıcı-seviyesi EXE kaynağı; yalnız trsub kurar, config'i korur | Windows CI'da derleme ve install/uninstall smoke test bekliyor |
 | `tools/package.py` + `mpv-trsub.zip` | temiz dosya listesi, SHA-256 manifest ve ZIP CRC doğrulaması | ✅ üretildi ve açma/CRC kontrolü geçti |
 | `tests/harness.py` | sahte mp; loader → file-loaded → arama → indirme → menü/Enter → elle arama | ✅ Linux'ta geçti; Windows harness CI'da ayrıca çalışacak |
 
@@ -148,7 +148,7 @@ Eşik: `auto_min_score=45` (varsayılan). Pratikte 60+ "aynı sürüm", 45 "doğ
 - [ ] TurkceAltyazi için erişim/DoH varyasyonlarını farklı ağda sınama; bot koruması varsa aşmaya çalışma.
 
 ### Faz 3 — Dağıtım / genişletme
-- [ ] Inno Setup Windows kurulum EXE'si üret ve Windows CI artifact olarak yayınla.
+- [ ] NSIS Windows kurulum EXE'si üret; Windows CI derleme ve smoke testleri geçtikten sonra artifact olarak yayınla.
 - [ ] Yeni sağlayıcı eklemeden önce etkinlik, API/HTML sözleşmesi, lisans ve gerçek arama/indirme doğrulaması yap.
 - [ ] Çoklu dil desteği (`languages=tr,en`) — mimari hazır.
 
@@ -161,7 +161,7 @@ Eşik: `auto_min_score=45` (varsayılan). Pratikte 60+ "aynı sürüm", 45 "doğ
 | SubSource anahtarı/API sözleşmesi | Kaynak sonuç vermez | Kişisel anahtar gerekir; adapter yalnız mock testli, canlı arama/indirme CI dışında manuel doğrulanmalı |
 | Python yok / PATH'te değil | Eklenti çalışmaz | README kurulum önkoşulu ve OSD uyarısı; `python_path=` ayarı |
 | RAR aracı yok | RAR açılamaz | 7-Zip/WinRAR önerisi; yoksa açıklayıcı hata |
-| Windows installer uyumsuzluğu / kullanıcı ayarını ezme | Kurulum başarısızlığı veya kayıp ayar | CI'da Inno derleme + test; mevcut config `onlyifdoesntexist` ile korunur; gerçek Windows yükseltme/kaldırma testi hâlâ gerekli |
+| Windows installer uyumsuzluğu / kullanıcı ayarını ezme | Kurulum başarısızlığı veya kayıp ayar | CI'da NSIS derleme + install/uninstall smoke test; mevcut trsub config'i kurulurken/kaldırılırken korunur; gerçek mpv.net GUI testi hâlâ gerekli |
 
 ## 7. Başarı kriterleri
 

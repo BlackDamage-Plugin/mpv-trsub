@@ -23,7 +23,7 @@ Bu klasörü devralan kişi/ajan için 5 dakikalık özet. Ayrıntılar: `MPV_EN
 - `scripts/trsub/` → TR altyazı eklentisi (Lua + Python).
 - `scripts/uosc/`, `fonts/`, `scripts/*.lua`, `mpv.conf`, `input.conf`, `script-opts/uosc.conf` → Kullanıcının tam `mpv.net` arayüzü ve tüm eklentileri (tek tık kurulum + tutarlı geliştirme için).
 - `script-opts/trsub.conf` → ayar şablonu (API anahtarları, DoH, proxy burada).
-- `scripts/trsub.lua` + `scripts/trsub/` → trsub mpv auto-load shim ve backend. `scripts/uosc.lua` → bundled uosc için top-level auto-load entry point. `KURULUM.bat` + `install-windows.ps1` → Windows kurulum betikleri. `installer/mpv-trsub.iss` + `.github/workflows/build-installer.yml` → Inno Setup EXE üretim kaynağı; mevcut checkout'ta derlenmiş/test edilmiş EXE yok.
+- `scripts/trsub.lua` + `scripts/trsub/` → trsub mpv auto-load shim ve backend. `scripts/uosc.lua` → bundled uosc için top-level auto-load entry point. `KURULUM.bat` + `install-windows.ps1` → Windows kurulum betikleri. `installer/mpv-trsub.nsi` + `.github/workflows/build-installer.yml` → NSIS EXE üretim kaynağı; mevcut checkout'ta doğrulanmış EXE artifact'ı yok.
 - `tests/` → `harness.py` + network tests + SubSource mocked API contract tests.
 - `mpv-trsub.zip` → yukarıdakilerin tamamının paketlenmiş hali.
 
@@ -42,7 +42,7 @@ pip install lupa && python tests/harness.py
 
 ### İlk yapılacak 3 şey
 1. Aktif sağlayıcıları gerçek ağda ve gerekli API anahtarlarıyla doğrula; SubSource için özellikle auth/search/download akışı hâlâ canlı test bekliyor.
-2. Windows'ta gerçek mpv.net ile kurulum ve uçtan uca test; Inno Setup workflow'undan artifact üret, kurulum/yükseltme/kaldırmayı sınayıp ancak ondan sonra EXE'yi yayınla.
+2. Windows'ta gerçek mpv.net ile kurulum ve uçtan uca test; NSIS workflow'undan artifact üret, gerçek mpv.net kurulumunu sınayıp ancak ondan sonra EXE'yi yayınla.
 3. Sonuçlara göre `auto_min_score` ve `PROVIDER_BONUS` ince ayarı; yanlış pozitif otomatik yükleme görülürse eşiği 55'e çek.
 
 ### Dokunurken dikkat

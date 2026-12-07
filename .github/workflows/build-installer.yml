@@ -91,10 +91,15 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '1.0.0' }
           if ($env:APP_VERSION -notmatch '^\d+(\.\d+){1,3}$') { throw 'Version must contain numeric dot-separated components' }
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
-          & $iscc "/DAppVersion=$env:APP_VERSION" installer\mpv-trsub.iss
-          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path dist\mpv-trsub-setup.exe)) { throw 'Installer output missing' }
+          if (-not (Test-Path $iscc)) { Write-Output "::error::Inno Setup compiler not found: $iscc"; throw 'ISCC not found' }
+          $compileOutput = & $iscc "/DAppVersion=$env:APP_VERSION" installer\mpv-trsub.iss 2>&1
+          $compileExit = $LASTEXITCODE
+          if ($compileExit -ne 0) {
+            foreach ($line in $compileOutput) { Write-Output "::error::$line" }
+            throw "ISCC failed with exit code $compileExit"
+          }
+          $compileOutput | ForEach-Object { Write-Output $_ }
+          if (-not (Test-Path dist\mpv-trsub-setup.exe)) { Write-Output '::error::Installer output missing'; throw 'Installer output missing' }
 
       - name: Smoke-test EXE install and uninstall
         shell: pwsh

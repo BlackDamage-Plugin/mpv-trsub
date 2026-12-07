@@ -6,15 +6,14 @@ Bu klasörü devralan kişi/ajan için 5 dakikalık özet. Ayrıntılar: `MPV_EN
 ## English brief (for an AI agent)
 
 - **READ `MPV_ENV.md` FIRST!** The user's full `%APPDATA%\mpv.net` setup — including the exact **`uosc v5.13.0`** source (`scripts/uosc/`), `mpv.conf`, `input.conf`, `script-opts/uosc.conf`, `fonts/`, and all companion Lua scripts (`crop_stretch.lua`, `autoload.lua`, `quality-menu.lua`, `sponsorblock.lua`, `thumbfast.lua`) — is mirrored in this repo. Always verify `uosc` APIs against `scripts/uosc/elements/Menu.lua` instead of guessing (e.g., `on_search = "callback"`, never a table; never add `#!` or `#menu:` to `input.conf`; Windows `libmpv` does not support `stdin_data` and cancels `playback_only = true` subprocesses in idle mode).
-- **What:** Full 1-click Windows `mpv.net` bundle + `trsub` Turkish subtitle plugin that auto-searches across 10 sources (`cache`, `altyazidb`, `opensubtitles`, `turkcealtyazi`, `subdl`, `subtitlecat`, `anisub`, `planetdp`, `onsraman`, `podnapisi`), scores results against release name/season/episode/fps, renders a color-coded clickable `uosc` menu with hover delete, downloads (zip/rar/7z aware), picks the right episode from season packs, writes `<video>.tr.srt`/`.tr.ass` next to the video and loads it. Lua front-end (`scripts/trsub/main.lua`) + Python 3 stdlib back-end (`scripts/trsub/backend/`), one subprocess per provider, JSON passed via temp file `argv[1]`.
-- **State (user-reported and sandbox-tested 2026-12-07):** The user reports real Windows `mpv.net 7.1.2.0` + `libmpv 0.41` + `uosc v5.13.0` verification, including idle title search (`Ballerina 2025`, 15 results), click-to-delete, subtitle searches for movie/TV/anime examples, and local package installation. The latest UI pass adds explicit mouse-clickable `Başlığı ara`, `İptal`, `Kaydet ve kaynakları doğrula` and settings-cancel actions; API key input no longer pre-fills an existing secret in either uosc or mp.input, warns that input appears as plain text while editing, and trims surrounding whitespace before saving. Configured keys are labeled as entered but unverified until a provider test runs. Enter/magnifier remains supported. Saving settings now runs verification-only (no subtitle download). The harness asserts these callback flows, including explicit-button and Enter submission. This agent cannot access the user's `%APPDATA%\mpv.net` or reproduce Windows GUI tests. AniSub reports maintenance/migration, PlanetDP is reported as a static archive, and Onsraman may return WordPress 403 even on the public RSS fallback.
+- **What:** Full Windows `mpv.net` bundle + `trsub` subtitle plugin. Active providers: local cache, AltyaziDB, OpenSubtitles v3, TurkceAltyazi, SubDL, SubSource, SubtitleCat. The plugin scores release/season/episode/fps, renders a clickable `uosc` menu, downloads and extracts subtitle archives, selects the matching episode, saves and loads it. Lua front-end (`scripts/trsub/main.lua`) + Python 3 stdlib back-end (`scripts/trsub/backend/`), one subprocess per provider, JSON passed via temp file `argv[1]`.
+- **State (user-reported and sandbox-tested 2026-12-07):** User reports real Windows `mpv.net 7.1.2.0` + `libmpv 0.41` + `uosc v5.13.0` checks including idle search and click-to-delete. UI now has explicit mouse-clickable search/save/cancel controls; API keys are not prefilled, trim surrounding whitespace, and are labeled unverified until tested. Saving runs verification-only. Dead or consistently inaccessible providers AniSub, PlanetDP, Onsraman and Podnapisi were removed from the registry and defaults. Added SubSource as an API-keyed provider based on current MPV Subfinder API integration; its schema/auth/download contract is mock-tested, not live-tested here. Active providers: cache, AltyaziDB, OpenSubtitles, TürkçeAltyazı, SubDL, SubSource, SubtitleCat. This agent cannot access the user's `%APPDATA%\\mpv.net` or reproduce Windows GUI tests.
 - **Do first:** on a machine with internet, run `python scripts/trsub/backend/trsub.py selftest` then
   `python scripts/trsub/backend/trsub.py search "Ballerina.2025.1080p.BluRay.x264.AAC5.1-[YTS.MX].mp4" --json`.
-  If `turkcealtyazi` or `planetdp` return 0 results, dump the raw HTML and fix the selectors in their `_parse_*` functions
-  (assumptions documented in `RESEARCH.md` §3.1/3.2). Then test inside real mpv.net on Windows (`TASKS.md` §C).
+  Test currently active providers on Windows; start with `turkcealtyazi`, keyless OpenSubtitles v3, and key-enabled SubSource/SubDL. Source API schemas except SubSource's mocked contract remain tied to current endpoint behavior. Then test inside real mpv.net on Windows (current follow-ups in `TASKS.md` §B).
 - **Contracts you must keep:** provider module interface (`NAME, LABEL, search(http,q,cfg) -> [item]`, `download(http,item,cfg) -> (bytes, filename)`),
   item keys, backend JSON (see `PLAN.md` §3), output naming `<base>.tr.srt` / `<base>.tr.<label>.srt`, Lua 5.1 compatibility, stdlib-only Python.
-- **Known gaps:** User-reported Windows checks have not been reproduced in the sandbox; provider availability varies by region and time. OneDrive direct download and RAR extraction remain unverified here (no 7z in sandbox); third-party maintenance, bot challenges, and API access cannot be guaranteed by code.
+- **Known gaps:** User-reported Windows checks have not been reproduced in the sandbox; provider availability varies by region and time. RAR extraction remains unverified here (no 7z in sandbox). SubSource is explicitly experimental and mock-only. The Windows installer source has not yet been compiled or run; third-party maintenance, bot challenges, and API access cannot be guaranteed by code.
 - **Language:** the user communicates in informal Turkish; docs and UI strings are Turkish. Keep UI strings Turkish.
 
 ## Türkçe özet
@@ -24,8 +23,8 @@ Bu klasörü devralan kişi/ajan için 5 dakikalık özet. Ayrıntılar: `MPV_EN
 - `scripts/trsub/` → TR altyazı eklentisi (Lua + Python).
 - `scripts/uosc/`, `fonts/`, `scripts/*.lua`, `mpv.conf`, `input.conf`, `script-opts/uosc.conf` → Kullanıcının tam `mpv.net` arayüzü ve tüm eklentileri (tek tık kurulum + tutarlı geliştirme için).
 - `script-opts/trsub.conf` → ayar şablonu (API anahtarları, DoH, proxy burada).
-- `KURULUM.bat` + `install-windows.ps1` → tek tıkla tam kurulum yapan (veya `-OnlyTrsub` ile sadece eklentiyi güncelleyen) kurulum betikleri.
-- `tests/` → `harness.py` + `test_network_setup.py` + `test_provider_fallbacks.py`.
+- `scripts/trsub.lua` → mpv auto-load shim; yanında `scripts/trsub/` backend dizini bulunmalı. `KURULUM.bat` + `install-windows.ps1` → Windows kurulum betikleri. `installer/mpv-trsub.iss` + `.github/workflows/build-installer.yml` → Inno Setup EXE üretim kaynağı; mevcut checkout'ta derlenmiş/test edilmiş EXE yok.
+- `tests/` → `harness.py` + network tests + SubSource mocked API contract tests.
 - `mpv-trsub.zip` → yukarıdakilerin tamamının paketlenmiş hali.
 
 ### Nasıl çalıştırılır / test edilir?
@@ -42,8 +41,8 @@ pip install lupa && python tests/harness.py
 ```
 
 ### İlk yapılacak 3 şey
-1. İnternetli makinede `selftest` + gerçek aramalar (TASKS T-01…T-06). turkcealtyazi/planetdp seçicileri büyük ihtimalle ufak düzeltme ister.
-2. Windows'ta gerçek mpv.net ile uçtan uca test (TASKS §C). Konsol penceresi titriyorsa `python_path=pythonw`.
+1. Aktif sağlayıcıları gerçek ağda ve gerekli API anahtarlarıyla doğrula; SubSource için özellikle auth/search/download akışı hâlâ canlı test bekliyor.
+2. Windows'ta gerçek mpv.net ile kurulum ve uçtan uca test; Inno Setup workflow'undan artifact üret, kurulum/yükseltme/kaldırmayı sınayıp ancak ondan sonra EXE'yi yayınla.
 3. Sonuçlara göre `auto_min_score` ve `PROVIDER_BONUS` ince ayarı; yanlış pozitif otomatik yükleme görülürse eşiği 55'e çek.
 
 ### Dokunurken dikkat

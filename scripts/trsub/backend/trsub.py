@@ -175,7 +175,7 @@ def cmd_providers(req):
 
 def cmd_set_option(req):
     """Persist an interactive setup value without rewriting unrelated mpv options."""
-    allowed = {"subdl_api_key", "opensubtitles_api_key", "opensubtitles_username",
+    allowed = {"subdl_api_key", "subsource_api_key", "opensubtitles_api_key", "opensubtitles_username",
                "opensubtitles_password", "proxy", "dns_over_https"}
     name = str(req.get("option") or "")
     value = str(req.get("value") or "")
@@ -304,7 +304,19 @@ def cli(argv):
         return selftest(_load_conf(a.conf))
     if a.cmd == "search":
         cfg = _load_conf(a.conf)
-        provs = [x.strip() for x in (a.providers or cfg.get("providers") or ",".join(providers.ALL)).split(",") if x.strip()]
+        requested_provs = [x.strip().lower() for x in (a.providers or cfg.get("providers") or ",".join(providers.ALL)).split(",") if x.strip()]
+        provs = [name for name in requested_provs if name in providers.ALL]
+        retired = [name for name in requested_provs if name not in providers.ALL]
+        if retired and not a.json:
+            print("Etkin olmayan/kaldırılmış kaynaklar atlandı: %s" % ", ".join(retired), file=sys.stderr)
+        if not provs:
+            message = "İstenen sağlayıcıların hiçbiri etkin değil: %s" % (", ".join(retired) or "boş liste")
+            if a.json:
+                print(json.dumps([{"ok": False, "provider": ",".join(retired), "status": "error",
+                                   "error": message, "results": [], "total": 0}], ensure_ascii=False, indent=2))
+            else:
+                print(message, file=sys.stderr)
+            return 2
         exists = os.path.exists(a.name)
         media = {"path": os.path.abspath(a.name) if exists else a.name, "filename": os.path.basename(a.name),
                  "dir": os.path.dirname(os.path.abspath(a.name)) if exists else "", "is_url": False}
@@ -364,21 +376,19 @@ def selftest(cfg):
     print("Yapılandırma: %s" % (cfg.get("_conf_path") or "bulunamadı (varsayılanlar)"))
     tools = archive_tools()
     print("Arşiv araçları: %s" % (", ".join("%s=%s" % t for t in tools) or "YOK — RAR için 7-Zip kur"))
-    print("SubDL anahtarı: %s | OpenSubtitles: %s" % (
-        "var" if cfg.get("subdl_api_key") else "yok (opsiyonel)",
+    print("SubDL anahtarı: %s | SubSource anahtarı: %s | OpenSubtitles: %s" % (
+        "var" if cfg.get("subdl_api_key") else "yok (ücretsiz)",
+        "var" if cfg.get("subsource_api_key") else "yok (kişisel anahtar gerekir)",
         "REST API v1 (anahtarlı)" if cfg.get("opensubtitles_api_key") else "Stremio v3 (anahtarsız)"))
     http = Http(cfg)
     sites = [
         ("v3-cinemeta.strem.io (IMDb)", "https://v3-cinemeta.strem.io/catalog/movie/top/search=Ballerina.json"),
         ("altyazidb.online", "https://altyazidb.online/manifest.json"),
-        ("anisub.co", "https://anisub.co/api/subtitles?q=Frieren&per_page=1"),
         ("opensubtitles-v3.strem.io", "https://opensubtitles-v3.strem.io/manifest.json"),
         ("turkcealtyazi.org", "https://turkcealtyazi.org/"),
         ("subtitlecat.com", "https://www.subtitlecat.com/"),
-        ("podnapisi.net", "https://www.podnapisi.net/"),
         ("api.subdl.com", "https://api.subdl.com/api/v1/subtitles?api_key=x&film_name=test"),
-        ("public-api.wordpress.com (Onsraman)", "https://public-api.wordpress.com/rest/v1.1/sites/onsraman.wordpress.com/posts/?number=1&fields=title"),
-        ("planetdp.org", "https://www.planetdp.org/"),
+        ("api.subsource.net (API key may be required)", "https://api.subsource.net/api/v1/movies/search?searchType=text&q=test&type=movie"),
     ]
     print("\nSite erişimi:")
 

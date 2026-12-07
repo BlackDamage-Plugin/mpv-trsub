@@ -15,16 +15,13 @@ item sözlüğü alanları:
 from importlib import import_module
 
 ALL = [
+    "cache",
     "altyazidb",
-    "anisub",
     "opensubtitles",
     "turkcealtyazi",
     "subdl",
-    "podnapisi",
+    "subsource",
     "subtitlecat",
-    "onsraman",
-    "planetdp",
-    "cache",
 ]
 
 _loaded = {}

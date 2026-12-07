@@ -1,8 +1,8 @@
 --[[
 trsub — mpv / mpv.net için otomatik Türkçe altyazı bulucu
 ===========================================================
-Dosya açıldığında arka planda tüm Türkçe altyazı sitelerini (turkcealtyazi, planetdp,
-SubDL, OpenSubtitles, Podnapisi, Onsraman, SubtitleCat + yerel paket önbelleği) paralel
+Dosya açıldığında etkin Türkçe altyazı kaynaklarını (AltyaziDB, TürkçeAltyazı,
+OpenSubtitles, SubDL, SubSource, SubtitleCat + yerel paket önbelleği) paralel
 tarar, sonuçları siteye göre gruplanmış bir menüde listeler; Enter ile indirir, videonun
 yanına <dosya>.tr.srt olarak kaydeder ve anında yükler.
 
@@ -31,15 +31,15 @@ local o = {
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
     -- siteler (virgülle; sıra = menü sırası)
-    providers = "cache,altyazidb,anisub,opensubtitles,turkcealtyazi,subtitlecat,subdl,podnapisi,onsraman,planetdp",
+    providers = "cache,altyazidb,opensubtitles,turkcealtyazi,subdl,subsource,subtitlecat",
     machine_translations = true,   -- makine çevirilerini de listele (SubtitleCat, SubDL AI)
     max_results_per_provider = 15,
     -- API anahtarları (ücretsiz)
     subdl_api_key = "",            -- https://subdl.com/panel/api
+    subsource_api_key = "",        -- kişisel anahtar: https://subsource.net/api-docs
     opensubtitles_api_key = "",    -- https://www.opensubtitles.com/consumers
     opensubtitles_username = "",
     opensubtitles_password = "",
-    anisub_base_url = "https://anisub.co",
     -- ağ
     proxy = "",                    -- örn. http://127.0.0.1:8080 (HTTP proxy)
     dns_over_https = "cloudflare", -- cloudflare / google / off; işletim sistemi DNS'ine dokunmadan DoH
@@ -75,10 +75,14 @@ local function is_macos()
 end
 
 local function script_dir()
+    -- When loaded through scripts/trsub.lua, mp.get_script_directory() points
+    -- at scripts/, but this implementation and backend live under scripts/trsub/.
+    local src = debug.getinfo(1, "S").source:sub(2)
+    local from_source = src:match("^(.*)[/\\][^/\\]+$")
+    if from_source and from_source ~= "" then return from_source end
     local d = mp.get_script_directory()
     if d and d ~= "" then return d end
-    local src = debug.getinfo(1, "S").source:sub(2)
-    return src:match("^(.*)[/\\]") or "."
+    return "."
 end
 
 local SCRIPT_DIR = script_dir()
@@ -178,22 +182,35 @@ local S = {
 }
 local PY = nil
 local LABELS = {
-    cache = "Yerel önbellek", altyazidb = "AltyaziDB", anisub = "AniSub", turkcealtyazi = "TürkçeAltyazı",
-    planetdp = "PlanetDP", subdl = "SubDL", opensubtitles = "OpenSubtitles", onsraman = "Onsraman",
-    podnapisi = "Podnapisi", subtitlecat = "SubtitleCat",
+    cache = "Yerel paket önbelleği", altyazidb = "AltyaziDB", turkcealtyazi = "TürkçeAltyazı",
+    subdl = "SubDL", subsource = "SubSource (deneysel)", opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
 }
 
+local ACTIVE_PROVIDERS = {
+    cache = true, altyazidb = true, opensubtitles = true, turkcealtyazi = true,
+    subdl = true, subsource = true, subtitlecat = true,
+}
+local DEFAULT_PROVIDERS = { "cache", "altyazidb", "opensubtitles", "turkcealtyazi", "subdl", "subsource", "subtitlecat" }
 local function enabled_providers()
-    return split(o.providers, ",")
+    local out, seen = {}, {}
+    for _, name in ipairs(split(o.providers, ",")) do
+        name = tostring(name):lower()
+        if ACTIVE_PROVIDERS[name] and not seen[name] then
+            seen[name] = true
+            out[#out + 1] = name
+        end
+    end
+    -- Eski kullanıcı ayarlarında kapatılan site adları kalmış olabilir; boş listeye düşürme.
+    return #out > 0 and out or DEFAULT_PROVIDERS
 end
 
 local function backend_config()
     return {
         subdl_api_key = o.subdl_api_key,
+        subsource_api_key = o.subsource_api_key,
         opensubtitles_api_key = o.opensubtitles_api_key,
         opensubtitles_username = o.opensubtitles_username,
         opensubtitles_password = o.opensubtitles_password,
-        anisub_base_url = o.anisub_base_url,
         proxy = o.proxy,
         dns_over_https = o.dns_over_https,
         http_timeout = o.http_timeout,
@@ -394,13 +411,10 @@ end
 
 local PROVIDER_SITES = {
     altyazidb = "https://altyazidb.online",
-    anisub = "https://anisub.co",
     opensubtitles = "https://www.opensubtitles.com",
     turkcealtyazi = "https://turkcealtyazi.org",
     subdl = "https://subdl.com/panel/api",
-    podnapisi = "https://www.podnapisi.net",
-    onsraman = "https://onsraman.wordpress.com",
-    planetdp = "https://www.planetdp.org",
+    subsource = "https://subsource.net/api-docs",
     subtitlecat = "https://www.subtitlecat.com",
 }
 
@@ -410,18 +424,19 @@ local function provider_action(provider, result)
     local low = reason:lower()
     if provider == "subdl" and (not tostring(o.subdl_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı (subdl.com/panel/api)", "SubDL API anahtarı")
+    elseif provider == "subsource" and (not tostring(o.subsource_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
+        prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı")
     elseif provider == "opensubtitles" and (not tostring(o.opensubtitles_api_key or ""):match("%S") or low:find("401", 1, true) or low:find("api anahtarı", 1, true)) then
         prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (opsiyonel — boşsa v3 anahtarsız)", "OpenSubtitles API anahtarı")
     elseif low:find("dns", 1, true) or low:find("name or service", 1, true) then
         prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı")
-    elseif provider == "anisub" or provider == "planetdp" then
-        osd(label .. " şu anda servis/bakım sorunu bildiriyor: " .. trunc(reason, 100), 8)
     else
         osd(label .. ": " .. trunc(reason, 110) .. " · d: DNS · p: proxy · h/v: API", 8)
     end
 end
 
 _G.trsub_config_subdl = function() prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı", "SubDL API anahtarı") end
+_G.trsub_config_subsource = function() prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı") end
 _G.trsub_config_opensubtitles = function() prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (ücretsiz)", "OpenSubtitles API anahtarı") end
 _G.trsub_config_dns = function() prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı") end
 _G.trsub_config_proxy = function() prompt_setting("proxy", "HTTP proxy URL (boş bırakıp Enter ile kaldır)", "HTTP proxy") end
@@ -723,16 +738,13 @@ end
 -- ---------------------------------------------------------------------------
 -- ASS BGR renk kodları (&HBBGGRR&)
 local PROV_COLORS = {
-    cache = "70E890",          -- nane yeşili
-    altyazidb = "40B8FF",      -- altın turuncu
-    anisub = "FF88D0",         -- mor/lila
-    opensubtitles = "FFBA55",  -- gök mavisi
-    turkcealtyazi = "6B7BFF",  -- mercan kırmızı
-    subdl = "D8E248",          -- turkuaz
-    podnapisi = "A8C8FF",      -- açık mavi
-    onsraman = "80D8FF",       -- sıcak sarı
-    subtitlecat = "B0B0C0",    -- gri-gümüş
-    planetdp = "888888",
+    cache = "70E890",
+    altyazidb = "40B8FF",
+    opensubtitles = "FFBA55",
+    turkcealtyazi = "6B7BFF",
+    subdl = "D8E248",
+    subsource = "60C8FF",
+    subtitlecat = "B0B0C0",
 }
 
 local function uosc_escape(s)
@@ -885,6 +897,7 @@ local function build_uosc_menu()
     }
     local doh_cur = tostring(o.dns_over_https or "cloudflare"):lower()
     local subdl_ok = tostring(o.subdl_api_key or ""):match("%S") ~= nil
+    local subsource_ok = tostring(o.subsource_api_key or ""):match("%S") ~= nil
     local os_ok = tostring(o.opensubtitles_api_key or ""):match("%S") ~= nil
     local proxy_cur = tostring(o.proxy or "")
     items[#items + 1] = {
@@ -904,6 +917,16 @@ local function build_uosc_menu()
                 value = "cfg_subdl",
                 keep_open = true,
                 actions = { { name = "open_site", icon = "open_in_new", label = "SubDL API anahtarı sayfasını aç" } },
+            },
+            {
+                title = "SubSource kişisel API anahtarı gir",
+                ass_safe_title = "{\\1c&H60C8FF&}SubSource kişisel API anahtarı gir",
+                hint = subsource_ok and "girildi · test et" or "gerekli · kişisel anahtar",
+                ass_safe_hint = subsource_ok and "{\\1a&H00&\\1c&H70EE80&}girildi · test et" or "{\\1a&H25&\\1c&H80C8FF&}gerekli · tıkla gir",
+                icon = "key",
+                value = "cfg_subsource",
+                keep_open = true,
+                actions = { { name = "open_site", icon = "open_in_new", label = "SubSource API docs sayfasını aç" } },
             },
             {
                 title = "OpenSubtitles API anahtarı gir",
@@ -1080,6 +1103,8 @@ local function build_uosc_menu()
                 orow.actions = {}
                 if p == "subdl" then
                     orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "SubDL API anahtarını gir/değiştir" }
+                elseif p == "subsource" then
+                    orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "SubSource API anahtarını gir/değiştir" }
                 elseif p == "opensubtitles" then
                     orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "OpenSubtitles API anahtarını gir/değiştir" }
                 end
@@ -1366,6 +1391,8 @@ mp.register_script_message("uosc-cb", function(raw)
             uosc_open_manual_search()
         elseif val == "cfg_subdl" then
             if ev.action == "open_site" then open_url("https://subdl.com/panel/api") else _G.trsub_config_subdl() end
+        elseif val == "cfg_subsource" then
+            if ev.action == "open_site" then open_url("https://subsource.net/api-docs") else _G.trsub_config_subsource() end
         elseif val == "cfg_os" then
             if ev.action == "open_site" then open_url("https://www.opensubtitles.com/consumers") else _G.trsub_config_opensubtitles() end
         elseif val == "cfg_proxy" then
@@ -1382,6 +1409,8 @@ mp.register_script_message("uosc-cb", function(raw)
                 open_url(PROVIDER_SITES[info.provider])
             elseif ev.action == "configure_key" and info.provider == "subdl" then
                 _G.trsub_config_subdl()
+            elseif ev.action == "configure_key" and info.provider == "subsource" then
+                _G.trsub_config_subsource()
             elseif ev.action == "configure_key" and info.provider == "opensubtitles" then
                 _G.trsub_config_opensubtitles()
             else

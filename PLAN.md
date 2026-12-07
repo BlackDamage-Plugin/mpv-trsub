@@ -3,7 +3,9 @@
 > mpv / mpv.net için otomatik Türkçe altyazı eklentisi. Bu belge: amaç, kapsam, mimari, tasarım kararları,
 > fazlar ve riskler. Görev listesi için `TASKS.md`, araştırma notları için `RESEARCH.md`, devralan kişi/ajan için `HANDOFF.md`.
 
-Son güncelleme: 2026-12-07 · Durum: **Faz 1 tamamlandı (çevrimdışı doğrulandı), Faz 2 (canlı doğrulama) bekliyor**
+Son güncelleme: 2026-12-07 · Durum: **aktif kaynak envanteri güncellendi; Windows canlı GUI doğrulaması bekliyor**
+
+> **Güncel kapsam:** `cache`, `altyazidb`, `opensubtitles`, `turkcealtyazi`, `subdl`, `subsource`, `subtitlecat` etkin. Kullanıcı talebiyle AniSub/PlanetDP (bakım/statik arşiv) ve Onsraman/Podnapisi (tekrarlanan 403/DNS erişim sorunları) kod kayıtlarından çıkarıldı. SubSource API anahtarı gerektirir ve entegrasyon şu an mock testlidir; canlı endpoint testi yapılmadı. Bu belge içindeki eski sağlayıcı tablo ve canlı test notları tarihsel kayıttır; `README.md` güncel aktif listeyi gösterir.
 
 ---
 
@@ -12,13 +14,12 @@ Son güncelleme: 2026-12-07 · Durum: **Faz 1 tamamlandı (çevrimdışı doğru
 Kullanıcı mpv.net'te bir film / dizi / anime dosyası açtığında:
 
 1. Eklenti **kendiliğinden, arka planda** dosya adından başlık, yıl, sezon/bölüm, kaynak (BluRay/WEB-DL…), çözünürlük, grup, fps çıkarır.
-2. **Türkçe altyazı barındıran tüm siteleri aynı anda** tarar (anime için paket/batch yapılarını da anlayarak).
+2. **Etkin sağlayıcı kayıtlarını** paralel tarar (anime/dizi paketlerini de bölüm eşleştirerek işler).
 3. Sonuçları **siteye göre gruplanmış**, **tam sürüm (release) adlarıyla** ve **uyumluluk puanıyla** listeler.
 4. Yeterince iyi eşleşme varsa **hiç sormadan indirir, arşivi açar, videonun yanına `.tr.srt` yazar ve yükler**; yoksa tek tuşla menüden seçtirir.
 5. İstenirse bütün sonuçları da indirebilir (CLI `--get`, menüden tek tek).
 
-Kullanıcının somut tetikleyici senaryosu: `Ballerina.2025.1080p.BluRay.x264.AAC5.1-[YTS.MX].mp4` için Onsraman çevirisinin BluRay senkronlu
-sürümünü otomatik bulmak; dizi/anime için doğru bölümün sezon paketinden çıkarılması.
+Kullanıcının somut senaryosu: film/dizi/anime adından çalışan sağlayıcılarda uygun Türkçe altyazıyı bulmak; dizi/anime paketinden doğru bölümü seçmek. Otomatik aramada ulaşılamayan blog kaynakları başarısız diye sunulmaz.
 
 ## 2. Kapsam
 
@@ -26,7 +27,7 @@ sürümünü otomatik bulmak; dizi/anime için doğru bölümün sezon paketinde
 |---|---|---|
 | Oynatıcı | **mpv.net (Windows)** birincil; mpv (Windows/Linux/macOS) uyumlu | VLC, PotPlayer, Kodi |
 | Diller | Türkçe altyazı | Diğer diller (mimari izin verir, sadece sorgu parametresi) |
-| Siteler | turkcealtyazi.org, planetdp.org, SubDL, OpenSubtitles.com, Onsraman (WordPress + OneDrive), Podnapisi, SubtitleCat, yerel paket önbelleği | anisub.co (site kapalı/taşınıyor — yeni adres çıkınca eklenecek), Subsource (API belgesine ulaşılamadı) |
+| Etkin siteler | AltyaziDB, TürkçeAltyazı, OpenSubtitles v3, SubDL, SubSource, SubtitleCat, yerel paket önbelleği | AniSub/PlanetDP/Onsraman/Podnapisi otomatik sağlayıcıları (kullanıcı talebiyle çıkarıldı) |
 | Bağımlılık | Sadece Python 3.7+ standart kütüphanesi; RAR için 7-Zip/WinRAR/unrar | pip paketleri, derlenmiş bileşen |
 | Ağ | Doğrudan HTTPS, HTTP proxy | SOCKS, Cloudflare challenge çözme |
 
@@ -39,8 +40,8 @@ sürümünü otomatik bulmak; dizi/anime için doğru bölümün sezon paketinde
                       backend/trsub.py  (Python, stdin JSON → stdout JSON)
                                 │  providers.get(name).search(http, q, cfg)
                                 ▼
-          providers/turkcealtyazi.py  planetdp.py  subdl.py  opensubtitles.py
-          providers/onsraman.py  podnapisi.py  subtitlecat.py  cache.py
+          providers/turkcealtyazi.py  subdl.py  subsource.py  opensubtitles.py
+          providers/altyazidb.py  subtitlecat.py  cache.py
                                 │  item[] + score (core.score_item)
                                 ▼
           main.lua: sonuçları birleştir → puana göre sırala → OSD/ASS menü
@@ -106,7 +107,7 @@ def download(http, item, cfg) -> (bytes, filename)      # zip/rar/7z/srt — cor
 | fps uyumu (±0.05) / uyumsuz | +8 / −10 |
 | İndirme sayısı | log10 ölçekli, maks +10 |
 | İşitme engelli (HI) / makine çevirisi / hash eşleşmesi | −3 / −25 / +40 |
-| Sağlayıcı bonusu | TA +8, Onsraman +8, PDP +6, SubDL +4, OS +4, Podnapisi +2, SubtitleCat −2, cache +20 |
+| Sağlayıcı bonusu | AltyaziDB +10, TürkçeAltyazı +8, SubSource +6, OpenSubtitles +6, SubDL +4, SubtitleCat −2, cache +20 |
 | Sadece tarayıcıdan indirilebilir | −50 |
 
 Eşik: `auto_min_score=45` (varsayılan). Pratikte 60+ "aynı sürüm", 45 "doğru film/bölüm ama senkron garanti değil".
@@ -115,55 +116,52 @@ Eşik: `auto_min_score=45` (varsayılan). Pratikte 60+ "aynı sürüm", 45 "doğ
 
 | Yol | Sorumluluk | Durum |
 |---|---|---|
-| `scripts/trsub/main.lua` | mpv olayları, Python bulma, paralel arama, OSD/ASS menü, klavye, indirme, `sub-add`, log | ✅ harness'ta uçtan uca doğrulandı |
-| `scripts/trsub/backend/trsub.py` | JSON komut yönlendirme + CLI (`search/parse/selftest/providers`) | ✅ |
-| `scripts/trsub/backend/core.py` | Http (UA, gzip, proxy, cookie, Cloudflare tespiti), `parse_media`, `Query`, `score_item`, `extract_archive`, `pick_subtitle_files`, `write_subtitle`, OneDrive direkt link, OpenSubtitles hash | ✅ birim testleri geçti |
-| `providers/turkcealtyazi.py` | find.php → /mov/ sayfası → `.altyazi-list-wrapper` satırları → `/sub/` sayfası → `POST /ind` | ⚠️ sahte HTML ile test edildi, canlı site doğrulanmadı |
-| `providers/planetdp.py` | `/movie/search/?title=` → `#subtable` → `POST /subtitle/download` (`_token`) | ⚠️ aynı |
-| `providers/subdl.py` | Resmî API v1 (`api.subdl.com/api/v1/subtitles`) | ✅ API belgesine göre; anahtar yoksa atlanır |
-| `providers/opensubtitles.py` | REST API v1, hash + sorgu, login → download | ✅ |
-| `providers/podnapisi.py` | `search/old?sXML=1` XML | ✅ (DNS engeli olabilir) |
-| `providers/onsraman.py` | WordPress.com public REST → yazı içeriğindeki 1drv.ms linkleri → api.onedrive.com direkt indirme | ⚠️ OneDrive indirmesi test edilemedi |
-| `providers/subtitlecat.py` | arama tablosu → `-tr.srt` | ✅ `machine=True` |
-| `providers/cache.py` | `trsub_cache/packs/<id>/meta.json` tarama | ✅ |
+| `scripts/trsub.lua` + `scripts/trsub/main.lua` | mpv auto-load shim; olaylar, Python bulma, paralel arama, OSD/ASS menü, indirme, `sub-add`, log | ✅ Linux Lua harness, shim dahil; gerçek Windows mpv testi burada yok |
+| `scripts/trsub/backend/trsub.py` | JSON komut yönlendirme + CLI (`search/parse/selftest/providers`) | ✅ Python unit suite |
+| `scripts/trsub/backend/core.py` | HTTP, `parse_media`, `Query`, puanlama, arşiv ve kayıt | ✅ mevcut birim testleri; provider'ların canlı erişimini kanıtlamaz |
+| `providers/altyazidb.py` | Stremio uyumlu API | kod mevcut; bu değişiklikte canlı test yok |
+| `providers/opensubtitles.py` | Stremio v3 keyless; optional REST v1 | kod mevcut; bu değişiklikte canlı test yok |
+| `providers/turkcealtyazi.py` | HTML arama/sayfa/indirme | ağ ve anti-bot durumuna bağlı; bu değişiklikte canlı test yok |
+| `providers/subdl.py` | API v1; kişisel ücretsiz anahtar gerekir | kod mevcut; bu değişiklikte canlı test yok |
+| `providers/subsource.py` | API v1; kişisel `X-API-Key`, ZIP download | mock contract testleri; gerçek endpoint doğrulanmadı |
+| `providers/subtitlecat.py` | arama tablosu → subtitle download | kod mevcut; bu değişiklikte canlı test yok |
+| `providers/cache.py` | `trsub_cache/packs/<id>/meta.json` tarama | Lua harness'ta işlev akışı testli |
 | `script-opts/trsub.conf` | tüm ayarlar, açıklamalı | ✅ |
-| `install-windows.ps1` | kopyalama + Python/7-Zip kontrolü | ✅ (Windows'ta çalıştırılmadı) |
-| `tests/harness.py` | lupa ile sahte `mp` modülü; file-loaded → arama → otomatik indirme → menü → Enter → elle arama | ✅ "TÜM TESTLER GEÇTİ" |
+| `install-windows.ps1` | kopyalama + Python/7-Zip kontrolü; trsub directory update staging | kaynak incelendi; Windows'ta çalıştırılmadı |
+| `installer/mpv-trsub.iss` | Inno Setup EXE kaynağı | derleme/kurulum Windows'ta henüz doğrulanmadı |
+| `tools/package.py` + `mpv-trsub.zip` | temiz dosya listesi, SHA-256 manifest ve ZIP CRC doğrulaması | ✅ üretildi ve açma/CRC kontrolü geçti |
+| `tests/harness.py` | sahte mp; loader → file-loaded → arama → indirme → menü/Enter → elle arama | ✅ Linux'ta geçti; Windows harness CI'da ayrıca çalışacak |
 
 ## 5. Fazlar
 
 ### Faz 1 — Çekirdek (TAMAMLANDI)
 - [x] Araştırma: site/API envanteri, referans projeler (bkz. RESEARCH.md)
 - [x] Backend çekirdeği (HTTP, ayrıştırma, puanlama, arşiv, kaydetme)
-- [x] 8 sağlayıcı
+- [x] 7 etkin sağlayıcı kaydı (cache dâhil)
 - [x] Lua ön yüz (otomatik arama, menü, indirme, yükleme)
 - [x] Çevrimdışı testler (sahte HTTP + sahte mpv)
 - [x] Ayar şablonu, kurulum betiği, README
 
-### Faz 2 — Canlı doğrulama (SIRADAKİ)
-- [ ] İnternetli ortamda `python trsub.py selftest` ve gerçek aramalar (bkz. TASKS.md T-01…T-06)
-- [ ] turkcealtyazi / planetdp HTML seçicilerini canlı sayfaya göre düzelt
-- [ ] OneDrive direkt indirme ve RAR akışı
-- [ ] Gerçek mpv.net'te uçtan uca: Ballerina BluRay YTS → Onsraman/SubDL eşleşmesi otomatik yüklenmeli
+### Faz 2 — Canlı doğrulama
+- [ ] SubSource hesabında kişisel anahtar oluşturup API arama/indirme akışını gerçek ağda doğrula.
+- [ ] Etkin sağlayıcıları Windows mpv.net'te son ZIP ile uçtan uca sınama; altyazının doğru bölüm/senkron ve dosyaya doğru yazıldığını doğrula.
+- [ ] TurkceAltyazi için erişim/DoH varyasyonlarını farklı ağda sınama; bot koruması varsa aşmaya çalışma.
 
-### Faz 3 — Genişletme
-- [ ] anisub.co yeni adresinde sağlayıcı (batch pack → bölüm seçimi zaten hazır)
-- [ ] Subsource API (anahtar/belge bulunursa)
-- [ ] mpv.net menüsüne (`input.conf` `#menu:`) girdiler
-- [ ] GitHub release + sürüm numarası, otomatik güncelleme kontrolü (opsiyonel)
-- [ ] Çoklu dil desteği (`languages=tr,en` gibi) — mimari hazır
+### Faz 3 — Dağıtım / genişletme
+- [ ] Inno Setup Windows kurulum EXE'si üret ve Windows CI artifact olarak yayınla.
+- [ ] Yeni sağlayıcı eklemeden önce etkinlik, API/HTML sözleşmesi, lisans ve gerçek arama/indirme doğrulaması yap.
+- [ ] Çoklu dil desteği (`languages=tr,en`) — mimari hazır.
 
 ## 6. Riskler ve azaltma
 
 | Risk | Etki | Azaltma |
 |---|---|---|
-| turkcealtyazi/planetdp HTML değişmiş olabilir | 0 sonuç | Seçiciler tek dosyada; `trsub.py search --json` ile hızlı teşhis; README'de yönerge |
-| BTK engeli (turkcealtyazi, opensubtitles.org, bazen podnapisi) | DNS hatası | `proxy=` ayarı, DNS-over-HTTPS önerisi, hata mesajı menüde anlaşılır |
-| Cloudflare challenge | HTML yerine doğrulama sayfası | `is_cloudflare_challenge` tespiti → "tarayıcıda aç" notu |
-| OneDrive paylaşım linki değişimi | Onsraman indirme başarısız | `browser_only` düşüşü + `o` tuşu ile sayfa |
-| Python yok / PATH'te değil | Eklenti çalışmaz | OSD'de açık uyarı, `python_path=` ayarı, kurulum betiği kontrolü |
-| RAR aracı yok | Onsraman açılamaz | 7-Zip/WinRAR/unrar/tar sırayla aranır; yoksa açıklayıcı hata |
-| Site kullanım koşulları / çevirmen istekleri | Etik | Onsraman "başka yere yüklemeyin" diyor → yalnız yerel kullanım, yeniden dağıtım yok |
+| TürkçeAltyazı veya başka bir HTML/API şeması değişir | 0 sonuç ya da sağlayıcı hatası | Kaynak başına hata raporu; `trsub.py search --json` ile teşhis; gerçek ağda periyodik sınama |
+| Bölgesel DNS/BTK kısıtlaması | Bağlantı başarısız | DoH/proxy ayarı; koruma/CAPTCHA aşılmaz, gerçek hata kullanıcıya gösterilir |
+| SubSource anahtarı/API sözleşmesi | Kaynak sonuç vermez | Kişisel anahtar gerekir; adapter yalnız mock testli, canlı arama/indirme CI dışında manuel doğrulanmalı |
+| Python yok / PATH'te değil | Eklenti çalışmaz | README kurulum önkoşulu ve OSD uyarısı; `python_path=` ayarı |
+| RAR aracı yok | RAR açılamaz | 7-Zip/WinRAR önerisi; yoksa açıklayıcı hata |
+| Windows installer uyumsuzluğu / kullanıcı ayarını ezme | Kurulum başarısızlığı veya kayıp ayar | CI'da Inno derleme + test; mevcut config `onlyifdoesntexist` ile korunur; gerçek Windows yükseltme/kaldırma testi hâlâ gerekli |
 
 ## 7. Başarı kriterleri
 

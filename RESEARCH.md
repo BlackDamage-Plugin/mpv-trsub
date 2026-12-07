@@ -1,5 +1,7 @@
 # trsub — Araştırma Notları
 
+> **Arşiv notu (2026-12-07):** Bu dosyanın site durumu, eski provider kodu ve canlı test sonuçları önceki tarihlere aittir; bugünkü erişilebilirlik iddiası değildir. `anisub`, `planetdp`, `onsraman`, `podnapisi` adapter'ları kaldırılmıştır. Güncel aktif kaynaklar: `cache`, `altyazidb`, `opensubtitles`, `turkcealtyazi`, `subdl`, `subsource`, `subtitlecat` (`README.md`). SubSource entegrasyonu mock testli, canlı doğrulanmamıştır.
+
 Bu belge projeye başlarken yapılan tüm araştırmayı, bulunan uç noktaları, HTML yapı varsayımlarını ve referans projeleri toplar.
 "Doğrulandı" = canlı yanıt görüldü; "varsayım" = referans kod/sahte HTML'e dayanıyor, canlı doğrulanmadı.
 

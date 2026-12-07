@@ -1,5 +1,7 @@
 # trsub — Görev Listesi
 
+> **Durum notu (2026-12-07):** Aşağıdaki D- ve T- kayıtları tarihsel geliştirme günlüğüdür. `anisub`, `planetdp`, `onsraman`, `podnapisi` sağlayıcıları güncel kayıt defterinden/varsayılanlardan çıkarıldı; eski kod yolları artık mevcut değildir. Güncel etkin kaynaklar ve doğrulama sınırları için `README.md`, `PLAN.md` ve `HANDOFF.md`'ye bakın. SubSource mock testlidir, canlı doğrulanmamıştır. Inno Setup EXE kaynağı/CI workflow'u henüz derlenmedi veya test edilmedi.
+
 Durum sözlüğü: ✅ tamam · 🔶 çevrimdışı doğrulandı, canlı test bekliyor · ⬜ yapılmadı · ❌ iptal/engel
 Öncelik: **P0** çalışması için şart · **P1** önemli · **P2** iyileştirme
 
@@ -33,9 +35,19 @@ Son güncelleme: 2026-12-07
 | D-20 | README.md (kurulum, kullanım, sorun giderme, yeni site şablonu) | ✅ | — |
 | D-21 | Hata düzeltmeleri: TA negatif dilim, TA satır segmenti, Onsraman dosya adı yakalama, Lua for-değişkeni, harness preload | ✅ | testler yeşil |
 
-## B. Açık görevler
+## B. Güncel takip
 
-### P0 — Canlı doğrulama (internetli bir makinede)
+| Görev | Durum |
+|---|---|
+| SubSource auth/search/download akışını kişisel API anahtarıyla gerçek serviste doğrula | Açık; yalnız mock test var |
+| Etkin sağlayıcıların erişim/arama durumunu internetli Windows ortamında tek tek doğrula | Açık; sandbox dış ağı TLS EOF veriyor |
+| Inno Setup script'ini Windows compiler ile derle; EXE kurulum/yükseltme/kaldırma ve mpv.net auto-load testini yap | Açık; CI workflow ve kaynak eklendi, EXE henüz üretilmedi |
+
+## C. Tarihsel görev günlüğü (eski durumlar; güncel yapılacaklar değildir)
+
+Aşağıdaki tablolar proje geçmişindeki test kayıtları ve eski fikirlerdir; kaynakların şu an çalıştığına veya eski dosyaların hâlâ mevcut olduğuna dair kanıt sayılmaz.
+
+### Eski P0 kayıtları (2026-12-07 öncesi)
 
 | ID | Görev | Durum | Sonuç / Not |
 |---|---|---|---|
@@ -82,7 +94,7 @@ Not: Anahtarsız Stremio altyapısı eklendi (`core.resolve_imdb_id` Cinemeta + 
 | T-24 | Sürümleme + GitHub release zip + değişiklik günlüğü | — |
 | T-25 | Senkron kaydırma yardımcıları (fps dönüştürme 25↔23.976) | `sub-fps` ile mpv zaten yapabiliyor; menüden kısayol |
 
-## C. Elle test senaryosu (Windows / mpv.net)
+## D. Tarihsel elle test senaryosu (Windows / mpv.net)
 
 1. Kurulum betiğini çalıştır → "Kurulum tamam" görmeli. `%APPDATA%\mpv.net\scripts\trsub\main.lua` ve `backend\` var mı kontrol et.
 2. `trsub.conf`'a `debug=yes` ve varsa API anahtarlarını yaz.

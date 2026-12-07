@@ -1,58 +1,55 @@
 # trsub — mpv / mpv.net için otomatik Türkçe altyazı
 
-Film, dizi veya animeyi açtığın anda arka planda **bütün Türkçe altyazı sitelerini aynı anda tarar**,
+Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
 videonun yanına `<dosya adı>.tr.srt` olarak kaydeder ve **anında yükler**. Yeterince iyi eşleşme varsa
 (aynı sürüm / doğru bölüm) sen hiçbir şey yapmadan otomatik indirip yükler. Sorun yaşayan kaynaklar menüde **görünür kalır**; hata satırını tıkla veya seçip Enter'a basarak ilgili ayarı aç, API anahtarını gir veya DNS/proxy çözümünü yapılandır. Servis tarafı gerçekten kapalıysa sebebi yine görünür.
 
 ```
-TR Altyazı  Ballerina (2025)  · 14 sonuç
-▸ TürkçeAltyazı (2)
-➤   68  Ballerina  (Onsraman)  23.976fps
-     6  Ballerina  25fps
-▸ PlanetDP (1)
-    74  Ballerina.2025.1080p.BluRay.x264.AAC5.1-[YTS.MX]  (cevirmen1)  23.976fps
-▸ SubDL (2)
-    72  Ballerina.2025.1080p.BluRay.x264.AAC5.1-[YTS.MX]  (onsraman)  23.976fps
-    -2  Ballerina (2025) Turkish Subtitles – BluRay  (SUBDL_AI)  [MT]
-▸ Onsraman (3)
-    68  Ballerina.2025.1080p.BluRay.x264.AAC5.1-[YTS.MX]  · 2025-07-01
-    37  Ballerina.2025.1080p.WEBRip.x264.AAC5.1-[YTS.MX]  · 2025-07-01
-▸ OpenSubtitles (0)  – API anahtarı yok — opensubtitles.com/consumers (ücretsiz) …
-▸ SubtitleCat (1)
-   -27  Ballerina.2025.2160p.AMZN.WEB-DL.DDP5.1.HDR.H  [MT]  · makine çevirisi olabilir
-Enter: indir+yükle · o: sayfayı aç · a: en iyisi · r: yeniden ara · /: elle ara · Esc: kapat
+TR Altyazı  Ballerina (2025)  · sonuçlar
+▸ AltyaziDB (sonuç varsa)
+➤   ...  eşleşen Türkçe altyazı
+▸ TürkçeAltyazı (sonuç varsa)
+    ...  eşleşen sürümler
+▸ OpenSubtitles (anahtarsız v3)
+    ...  eşleşen sonuçlar
+▸ SubDL (API anahtarı gerekebilir)
+    ...  sonuçlar
+▸ SubSource (kişisel API anahtarı gerekebilir)
+    ...  sonuçlar
+▸ SubtitleCat (makine çevirisi olabilir [MT])
+    ...
+Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 ```
 
 ## Taranan siteler
 
 | Site | Anahtar gerekir mi | Not |
 |---|---|---|
-| **turkcealtyazi.org** | hayır | DNS sorunu varsa uygulama DoH kullanır; ayrıca proxy ayarlanabilir |
-| **planetdp.org** | hayır | Eski DivXPlanet ekibi; servis kapalıysa durum satırı görünür kalır |
-| **SubDL** | evet, ücretsiz ([API anahtarı](https://subdl.com/panel/api)) | Eksik anahtar satırına tıkla/Enter veya `h` ile gir; kaydedip otomatik tekrar dener |
-| **OpenSubtitles.com** | anahtarsız arama; anahtar önerilir | Satırdaki Enter veya `v` ile API anahtarı girilebilir |
-| **Onsraman** (blog) | hayır | WordPress bot koruması varsa satırda hata görünür; `.rar` için 7-Zip gerekir |
-| **Podnapisi** | hayır | DNS-over-HTTPS/proxy ile tekrar denenebilir |
-| **SubtitleCat** | hayır | Çoğu **makine çevirisi**; `[MT]` etiketiyle listelenir, puanı düşürülür |
-| **Yerel paket önbelleği** | — | İndirdiğin sezon paketlerinin diğer bölümleri, siteye gitmeden anında |
+| **AltyaziDB** | bu API entegrasyonunda hayır | Film, dizi ve anime; paketlerden doğru bölüm seçimi |
+| **turkcealtyazi.org** | hayır | Bazı ağlarda DNS/erişim engeli olabilir; DoH/proxy denenebilir |
+| **OpenSubtitles v3** | hayır | Anahtarsız arama; kişisel anahtarla REST v1 seçilebilir |
+| **SubDL** | evet, ücretsiz ([anahtar](https://subdl.com/panel/api)) | Anahtar yoksa ayarlardan ekle; 401/erişim durumu gerçek yanıta göre gösterilir |
+| **SubSource** | evet, kişisel ([API bilgisi](https://subsource.net/api-docs)) | Deneysel: mock testli, gerçek API araması/indirmesi henüz doğrulanmadı |
+| **SubtitleCat** | hayır | Sonuçların bir bölümü makine çevirisi olabilir; `[MT]` etiketi kullanılır |
+| **Yerel paket önbelleği** | — | İndirilmiş sezon paketlerinin diğer bölümleri, kaynağa tekrar gitmeden |
 
-> **anisub.co** şu an kapalı ("OpenAnime sunucularına taşınıyor"). Yeni adresi netleşince `backend/providers/anisub.py`
-> olarak ~60 satırla eklenebilir (aşağıda "Yeni site ekleme"). Anime için şimdilik SubDL + turkcealtyazi + OpenSubtitles
-> çalışıyor; sezon paketleri otomatik açılıp doğru bölüm seçiliyor, kalan bölümler önbelleğe alınıyor.
+**Önemli:** Adapter'ın listede olması kaynağın her ağda çalıştığı veya bugün canlı doğrulandığı anlamına gelmez; site/API, bölge ve API anahtarı durumuna bağlıdır. SubSource özellikle deneysel ve yalnız mock testlidir. Hata satırları erişim/API sorunlarını gösterir; sonuç garantisi yoktur. API anahtarları `script-opts/trsub.conf` içinde düz metin saklanır; bu dosyayı paylaşmadan önce anahtarları sil.
+
+**Etkin listeden çıkarılanlar:** AniSub (taşınma/bakım), PlanetDP (statik arşiv), Onsraman otomatik araması (REST ve RSS bot koruması/403) ve Podnapisi (bu ağda DNS/erişim engeli). Boş hata satırı üretmemeleri için sağlayıcı kayıtlarından kaldırıldılar.
+
 
 ## Kurulum (Windows / mpv.net)
 
 1. **Python 3** kur: <https://www.python.org/downloads/> → kurulumda **"Add python.exe to PATH"** işaretle. (pip paketi gerekmez.)
 2. **7-Zip** kur (RAR'lı altyazılar için): <https://7-zip.org> — WinRAR varsa o da olur.
-3. Bu klasördeki `install-windows.ps1`'e sağ tık → **Run with PowerShell**.
-   Elle yapmak istersen: `scripts\trsub` klasörünü `%APPDATA%\mpv.net\scripts\` içine,
-   `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine kopyala.
+3. **Tek tık EXE:** Windows CI workflow'u testleri koşturur, x64 Windows için `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` üretip Actions artifact'ı olarak sunar. EXE varsayılan olarak yalnız trsub'ı kurar; kurulum türünden istenirse uosc ve yardımcı betiklerle tam paket seçilebilir. Artifact sadece workflow başarılı çalıştıktan sonra indirilmelidir. Bu kaynak checkout'ta henüz derlenmiş EXE yoktur; ilk Windows CI derlemesi ve gerçek kurulum testi bekleniyor. Şimdilik elle kurulum için `install-windows.ps1`'e sağ tık → **Run with PowerShell**.
+   Manuel kopyada hem `scripts\trsub.lua` hem `scripts\trsub` klasörünü `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
-4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; hata veren kaynak satırını tıkla veya oklarla seçip Enter'a bas. SubDL anahtarı `h`, OpenSubtitles anahtarı `v`, DNS-over-HTTPS `d`, HTTP proxy `p` ile de girilebilir. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir ve kaynaklar otomatik yeniden denenir.
+4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; hata veren kaynak satırını tıkla veya oklarla seçip Enter'a bas. SubDL anahtarı `h`, OpenSubtitles anahtarı `v`, SubSource anahtarı Ağ & API Ayarları menüsünden; DNS-over-HTTPS `d`, HTTP proxy `p` ile girilebilir. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir ve kaynaklar otomatik yeniden denenir.
 5. mpv.net'i yeniden başlatıp bir film aç. Hata/servis durumları menüde görünür kalır; çözülebilir ayarlar aynı menüden yapılır.
 
-Linux/macOS (mpv): `scripts/trsub` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. RAR için `unrar` veya `7z`.
+Linux/macOS (mpv): `scripts/trsub.lua` ve `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. RAR için `unrar` veya `7z`.
 
 ## Kullanım
 
@@ -68,6 +65,7 @@ Linux/macOS (mpv): `scripts/trsub` → `~/.config/mpv/scripts/`, `script-opts/tr
 | Fareyle **Kaynakları doğrula** | Açık video / son elle aranan adla tekrar sorgula; altyazı indirmeden her sağlayıcının yanıtını/hatasını göster |
 | Fareyle **Ağ & API Ayarları** | API anahtarı gir, DNS-over-HTTPS veya HTTP proxy seç; API satırının yanındaki bağlantı simgesi anahtar sayfasını açar |
 | `h` / `v` | SubDL / OpenSubtitles API anahtarını gir ve kaydet |
+| **Ağ & API Ayarları → SubSource** | Kişisel SubSource API anahtarını gir; test et |
 | `o` | Altyazının sayfasını tarayıcıda aç (site otomatik indirmeye izin vermezse) |
 | `a` | En yüksek puanlıyı indir |
 | `r` | Yeniden ara |
@@ -110,12 +108,12 @@ insan çevirisi siteleri küçük bonus. Yani 60+ "aynı sürüm", 45 civarı "d
   python trsub.py parse "[Erai-raws] Kimetsu no Yaiba S2 - 03 [1080p].mkv"
   ```
 
-## Yeni site ekleme (ör. anisub geri gelince)
+## Yeni site ekleme
 
 `backend/providers/` altına bir dosya koy, `providers/__init__.py`'deki `ALL` listesine adını ekle, `trsub.conf`'taki `providers=`'a yaz:
 
 ```python
-NAME = "anisub"; LABEL = "AniSub"
+NAME = "newsource"; LABEL = "YeniKaynak"
 
 def search(http, q, cfg):          # q.title, q.year, q.season, q.episode, q.is_anime, q.release …
     html = http.get_text("https://.../ara?q=" + urllib.parse.quote_plus(q.title))
@@ -127,9 +125,14 @@ def download(http, item, cfg):
     r = http.get(item["url"]); return r.body, r.filename   # zip/rar/srt fark etmez
 ```
 
+## Dağıtım / lisans notu
+
+`mpv-trsub.zip` güncel kaynak ve kurulum dosyalarını içerir; içindeki `BUILD-MANIFEST.sha256` dosyası her dosyanın SHA-256 özetini verir. ZIP kendi CRC/manifest kontrolüyle `python tools/package.py` komutuyla yeniden üretilebilir. ZIP, derlenmiş Windows EXE değildir; EXE yalnızca başarılı Windows CI çalışmasından sonra artifact olur. Paketlenen uosc 5.13.0 için LGPL-2.1 lisans kopyası ve upstream bağlantısı `THIRD_PARTY_NOTICES.md` / `licenses/` altındadır.
+
 ## Dosyalar
 
 ```
+scripts/trsub.lua                       mpv auto-load shim (gerekli)
 scripts/trsub/main.lua                 mpv tarafı: olaylar, paralel arama, menü, indirme, sub-add
 scripts/trsub/backend/trsub.py         Python giriş noktası (mpv modu + komut satırı + selftest)
 scripts/trsub/backend/core.py          HTTP, dosya adı çözümleme, puanlama, arşiv açma, kaydetme

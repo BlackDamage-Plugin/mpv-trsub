@@ -1,0 +1,84 @@
+name: Windows installer and package
+
+on:
+  push:
+    paths:
+      - "installer/**"
+      - "scripts/trsub.lua"
+      - "scripts/trsub/**"
+      - "scripts/uosc/**"
+      - "scripts/*.lua"
+      - "script-opts/**"
+      - "fonts/**"
+      - "mpv.conf"
+      - "input.conf"
+      - "**.md"
+      - "licenses/**"
+      - "install-windows.ps1"
+      - "KURULUM.bat"
+      - ".gitignore"
+      - "tools/package.py"
+      - "tests/**"
+      - ".github/workflows/build-installer.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Installer version
+        required: false
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Python tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run Lua integration harness
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check lupa
+          if ($LASTEXITCODE -ne 0) { throw 'Installing lupa failed' }
+          python tests\harness.py
+          if ($LASTEXITCODE -ne 0) { throw 'Lua integration harness failed' }
+
+      - name: Build and verify source package
+        run: python tools/package.py
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Compile installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '1.0.0' }
+          if ($env:APP_VERSION -notmatch '^\d+(\.\d+){1,3}$') { throw 'Version must contain numeric dot-separated components' }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+          & $iscc "/DAppVersion=$env:APP_VERSION" installer\mpv-trsub.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path dist\mpv-trsub-setup.exe)) { throw 'Installer output missing' }
+
+      - name: Upload verified artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpv-trsub-${{ inputs.version || '1.0.0' }}
+          path: |
+            dist/mpv-trsub-setup.exe
+            mpv-trsub.zip
+          if-no-files-found: error
+          retention-days: 30

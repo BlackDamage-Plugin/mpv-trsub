@@ -1,4 +1,6 @@
 __pycache__/
+.venv/
+dist/
 *.pyc
 *.pyo
 .DS_Store

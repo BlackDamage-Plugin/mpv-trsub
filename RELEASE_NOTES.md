@@ -1,3 +1,10 @@
+## v1.2.10
+
+- Açılır altyazı araç paneli kaldırıldı; dokuz işlem doğrudan alt kontrol çubuğuna taşındı.
+- İndirilen altyazı satırlarında yalnızca klasörü aç ve sil eylemleri bulunur.
+- v1.2.9 düzeltmeleri ve AnimeKalesi sağlayıcısı birlikte korunur.
+- Dar pencerelerde kontroller sığacak şekilde küçültülür; çok dar pencerelerde uosc normal gizleme davranışını uygular.
+
 # mpv-trsub v1.2.9 — Yüzen araç şeridi, menü kontrastı ve kararlılık düzeltmeleri
 
 ## 🇹🇷 Türkçe

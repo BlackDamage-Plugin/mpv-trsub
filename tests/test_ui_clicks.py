@@ -98,23 +98,6 @@ class UiClicksTest(unittest.TestCase):
         closed = [c for c in self._uosc_msgs() if c[2] == "close-menu"]
         self.assertTrue(closed, "ikinci basis menuyu kapatmadi (olu buton)")
 
-    def test_tools_panel_renders(self):
-        """Sag tik paneli gercekten cizilmeli."""
-        self.fake.overlay_data.clear()
-        self.fake.messages["trsub-tools-open"]()
-        self.fake.run()
-        self.assertTrue(any(len(o or "") > 50 for o in self.fake.overlay_data),
-                        "sag tik arac paneli cizilmedi")
-
-    def test_tools_panel_does_not_freeze(self):
-        """Panel acilip kapanabilmeli; ikinci sag tik kapatsin."""
-        self.fake.messages["trsub-tools-open"]()
-        self.fake.run()
-        first = [o for o in self.fake.overlay_data if o]
-        self.fake.messages["trsub-tools-open"]()
-        self.fake.run()
-        self.assertIn(None, self.fake.overlay_data, "ikinci sag tik paneli kapatmadi (donma)")
-
     def test_sync_toggle_does_not_error(self):
         """Sol tik (otomatik esitle) Lua HATASI vermemeli ve kullaniciya cevap vermeli.
 
@@ -123,43 +106,17 @@ class UiClicksTest(unittest.TestCase):
         """
         self.fake.osd_log.clear()
         self.fake.commands.clear()
-        self.fake.messages["trsub-sync-toggle"]()   # Lua hatasi firlatirsa test patlar
+        self.fake.messages["trsub-sync"]()   # Lua hatasi firlatirsa test patlar
         self.fake.run()
         self.assertTrue(self.fake.osd_log or self.fake.commands,
                         "sol tik ne komut uretti ne kullaniciya mesaj gosterdi (sessiz olu buton)")
 
-    def test_tools_panel_multiline_ass_events(self):
-        """draw_tools() her \\pos(...) cizimini yeni satir (\\n) ile ayirmali ve ikonlarda \\an5 kullanmali."""
-        self.fake.overlay_data.clear()
-        self.fake.messages["trsub-tools-open"]()
+    def test_toolbar_no_popup(self):
+        self.assertNotIn("trsub-tools-open", self.fake.messages)
+        self.assertIn("trsub-control", self.fake.messages)
+        self.fake.messages["trsub-control"]("minus")
         self.fake.run()
-        drawn = [o for o in self.fake.overlay_data if o and "\\pos(" in o]
-        self.assertTrue(drawn, "arac paneli ASS verisi uretmedi")
-        ass = drawn[-1]
-        lines = [ln for ln in ass.split("\n") if ln.strip()]
-        # 1 arka plan + 9 arac ikonu = en az 10 ayri ASS satiri
-        self.assertGreaterEqual(len(lines), 10, f"ASS olaylari \\n ile ayrilmamis: {len(lines)} satir")
-        for ln in lines:
-            self.assertEqual(ln.count("\\pos("), 1, f"tek ASS satirinda birden fazla \\pos var: {ln[:120]}")
-        icon_lines = [ln for ln in lines[1:] if "\\p1}" in ln]
-        self.assertGreaterEqual(len(icon_lines), 9)
-        for ln in icon_lines:
-            self.assertIn("\\an5\\", ln, f"ikon cizimi \\an5 ile ortalanmamis: {ln[:80]}")
-
-    def test_menu_and_tools_mutually_exclusive(self):
-        """Menu acilinca arac paneli kapanmali; arac paneli acilinca uosc menusu kapanmali."""
-        self.fake.messages["trsub-tools-open"]()
-        self.fake.run()
-        self.fake.overlay_data.clear()
-        self.fake.messages["trsub-menu"]()
-        self.fake.run()
-        self.assertIn(None, self.fake.overlay_data, "menu acilinca acik arac paneli kapatilmadi")
-
-        self.fake.commands.clear()
-        self.fake.messages["trsub-tools-open"]()
-        self.fake.run()
-        closed = [c for c in self._uosc_msgs() if c[2] == "close-menu"]
-        self.assertTrue(closed, "arac paneli acilinca uosc menusu kapatilmadi")
+        self.assertTrue(any("Kaydırıldı" in x for x in self.fake.osd_log))
 
     def test_local_sub_row_readable_on_highlight(self):
         """Indirilen altyazi satiri beyaz secim cubugunda okunaksiz sabit \\1c rengi tasimamali."""

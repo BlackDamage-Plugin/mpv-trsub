@@ -2,7 +2,6 @@ local Element = require('elements/Element')
 local Button = require('elements/Button')
 local CycleButton = require('elements/CycleButton')
 local ManagedButton = require('elements/ManagedButton')
-local TrsubToolsButton = require('elements/TrsubToolsButton')
 local Speed = require('elements/Speed')
 
 -- sizing:
@@ -49,7 +48,7 @@ function Controls:init_options()
 		['stream-quality'] = 'command:high_quality:script-binding uosc/stream-quality?' .. t('Stream quality'),
 		['open-file'] = 'command:file_open:script-binding uosc/open-file?' .. t('Open file'),
 		['items'] = 'command:list_alt:script-binding uosc/items?' .. t('Playlist/Files'),
-		['trsub-sync'] = 'toolbar:sync',
+		['trsub-sync'] = 'command:sync:script-message trsub-sync',
 		prev = 'command:arrow_back_ios:script-binding uosc/prev?' .. t('Previous'),
 		next = 'command:arrow_forward_ios:script-binding uosc/next?' .. t('Next'),
 		first = 'command:first_page:script-binding uosc/first?' .. t('First'),
@@ -193,29 +192,6 @@ function Controls:init_options()
 				})
 				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
 			end
-		elseif kind == 'toolbar' then
-			if #params ~= 1 then
-				mp.error(string.format(
-					'toolbar button needs 1 parameter, %d received: %s', #params, table.concat(params, '/')
-				))
-			else
-				-- Sol tık: otomatik eşitle · Sağ tık: imlecin üstünde araç paneli
-				local element = TrsubToolsButton:new('control_' .. i, {
-					render_order = self.render_order,
-					icon = params[1],
-					anchor_id = 'controls',
-					on_click = function()
-						mp.commandv('script-message', 'trsub-sync-toggle')
-					end,
-					on_right_click = function()
-						mp.commandv('script-message', 'trsub-tools-open')
-					end,
-					tooltip = tooltip,
-					count_prop = 'sub',
-				})
-				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
-				if badge then self:register_badge_updater(badge, element) end
-			end
 		elseif kind == 'speed' then
 			if not Elements.speed then
 				local element = Speed:new({anchor_id = 'controls', render_order = self.render_order})
@@ -346,6 +322,22 @@ function Controls:update_dimensions()
 	self.bx = display.width - window_border - margin
 	self.by = Elements:v('timeline', 'ay', display.height - window_border) - margin
 	self.ax, self.ay = window_border + margin, self.by - size
+
+	-- Fit all controls before hiding any, preserving playback controls on smaller windows.
+	local available = self.bx - self.ax
+	local units, spacings = 0, 0
+	for c, control in ipairs(self.layout) do
+		if control.sizing == 'static' then units = units + control.scale * control.ratio
+		elseif control.sizing == 'dynamic' then units = units + control.scale * control.ratio_min end
+		if (control.sizing == 'static' or control.sizing == 'dynamic') and c ~= #self.layout then spacings = spacings + 1 end
+	end
+	local needed = size * units + spacing * spacings
+	if needed > available and needed > 0 then
+		local factor = available / needed
+		size = math.max(20, math.floor(size * factor))
+		spacing = math.max(1, math.floor(spacing * factor))
+		self.ay = self.by - size
+	end
 
 	-- Controls
 	local available_width, statics_width = self.bx - self.ax, 0

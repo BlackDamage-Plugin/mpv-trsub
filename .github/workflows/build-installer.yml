@@ -25,7 +25,7 @@ on:
       version:
         description: Installer version (three numeric components)
         required: false
-        default: "1.2.9"
+        default: "1.2.10"
       publish_release:
         description: Publish a GitHub release after all Windows checks pass
         type: boolean
@@ -63,6 +63,13 @@ jobs:
             throw "Lua integration harness failed with exit code $result"
           }
           $output | ForEach-Object { Write-Output $_ }
+
+      - name: Test real uosc controls and Lua click paths
+        run: |
+          python tests/uosc_render_check.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_ui_clicks.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Smoke-test PowerShell install and upgrade
         shell: pwsh
@@ -124,7 +131,7 @@ jobs:
         env:
           APP_VERSION: ${{ inputs.version }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '1.2.8' }
+          if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '1.2.10' }
           if ($env:APP_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be three numeric dot-separated components' }
           $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
           if (-not $makensis) {
@@ -206,7 +213,7 @@ jobs:
       - name: Upload verified artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: mpv-trsub-${{ inputs.version || '1.2.8' }}
+          name: mpv-trsub-${{ inputs.version || '1.2.10' }}
           path: |
             dist/mpv-trsub-setup.exe
             mpv-trsub.zip
@@ -217,7 +224,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release
         shell: pwsh
         env:
-          APP_VERSION: ${{ inputs.version || '1.2.8' }}
+          APP_VERSION: ${{ inputs.version || '1.2.10' }}
           TARGET_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |

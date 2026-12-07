@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.7)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.10)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -90,7 +90,7 @@ Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/t
 | `Enter` | Seçili altyazıyı indir + yükle; hata satırında ilgili ayarı aç |
 | Fare ile hata satırına tıkla | API anahtarı / DNS / proxy düzeltme akışını aç |
 | Fareyle **Film / dizi ara…** | Ayrı arama ekranında ad/yıl/bölüm ara; elle arama otomatik indirme yapmaz |
-| **Alt çubuktaki ↻ senkron butonuna SAĞ TIK** | İmlecin **hemen üstünde** 9 butonlu araç paneli açılır: ↻ otomatik eşitle · ↺ eşitlemeyi geri al · ◀ 0,5 sn geri · ▶ 0,5 sn ileri · ◀◀ 5 sn geri · ▶▶ 5 sn ileri · 🕐 yedeğe dön · 📁 klasörü aç · 🗑 sil. Panel tıkladığın butona göre yatay ortalanır. Butonun üzerine gelince adı görünür; tıkla çalıştır, sağ tık / `Esc` kapat, `1`–`9` tuşları sıradaki aracı çalıştırır. Aynı butona **sol tık** = otomatik eşitle |
+| **Alt kontrol çubuğu** | Çeviri düğmesinin hemen sağında otomatik eşitleme ve geri alma; oynatma düğmelerinin yanında 0,5 ve 5 saniyelik kaydırma; ayrıca yedeğe dön, klasörü aç ve seçili harici altyazıyı sil düğmeleri bulunur. |
 | **Diğer işlemler → Kaynakları kontrol et** | Arama yapıp kaynak durumlarını gösterir; indirme yapmaz. İkon üzerindeki kısa açıklama fareyle görünür |
 | **Diğer işlemler → Yeniden ara** | Tüm etkin kaynakları yeniden tarar; açıklama ikon üzerine gelince görünür |
 | Fareyle **Ağ / API ayarları** | API anahtarlarını, Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle; site bağlantıları alt menüdeki ikonlardadır |
@@ -179,7 +179,7 @@ Otomatik eşitleme sürerken `Alt+S` tekrar basılarak iptal istenir. İşlem de
 ederken yaklaşık geçen süre gösterilir; sahte yüzde gösterilmez. İşlem sırasında
 seçili ses, altyazı veya gecikme değiştirilirse sonuç otomatik yüklenmez.
 
-Altyazı araçları panelindeki kaydırma işlemleri dosyayı kalıcı değiştirir;
+Alt çubuktaki kaydırma işlemleri dosyayı kalıcı değiştirir;
 mpv'nin `sub-delay` ayarı ise geçici gecikmedir.
 
 ### AnimeKalesi GitHub arşivi
@@ -192,7 +192,6 @@ GitHub anonim API hız sınırı ve arşivin erişilebilirliği geçerlidir. Ar�
 Özel `providers=` listesi kullanıyorsanız `animekalesi_archive` adını listeye
 kendiniz ekleyin. One Pace ayrı kurgu olduğundan normal One Piece ile eşlenmez.
 
-İndirilen altyazı satırına gelince klasör, kaydırma, geri alma ve silme
-eylemleri görünür. Alt çubuktaki eşitleme düğmesine sağ tık araç panelini açar;
-sol tık eşitlemeyi başlatır. Eylemler koşullarına göre açıklama/hata gösterebilir
-(örneğin gömülü altyazı çıkarmak için ffmpeg gereklidir).
+İndirilen altyazı satırına gelince yalnızca klasörü aç ve sil eylemleri
+görünür. Eylemler koşullarına göre açıklama/hata gösterebilir (örneğin gömülü
+altyazı çıkarmak için ffmpeg gereklidir).

@@ -234,7 +234,7 @@ kinds = [c["kind"] for c in layout_items]
 print("yerlesimdeki kontrol sayisi:", len(layout_items))
 
 # 1) trsub butonu yerlesimde OLMALI
-assert "toolbar" in kinds, (
+assert "command" in kinds, (
     "trsub (↻) butonu alt cubuk yerlesiminde YOK! controls= satirinda "
     "'trsub-sync' bozulmus olabilir (virgul/parametre hatasi)."
 )
@@ -249,7 +249,7 @@ for need in ("menu", "subtitles", "translate", "arrow_back_ios", "arrow_forward_
 # 3) trsub butonu: bul, kutusu gecerli mi, GERCEKTEN ciziliyor mu?
 toolbar = None
 for c in controls.controls.values():
-    if c["kind"] == "toolbar":
+    if c["kind"] == "command" and c["element"].icon == "sync":
         toolbar = c["element"]
 assert toolbar is not None, "toolbar elemani hic olusmamis"
 assert toolbar.icon == "sync", "trsub butonunun ikonu 'sync' degil: %r" % (toolbar.icon,)
@@ -286,38 +286,28 @@ print("\n\u2713 uosc GERCEKTEN calisti: trsub butonu ciziliyor ve butun butonlar
 # Sayisal ozet: ekranda kac buton var
 print("  ekrandaki butonlar:", " ".join(sorted(i for i in icons_present if i)))
 
-# ---------------- TIKLAMA DOGRULAMASI ----------------
-# Kullanici "butona basilmiyor" dedigi icin: sol tik ve sag tik gercekten
-# script-message gonderiyor mu? uosc'nin zone mekanizmasini taklit ediyoruz.
+# Click every trsub control via real uosc Button callbacks.
 LOG.clear()
-toolbar.on_click()
-L.execute("-- kuyruktaki timeout'lari calistir")
-sent = [l for l in LOG if l[0] == "commandv"]
-click_msgs = [c[1] for c in sent if len(c[1]) >= 3 and c[1][0] == "script-message-to"]
-assert any("trsub-sync-toggle" in m[2] for m in click_msgs), \
-    "SOL TIK trsub'a 'trsub-sync-toggle' gondermiyor: %s" % (click_msgs,)
-print("  sol tik ->", [m for m in click_msgs if "trsub-sync-toggle" in m[2]])
-
-LOG.clear()
-toolbar.on_right_click()
-sent = [l for l in LOG if l[0] == "commandv"]
-right_msgs = [c[1] for c in sent if len(c[1]) >= 3 and c[1][0] == "script-message-to"]
-assert any("trsub-tools-open" in m[2] for m in right_msgs), \
-    "SAG TIK trsub'a 'trsub-tools-open' gondermiyor: %s" % (right_msgs,)
-print("  sag tik ->", [m for m in right_msgs if "trsub-tools-open" in m[2]])
-
-# Ceviri butonu (translate) dogru script-message'i gonderiyor mu?
-tr = None
 for c in controls.controls.values():
-    el = c["element"]
-    if el is not None and getattr(el, "icon", None) == "translate":
-        tr = el
-assert tr is not None, "ceviri (translate) butonu bulunamadi"
-LOG.clear()
-tr.on_click()
-sent = [l for l in LOG if l[0] in ("commandv", "command")]
-assert any("trsub-menu" in str(s) for s in sent), \
-    "CEVIRI butonu 'trsub-menu' gondermiyor (tiklaninca cevap vermez): %s" % (sent,)
-print("  ceviri butonu ->", [s for s in sent if "trsub-menu" in str(s)])
+    element = c["element"]
+    if element is not None and element.on_click is not None and c["kind"] == "command":
+        element.on_click()
+sent = [str(x) for x in LOG if x[0] in ("command", "commandv")]
+for command in ("trsub-sync", "trsub-sync-undo", "trsub-control minus", "trsub-control plus",
+                "trsub-control big_minus", "trsub-control big", "trsub-control restore",
+                "trsub-control folder", "trsub-control delete", "trsub-menu"):
+    assert any(command in msg for msg in sent), "Dugme komutu eksik: " + command
+assert not any("trsub-tools-open" in msg for msg in sent)
+print("✓ gerçek uosc dugmeleri tum komutlari gonderiyor")
 
-print("\n\u2713 butonlar tiklamaya cevap veriyor (sol/sag tik + ceviri)")
+# User screenshot is ~1110 pixels wide. Verify no control disappears there.
+for width in (1568, 1110, 800):
+    L.globals().display.width = width
+    controls.update_dimensions(controls)
+    hidden = [c["kind"] for c in controls.layout.values() if c["hide"] and c["element"] is not None]
+    assert not hidden, "width %d: gizlenen kontrol: %s" % (width, hidden)
+    for c in controls.layout.values():
+        e=c["element"]
+        if e is not None:
+            assert 0 <= e.ax < e.bx <= width + 1, "width %d: kontrol ekran disi %s" % (width, e.icon)
+print("✓ 1568/1110/800 px genislikte kontrol yerlesimi")

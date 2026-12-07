@@ -90,7 +90,34 @@ jobs:
 
       - name: Install NSIS
         shell: pwsh
-        run: choco install nsis --yes --no-progress
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 1) once chocolatey
+          choco install nsis --yes --no-progress --ignore-checksums
+          $found = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+            (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'),
+            (Join-Path $env:ChocolateyInstall 'lib\nsis\tools\makensis.exe'),
+            (Join-Path $env:ChocolateyInstall 'bin\makensis.exe')
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          # 2) choco basarisiz olduysa resmi NSIS kurulumunu indir
+          if (-not $found) {
+            Write-Output '::warning::choco nsis bulunamadi, resmi kurulum indiriliyor'
+            $url = 'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.10/nsis-3.10-setup.exe'
+            $exe = Join-Path $env:RUNNER_TEMP 'nsis-setup.exe'
+            Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing -TimeoutSec 300
+            Start-Process -FilePath $exe -ArgumentList '/S' -Wait
+            Start-Sleep -Seconds 5
+            $found = @(
+              (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+              (Join-Path $env:ProgramFiles 'NSIS\makensis.exe')
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $found) { throw 'NSIS kurulamadi (choco ve resmi kurulum basarisiz)' }
+          Write-Output "::notice::NSIS installed at: $found"
+          # sonraki adim icin yolu PATH'e ekle
+          $dir = Split-Path $found -Parent
+          "$dir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Compile installer
         shell: pwsh
@@ -101,8 +128,18 @@ jobs:
           if ($env:APP_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be three numeric dot-separated components' }
           $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
           if (-not $makensis) {
-            $candidates = @((Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'), (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'), (Join-Path $env:ChocolateyInstall 'lib\nsis\tools\makensis.exe'))
+            $candidates = @(
+              (Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+              (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'),
+              (Join-Path $env:ChocolateyInstall 'lib\nsis\tools\makensis.exe'),
+              (Join-Path $env:ChocolateyInstall 'bin\makensis.exe')
+            )
             $makensisPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $makensisPath) {
+              # son sans: diskte ara
+              $hit = Get-ChildItem -Path ${env:ProgramFiles(x86)}, $env:ProgramFiles -Filter makensis.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($hit) { $makensisPath = $hit.FullName }
+            }
           } else { $makensisPath = $makensis.Source }
           if (-not $makensisPath) { Write-Output "::error::NSIS makensis.exe not found; candidates: $($candidates -join ', ')"; throw 'NSIS compiler not found' }
           Write-Output "::notice::Using NSIS compiler: $makensisPath"

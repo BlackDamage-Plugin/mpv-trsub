@@ -476,7 +476,9 @@ mp.set_key_bindings({
 	{
 		'mbtn_right',
 		cursor:create_handler('secondary_up', create_shortcut('secondary_up')),
-		cursor:create_handler('secondary_down', create_shortcut('secondary_down')),
+		cursor:create_handler('secondary_down', create_shortcut('secondary_down'), function()
+			handle_mouse_pos(nil, mp.get_property_native('mouse-pos'))
+		end),
 	},
 }, 'mbtn_right', 'force')
 mp.set_key_bindings({

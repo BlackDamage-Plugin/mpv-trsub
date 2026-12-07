@@ -177,19 +177,7 @@ if utils.file_info then
     local uosc_own = utils.join_path(utils.join_path(SCRIPT_DIR, "uosc"), "main.lua")
     if utils.file_info(uosc_dir) or utils.file_info(uosc_own) then UOSC_ACTIVE = true end
 end
-mp.register_script_message("uosc-version", function(ver)
-    if not UOSC_ACTIVE then
-        UOSC_ACTIVE = true
-        -- menü açıksa kendi ASS çizimini bırak, uosc'ye devret
-        if S and S.menu_open then
-            pcall(function() ov:remove() end)
-            pcall(function() unbind_menu_keys() end)
-            S.menu_open = false
-            pcall(function() open_menu() end)
-        end
-    end
-    dbg("uosc algılandı: v" .. tostring(ver))
-end)
+
 
 
 local S = {
@@ -524,11 +512,12 @@ local function open_url(url)
     osd("Tarayıcıda açılıyor…", 2)
 end
 
-function open_folder(path)
+local function open_folder(path)
     if not path or path == "" then return end
     local dir = path
     -- dosya verildiyse klasörünü al
-    if (dir:match("%.[%w]+$")) then
+    local info = utils.file_info and utils.file_info(dir)
+    if (not info or info.is_file or info.type == "file") and dir:match("%.[%w]+$") then
         local d = utils.split_path(dir)
         if d and d ~= "" then dir = d end
     end
@@ -575,7 +564,7 @@ local function collect_media()
 end
 
 local all_items, render, close_menu
-local resync_active, restore_backup, open_folder, resync_subtitle, load_sub
+local resync_active, restore_backup, resync_subtitle, load_sub
 local sync_active_subtitle, undo_sync_subtitle
 local open_tools, tools_hit_test, close_tools
 
@@ -844,6 +833,8 @@ local ov = mp.create_osd_overlay("ass-events")
 -- (alt menü değil; menüyü kapatmadan, üstte belirir)
 -- ---------------------------------------------------------------------------
 local tov = mp.create_osd_overlay("ass-events")
+-- uosc draws at z=2000; keep the tool panel above it.
+tov.z = 3000
 
 local function build_rows()
     local rows = {}
@@ -1110,6 +1101,18 @@ local function build_uosc_menu()
                 },
             },
             {
+                title = "Altyazıyı kaydır (senkron düzelt)", icon = "sync", value = "resync_menu", keep_open = true,
+                actions = {
+                    { name = "delay_later", icon = "add", label = "Geçici gecikme +0,1 sn" },
+                    { name = "delay_earlier", icon = "remove", label = "Geçici gecikme -0,1 sn" },
+                    { name = "delay_reset", icon = "restart_alt", label = "Geçici gecikmeyi sıfırla" },
+                    { name = "resync_plus", icon = "fast_forward", label = "Dosyayı 0,5 sn ileri kaydır" },
+                    { name = "resync_minus", icon = "fast_rewind", label = "Dosyayı 0,5 sn geri kaydır" },
+                    { name = "resync_plus_big", icon = "keyboard_double_arrow_right", label = "Dosyayı 5 sn ileri kaydır" },
+                    { name = "resync_minus_big", icon = "keyboard_double_arrow_left", label = "Dosyayı 5 sn geri kaydır" },
+                },
+            },
+            {
                 title = S.hide_mt and "Makine çevirileri: GİZLİ (göster)" or "Makine çevirilerini gizle",
                 icon = "translate",
                 value = "toggle_mt",
@@ -1271,10 +1274,16 @@ local function build_uosc_menu()
                 active = loc.active,
                 value = lkey,
                 keep_open = true,
-                -- Tek ikon: tıklayınca kaydırma/klasör/sil paneli açılır
-                -- (alt çubuktaki ↻ butonuna sağ tık da aynı paneli açar)
+                -- Eski doğrudan eylemler ve yeni araç paneli birlikte korunur.
                 actions = {
-                    { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" },
+                    { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları" },
+                    { name = "open_folder", icon = "folder_open", label = "Altyazının klasörünü aç" },
+                    { name = "resync_plus", icon = "fast_forward", label = "Dosyayı 0,5 sn ileri kaydır" },
+                    { name = "resync_minus", icon = "fast_rewind", label = "Dosyayı 0,5 sn geri kaydır" },
+                    { name = "resync_plus_big", icon = "keyboard_double_arrow_right", label = "Dosyayı 5 sn ileri kaydır" },
+                    { name = "resync_minus_big", icon = "keyboard_double_arrow_left", label = "Dosyayı 5 sn geri kaydır" },
+                    { name = "restore_backup", icon = "undo", label = "Kaydırmayı geri al (.bak)" },
+                    { name = "delete_sub", icon = "delete", label = "Altyazıyı diskten sil" },
                 },
             }
         end
@@ -1332,7 +1341,14 @@ local function build_uosc_menu()
                     }
                     local row_actions = {}
                     if it.downloaded and it.downloaded_path and it.downloaded_path ~= "" then
-                        row_actions[#row_actions + 1] = { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" }
+                        row_actions[#row_actions + 1] = { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları" }
+                        row_actions[#row_actions + 1] = { name = "open_folder", icon = "folder_open", label = "Altyazının klasörünü aç" }
+                        row_actions[#row_actions + 1] = { name = "resync_plus", icon = "fast_forward", label = "Dosyayı 0,5 sn ileri kaydır" }
+                        row_actions[#row_actions + 1] = { name = "resync_minus", icon = "fast_rewind", label = "Dosyayı 0,5 sn geri kaydır" }
+                        row_actions[#row_actions + 1] = { name = "resync_plus_big", icon = "keyboard_double_arrow_right", label = "Dosyayı 5 sn ileri kaydır" }
+                        row_actions[#row_actions + 1] = { name = "resync_minus_big", icon = "keyboard_double_arrow_left", label = "Dosyayı 5 sn geri kaydır" }
+                        row_actions[#row_actions + 1] = { name = "restore_backup", icon = "undo", label = "Kaydırmayı geri al (.bak)" }
+                        row_actions[#row_actions + 1] = { name = "delete_sub", icon = "delete", label = "Altyazıyı diskten sil" }
                     end
                     if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
                         row_actions[#row_actions + 1] = { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" }
@@ -1699,7 +1715,8 @@ tools_hit_test = function(mx, my)
 end
 
 local function draw_tools(hover_index)
-    local x, y = tools_geometry()
+    local x, y, screen_w, screen_h = tools_geometry()
+    tov.res_x, tov.res_y = screen_w, screen_h
     local total_w = #TOOLS * TOOL_W + (#TOOLS - 1) * TOOL_GAP
     local parts = {}
 
@@ -1854,10 +1871,8 @@ mp.register_script_message("trsub-tools-open", function()
     if S.tools_open then close_tools() return end
     local p = active_sub_path()
     if not p then p = S.downloaded_files and S.downloaded_files[#S.downloaded_files] end
-    if not p then
-        osd("Araçlar için önce bir altyazı gerekiyor (indir ya da dosya seç)", 4)
-        return
-    end
+    -- Panel is useful even for embedded/no subtitle: sync/undo can explain
+    -- their requirements instead of silently blocking the right click.
     open_tools(p)
 end)
 -- test kancaları: şerit geometrisi (sabitlenme) ve buton x'i
@@ -1983,6 +1998,20 @@ local function open_menu()
     bind_menu_keys()
     render()
 end
+
+mp.register_script_message("uosc-version", function(ver)
+    if not UOSC_ACTIVE then
+        UOSC_ACTIVE = true
+        -- menü açıksa kendi ASS çizimini bırak, uosc'ye devret
+        if S and S.menu_open then
+            pcall(function() ov:remove() end)
+            pcall(function() unbind_menu_keys() end)
+            S.menu_open = false
+            pcall(function() open_menu() end)
+        end
+    end
+    dbg("uosc algılandı: v" .. tostring(ver))
+end)
 
 mp.register_script_message("uosc-cb", function(raw)
     local ev = utils.parse_json(raw or "")
@@ -2140,6 +2169,10 @@ mp.register_script_message("uosc-cb", function(raw)
                 resync_subtitle(it.downloaded_path, tonumber(o.resync_step) or 0.5)
             elseif ev.action == "resync_minus" and it.downloaded_path then
                 resync_subtitle(it.downloaded_path, -(tonumber(o.resync_step) or 0.5))
+            elseif ev.action == "resync_plus_big" and it.downloaded_path then
+                resync_subtitle(it.downloaded_path, (tonumber(o.resync_step) or 0.5) * 10)
+            elseif ev.action == "resync_minus_big" and it.downloaded_path then
+                resync_subtitle(it.downloaded_path, -(tonumber(o.resync_step) or 0.5) * 10)
             elseif ev.action == "open_page" then
                 open_url(it.page or it.url)
             else

@@ -46,6 +46,7 @@ class FakeMpv:
         self.messages = {}
         self.osd_log = []
         self.overlay_data = []
+        self.overlay_z = []
         self.commands = []
         self.subprocess_log = []
         self.playback_only_log = []
@@ -230,6 +231,7 @@ def build_runtime(fake):
 
         def update(self_=None):
             fake.overlay_data.append(ov.data)
+            fake.overlay_z.append(ov.z)
 
         def remove(self_=None):
             fake.overlay_data.append(None)
@@ -476,6 +478,75 @@ def verify_tools_bar():
     print("✓ araç şeridi imlecin üstünde ve tıklama bağlı")
 
 
+def verify_menu_actions():
+    """Invoke the submenu actions and check observable side effects, not just labels."""
+    tmp = tempfile.mkdtemp(prefix="trsub_menu_actions_")
+    conf = os.path.join(tmp, "mpv")
+    os.makedirs(os.path.join(conf, "script-opts"))
+    os.makedirs(os.path.join(conf, "scripts", "uosc"))
+    with open(os.path.join(conf, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+        f.write("providers=cache\nauto_search=no\n")
+    video = os.path.join(tmp, "Film.mkv")
+    sub = os.path.join(tmp, "Film.tr.srt")
+    with open(video, "wb") as f: f.write(b"video")
+    with open(sub, "w", encoding="utf-8") as f: f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+    fake = FakeMpv(conf, {"path": video, "filename": "Film.mkv", "media-title": "Film", "duration": 1200,
+        "working-directory": tmp, "platform": "linux", "osd-width": 1600, "osd-height": 900,
+        "mouse-pos": {"x": 800, "y": 700},
+        "track-list": [{"type":"video"}, {"type":"audio"},
+                       {"type":"sub", "external":True, "external-filename":sub, "selected":True, "id":2}]})
+    L = build_runtime(fake)
+    L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
+    for fn in fake.events.get("file-loaded", []): fn()
+    fake.run()
+    fake.messages["trsub-menu"](); fake.run()
+    menus = [c for c in fake.commands if c[:2] == ["script-message-to", "uosc"] and c[2] in ("open-menu", "update-menu")]
+    menu = json.loads(menus[-1][3])
+    local = next(row for row in menu["items"] if str(row.get("value", "")).startswith("local_"))
+    def act(value, action=None):
+        fake.messages["uosc-cb"](json.dumps({"type":"activate", "value":value, "action":action, "is_pointer":True}))
+        fake.run()
+    def captured_subprocess(args, stdin, cb):
+        fake.subprocess_log.append(list(args))
+        fake.later(0, cb, True, {"status":0, "stdout":"", "stderr":""}, None)
+    original = fake.subprocess
+    fake.subprocess = captured_subprocess
+    act("open_subs_folder", "open_folder")
+    assert fake.subprocess_log[-1][-1] == tmp, "Alt yazı klasörü açma hedefi yanlış"
+    act(local["value"], "open_folder")
+    assert fake.subprocess_log[-1][-1] == tmp, "Yerel satırdaki klasör açılmadı"
+    with open(os.path.join(conf,"trsub.log"), "w", encoding="utf-8") as f: f.write("test")
+    act("open_log", "open_log")
+    assert fake.subprocess_log[-1][-1].endswith("trsub.log"), "Log açılmadı"
+    act("toggle_mt", "toggle_mt")
+    assert any("Makine çevirileri gizlendi" in msg for msg in fake.osd_log), "MT filtresi çalışmadı"
+    act("tools_bar", "open_tools")
+    assert fake.overlay_data[-1] and fake.overlay_z[-1] == 3000, "Araç paneli uosc üzerinde açılmadı"
+    L.globals().trsub_tools_close()
+    # Real backend validates both search/verify/extraction operations.
+    fake.subprocess = original
+    act("verify", "run")
+    assert any("Kaynak testi bitti" in msg for msg in fake.osd_log), "Kaynak kontrolü çalışmadı"
+    before = len(fake.subprocess_log)
+    act("research", "run")
+    assert len(fake.subprocess_log) > before, "Yeniden ara backend'i çağırmadı"
+    before = len(fake.subprocess_log)
+    act("extract_embedded", "run")
+    assert len(fake.subprocess_log) > before and any("Gömülü Türkçe altyazı aranıyor" in msg for msg in fake.osd_log), "Gömülü çıkarma tetiklenmedi"
+    # Restore menu mappings after search; disk mutation is real but only in tmp.
+    fake.messages["trsub-menu"](); fake.run()
+    menus = [c for c in fake.commands if c[:2] == ["script-message-to", "uosc"] and c[2] in ("open-menu", "update-menu")]
+    local = next(row for row in json.loads(menus[-1][3])["items"] if str(row.get("value", "")).startswith("local_"))
+    act(local["value"], "resync_plus")
+    assert os.path.isfile(sub + ".bak") and "00:00:10,500" in open(sub, encoding="utf-8").read(), "Satır kaydırma işlemi yapılmadı"
+    act(local["value"], "restore_backup")
+    assert "00:00:10,000" in open(sub, encoding="utf-8").read(), "Yedek geri yüklenmedi"
+    act(local["value"], "delete_sub")
+    assert not os.path.exists(sub), "Satırın silme eylemi dosyayı silmedi"
+    shutil.rmtree(tmp, ignore_errors=True)
+    print("✓ Diğer işlemler ve yerel dosya eylemleri sonuçları doğrulandı")
+
+
 def verify_uosc_detection():
     """uosc kuruluyken trsub KENDİ menüsünü çizmemeli; aksi halde iki menü
     üst üste biner, tıklamalar yanlış menüye gider ve arayüz kilitlenir."""
@@ -691,30 +762,18 @@ def main():
     # --- yeni mekanikler: goemuelue cikarma / kaydirma / klasor ---
     others = quick_children
     assert others["extract_embedded"].get("actions", [{}])[0].get("name") == "run"
-    # Satırlarda HİÇ dağınık eylem ikonu olmamalı: araçlar alt çubuktaki ↻
-    # butonuna SAĞ TIK ile imlecin üstünde açılan panelden kullanılır.
-    def _walk(items):
-        for ch in items:
-            yield ch
-            for sub in _walk(ch.get("items") or []):
-                yield sub
-    # VAR OLAN HİÇBİR ŞEY SİLİNMEZ: altyazı satırlarındaki tek araç ikonu
-    # (sub_tools) ve "Diğer işlemler > Altyazı araçları" satırı yerinde olmalı.
-    _skip = {"open_subs_folder", "verify", "research", "extract_embedded",
-             "open_log", "toggle_mt", "manual", "best", "try_next", "tools_bar"}
-    tool_rows = 0
-    for ch in _walk(uosc_menu["items"]):
-        if ch.get("value") in _skip:
-            continue
-        names = [a.get("name") for a in (ch.get("actions") or [])]
-        if "sub_tools" in names:
-            tool_rows += 1
-        # eski sürümlerde VAR OLAN eylem ikonları da korunmalı
-        for bad in ("resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big"):
-            assert bad not in names, ("Satırda eski kaydırma ikonu kaldı: %s (value=%s)"
-                                      % (bad, ch.get("value")))
-    assert tool_rows >= 1, "Altyazı satırlarındaki 'sub_tools' araç ikonu kaybolmuş"
-    assert "tools_bar" in quick_children, "Diğer işlemler > 'Altyazı araçları' satırı silinmiş"
+    # v1.2.2 satır eylemleri ve yeni araç ikonu bir arada korunmalı.
+    required_actions = {"sub_tools", "open_folder", "resync_plus", "resync_minus",
+                        "resync_plus_big", "resync_minus_big", "restore_backup", "delete_sub"}
+    local_rows = [ch for ch in uosc_menu["items"] if str(ch.get("value", "")).startswith("local_")]
+    assert local_rows, "Yerel altyazı satırı bulunamadı"
+    for row in local_rows:
+        names = {a.get("name") for a in row.get("actions", [])}
+        assert required_actions <= names, "Yerel satırda eksik eylemler: %s" % (required_actions - names)
+    assert "tools_bar" in quick_children and "resync_menu" in quick_children
+    for action, expected in (("delay_later", 0.1), ("delay_earlier", 0.0), ("delay_reset", 0.0)):
+        fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "resync_menu", "action": action}))
+        assert abs(fake.props.get("sub-delay", 0) - expected) < 0.00001
     assert others["open_subs_folder"].get("actions", [{}])[0].get("name") == "open_folder"
     assert others["open_log"].get("value") == "open_log"
     assert others["toggle_mt"].get("value") == "toggle_mt"
@@ -801,8 +860,14 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # Load uosc's real cursor dispatcher and button, not a simulated message.
+    uosc = LuaRuntime(unpack_returned_tuples=True)
+    uosc.globals().package.path = os.path.join(MPV_SCRIPT_DIR, "uosc", "?.lua").replace("\\", "/") + ";" + uosc.globals().package.path
+    uosc.globals().UOSC_DIR = os.path.join(MPV_SCRIPT_DIR, "uosc").replace("\\", "/")
+    uosc.execute(open(os.path.join(ROOT, "tests", "uosc_right_click.lua"), encoding="utf-8").read())
     verify_controls_config_integrity()
     verify_tools_bar()
+    verify_menu_actions()
     verify_uosc_detection()
     verify_tools_alignment()
     print("\n✓ araç şeridi + alt cubuk buton testleri geçti")

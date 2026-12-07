@@ -1,3 +1,12 @@
+# mpv-trsub v1.2.8 — Araç düğmeleri ve menü onarımı
+
+- Alt çubuk eşitleme düğmesinin çizimi, sağ tık alanı, mesaj iletimi ve araç panelinin görünürlüğü düzeltildi.
+- İndirilen altyazı satırlarında klasör açma, silme, 0,5/5 saniye kaydırma ve yedekten geri alma düğmeleri geri getirildi. Araç paneli düğmesi de korundu.
+- Klasör açma geri çağrısının Lua kapsam hatası düzeltildi; diğer işlemler menüsünün eylemleri için regresyon testleri eklendi.
+- Eylemlerin çalışması gerekli dosyaların, ffmpeg'in ve uygun altyazının bulunmasına bağlıdır.
+
+---
+
 # mpv-trsub v1.2.7 — Anime arşivi
 
 - v1.2.6 üzerine AnimeKalesi GitHub topluluk arşivinden anahtarsız SRT/ASS araması eklendi. Sıkı dizi/bölüm eşleştirmesi belirsiz kayıtları atlar. GitHub anonim istek limitleri geçerlidir.

@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.7)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.8)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -191,3 +191,8 @@ GitHub anonim API hız sınırı ve arşivin erişilebilirliği geçerlidir. Ar�
 çevirinin video sürümünüze ve zamanlamasına uyumu garanti değildir.
 Özel `providers=` listesi kullanıyorsanız `animekalesi_archive` adını listeye
 kendiniz ekleyin. One Pace ayrı kurgu olduğundan normal One Piece ile eşlenmez.
+
+İndirilen altyazı satırına gelince klasör, kaydırma, geri alma ve silme
+eylemleri görünür. Alt çubuktaki eşitleme düğmesine sağ tık araç panelini açar;
+sol tık eşitlemeyi başlatır. Eylemler koşullarına göre açıklama/hata gösterebilir
+(örneğin gömülü altyazı çıkarmak için ffmpeg gereklidir).

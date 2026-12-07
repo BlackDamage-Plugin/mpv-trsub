@@ -32,7 +32,7 @@ function TrsubToolsButton:handle_cursor_right_click()
 end
 
 function TrsubToolsButton:render()
-	Button.render(self)
+	local ass = Button.render(self)
 
 	if self:get_visibility() <= 0 then return end
 
@@ -40,6 +40,7 @@ function TrsubToolsButton:render()
 	cursor:zone('secondary_click', self, function()
 		self:handle_cursor_right_click()
 	end)
+	return ass
 end
 
 return TrsubToolsButton

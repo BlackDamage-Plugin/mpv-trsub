@@ -205,10 +205,10 @@ function Controls:init_options()
 					icon = params[1],
 					anchor_id = 'controls',
 					on_click = function()
-						mp.commandv('script-message-to', 'trsub', 'trsub-sync-toggle')
+						mp.commandv('script-message', 'trsub-sync-toggle')
 					end,
 					on_right_click = function()
-						mp.commandv('script-message-to', 'trsub', 'trsub-tools-open')
+						mp.commandv('script-message', 'trsub-tools-open')
 					end,
 					tooltip = tooltip,
 					count_prop = 'sub',

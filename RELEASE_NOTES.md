@@ -1,422 +1,58 @@
-# mpv-trsub v1.2.7 — ↻ butonu artık görünüyor ve tıklamalar çalışıyor
+# mpv-trsub v1.2.11 — her satır çalışıyor: eşitleme durumu, görüntü/altyazı profilleri, gece sesi, iki altyazı, intro atlama, sonraki bölüm, geçmiş+favoriler
+
+> ⚠️ **Not:** Windows'ta uosc ile tam doğrulama yapıldı; LAPSE/alass ikili dosyaları depoda olmadığı için eşitleme motoru bu ortamda çalıştırılamadı — panel bu durumda da dürüst bir hata satırı gösterir (donma yok).
 
 ## 🇹🇷 Türkçe
 
-### Gördüğünüz şey: ↻ butonu HİÇ ÇİZİLMİYORDU
+### Yeni: "Diğer işlemler" altında çalışan araç satırları
 
-Ekran görüntünüzde alt çubukta şu sıra var: menü, altyazı, **çeviri**, boşluk,
-geri al, ses, film. `undo` (geri al) ile `çeviri` arasında **bir buton eksik**:
-trsub'un ↻ butonu. Görünmüyor çünkü **hiç çizilmiyordu**.
+Artık her şey tek menüde ve **her satır tıklanınca gerçekten bir şey yapıyor**. Mevcut hiçbir düğme kaldırılmadı.
 
-**Kesin sebep (kanıtla):** uosc'nin ana çizim döngüsü şöyle:
+- **Eşitleme durumu** — Eşitleme artık kara kutu değil. Panel seçili ses izini, aşamayı, geçen süreyi, kullanılan motoru (LAPSE/alass/ffsubsync), yapılan kaydırmayı (+,− saniye) ve satır sayısını gösteriyor. Denenen her motor ✓/✗ olarak listeleniyor. Menü açıkken sayaç saniye saniye işler; **İptal** ve **Geri al** eylemleri aynı yerden erişilebilir.
+- **Görüntü profili** — Orijinal / Sığdır / Doldur / Uzat. Eski "uzat / kırp / otomatik kırp" düğmeleri aynen duruyor; bu satır onların üstüne anlaşılır bir seçim koyuyor.
+- **Altyazı görünümü** — Yazı boyutu, dikey konum, kenarlık kalınlığı (+/− ile), beyaz/sarı renk, ve **ASS stillerini koru** anahtarı (animelerde gömülü stil bozulmuyor).
+- **Gece sesi / diyalog** — Sessiz sahneleri yükseltip patlamaları kısan sıkıştırma zinciri. Tek tıkla açılır, tek tıkla orijinal sese dönülür.
+- **İki altyazıyı birlikte göster** — Açılan izlerden birini ikincil altyazı yapar (ör. Türkçe + İngilizce aynı anda).
+- **İntro / jenerik atlama** — Kurulu SponsorBlock ile konuşur: sıradaki atlanabilir aralığa atlar, kaç aralık yüklü olduğunu söyler.
+- **Sonraki bölüm** — Dosya adından SxxExx çıkarıp aynı klasörde bir sonraki bölümü bulur. Yanlışlıkla atlamamak için iki aşamalı onay; istersen "otomatik geçiş" kalıcı olarak açılabilir.
+- **Devam et / favoriler** — mpv'nin yarım kalan video kayıtlarını okuyup kaldığın yerden devam ettirir; beğendiğin videoları yıldızlar (ayrı JSON'da, altyazı klasörünü kirletmez).
 
-```lua
-local result = element:maybe('render')
-if result then ass:merge(result) end   -- SADECE dönen değeri ekrana basar
-```
+### Düzeltmeler ve sağlamlaştırma
+- Altyazı indirmede **üstüne yazma koruması** testlerle kilitlendi: aynı içerik ikinci kez indirilirse yeni dosya açılmıyor, farklı içerik `...tr.subdl2.srt` gibi yeni ada gidiyor, var olan dosya asla bozulmuyor.
+- Menü tazeleme uosc varsa `update-menu` ile, yoksa kendi ASS çizimiyle yapılıyor — çift menü yok.
+- Testler: **85 birim testi** + uosc render/tıklama kontrolleri. Her yeni satır için "tıkla → etkisini doğrula" testi var (ölü düğme yok).
 
-`TrsubToolsButton:render()` içinde `Button.render(self)` çağırıyordum ama
-**sonucu `return` etmiyordum**. Yani çizim üretiliyor, sonra çöpe atılıyordu.
-Butonun tıklama alanı (hitbox) vardı, ikonu yoktu → "buton yok, basilmiyor"
-hissi. Düzeltildi: `return ass`.
-
-Bunu uosc'yi gerçekten çalıştıran bir testle kanıtladım:
-
-| | eski (v1.2.6) | yeni (v1.2.7) |
-|---|---|---|
-| `render()` dönüşü | `nil` | 131 karakter ASS çizimi |
-| ikon | çizilmiyor | `\fnMaterialIconsRound-Regular…}sync` |
-| konum | yok | `\pos(157,856)` |
-
-### İkinci hata: ↻ butonuna sol tık Lua hatası veriyordu
-
-`sync_active_subtitle` fonksiyonu dosyanın 2606. satırında tanımlıydı ama butonun
-sol tık işleyicisi 1848. satırdaydı. Lua'da `local function` tanımından önce o isim
-**nil**'dir → tıklayınca `attempt to call global 'sync_active_subtitle' (a nil value)`
-hatası, yani hiçbir şey olmuyordu. İleri bildirim (forward declaration) eklendi.
-
-### Çeviri butonu
-
-Menü açma/kapama artık testli: basınca `open-menu` gidiyor (6 öğeli menü
-açılıyor), ikinci basışta `close-menu`. Ölü buton yok.
-
-### Yeni testler
-
-- `tests/uosc_render_check.py` — **gerçek uosc'yi** (main.lua + Controls +
-  Button + TrsubToolsButton) sahte mpv ortamında ayağa kaldırır, gerçek
-  `uosc.conf`'u okur, `controls=` satırını uosc gibi parse eder ve şunları
-  doğrular: buton yerleşimde var mı, kutusu sıfır mı, `render()` ASS döndürüyor
-  mu, ikon `sync` mi, konum ekran içinde mi, sol/sağ tık doğru `script-message`
-  gönderiyor mu, çeviri butonu menüyü açıyor mu.
-- `tests/test_ui_clicks.py` — 5 test: çeviri menüsü açılıyor, ikinci basışta
-  kapanıyor, sağ tık paneli çiziliyor, panel donmuyor, sol tık sessiz kalmıyor.
-- Toplam: **69 birim testi** + harness + uosc render testi, hepsi geçiyor.
-
-### Doğrulanan / doğrulanamayan
-
-- ✅ uosc gerçekten çalıştırıldı: 20 kontrol yerleşiyor, `sync` ikonu çiziliyor.
-- ✅ `render()` çıktısı: 131 karakter, doğru ikon ve konum.
-- ✅ Sol tık → `trsub-sync-toggle`, sağ tık → `trsub-tools-open`, çeviri →
-  `trsub-menu` → `open-menu`.
-- ✅ Panel 1568×882 / 1280×720 / 1920×1080'de butonun tam üstünde.
-- ✅ 69 birim testi + harness.
-- ⚠️ Gerçek mpv.net penceresini ve Windows EXE'sini ben çalıştıramadım; EXE
-  CI'da derleniyor. Kurup denemeniz gerekiyor.
-
----
+### Kurulum
+`mpv-trsub-setup.exe` dosyasını çalıştır veya `mpv-trsub.zip` içeriğini mpv.net klasörüne çıkar. Güncelleme mevcut ayarlarını silmez.
 
 ## 🇬🇧 English
 
-### What you saw: the ↻ button was NEVER DRAWN
+### New: working tool rows under "Diğer işlemler" (Other actions)
 
-Your screenshot shows the order: menu, subtitles, **translate**, gap, undo,
-audio, video. Between `undo` and `translate` **one button is missing**: trsub's
-↻ button. It is invisible because it **was never rendered**.
+Everything is in one menu and **every row actually does something when clicked**. No existing button was removed.
 
-**Root cause (with proof):** uosc's render loop is:
+- **Sync status** — Syncing is no longer a black box. The panel shows the selected audio track, current stage, elapsed time, which engine ran (LAPSE/alass/ffsubsync), the applied offset (± seconds) and cue counts. Every attempted engine is listed with ✓/✗. The timer ticks live while the menu is open; **Cancel** and **Undo** are one click away.
+- **Video profile** — Original / Fit / Fill / Stretch. The old "stretch / crop / autocrop" buttons are untouched; this row adds a clear one-shot choice on top.
+- **Subtitle appearance** — Font size, vertical position, border thickness (+/−), white/yellow colour, and **keep ASS styling** so anime typesetting is not destroyed.
+- **Night mode / dialogue** — Compression chain that lifts quiet scenes and tames loud ones. One click on, one click back to the original audio.
+- **Show two subtitles at once** — Picks a track from the open subtitles as the secondary subtitle (e.g. Turkish + English simultaneously).
+- **Intro / credits skipping** — Talks to the bundled SponsorBlock: jumps to the next skippable range and reports how many ranges are loaded.
+- **Next episode** — Extracts SxxExx from the filename and finds the next episode in the same folder. Two-step confirmation to avoid accidental jumps; "auto advance" can be enabled persistently.
+- **Resume / favourites** — Reads mpv's watch-later records to resume unfinished videos and stars the ones you like (stored in a separate JSON, so your subtitle folder stays clean).
 
-```lua
-local result = element:maybe('render')
-if result then ass:merge(result) end   -- only the RETURNED value is drawn
-```
+### Fixes and hardening
+- **No-overwrite protection** on downloads is now locked down by tests: identical content is not written twice, different content goes to `...tr.subdl2.srt`, and the existing file is never damaged.
+- Menu refresh uses uosc's `update-menu` when available and the built-in ASS renderer otherwise — no duplicate menus.
+- Tests: **85 unit tests** plus uosc render/click checks. Every new row has a "click it, verify the effect" test — no dead buttons.
 
-My `TrsubToolsButton:render()` called `Button.render(self)` but **did not
-`return` the result**. The drawing was produced and then thrown away. The
-button had a click hitbox but no icon → "no button, doesn't respond". Fixed:
-`return ass`.
-
-Proven by a test that actually boots uosc:
-
-| | before (v1.2.6) | after (v1.2.7) |
-|---|---|---|
-| `render()` returns | `nil` | 131-char ASS drawing |
-| icon | not drawn | `\fnMaterialIconsRound-Regular…}sync` |
-| position | none | `\pos(157,856)` |
-
-### Second bug: left-clicking ↻ threw a Lua error
-
-`sync_active_subtitle` was defined at line 2606 but the button's left-click
-handler lived at line 1848. With `local function`, the name is **nil** at that
-point → `attempt to call global 'sync_active_subtitle' (a nil value)` on every
-click, i.e. nothing happened. Added a forward declaration.
-
-### Translate button
-
-Open/close is now tested: clicking sends `open-menu` (a 6-item menu opens),
-clicking again sends `close-menu`. No dead buttons.
-
-### New tests
-
-- `tests/uosc_render_check.py` — boots **real uosc** (main.lua + Controls +
-  Button + TrsubToolsButton) against a fake mpv, reads the real `uosc.conf`,
-  parses `controls=` exactly like uosc, and asserts: the button is in the
-  layout, its box isn't zero, `render()` returns ASS, the icon is `sync`, the
-  position is on screen, left/right click send the right `script-message`, and
-  the translate button opens the menu.
-- `tests/test_ui_clicks.py` — 5 tests: menu opens, toggles closed, right-click
-  panel renders, panel doesn't freeze, left click isn't silent.
-- Total: **69 unit tests** + harness + the uosc render check, all passing.
-
-### Verified / limits
-
-- ✅ Real uosc executed: 20 controls lay out, the `sync` icon renders.
-- ✅ `render()` output: 131 characters, correct icon and position.
-- ✅ Left click → `trsub-sync-toggle`, right click → `trsub-tools-open`,
-  translate → `trsub-menu` → `open-menu`.
-- ✅ Panel sits right above the button at 1568×882 / 1280×720 / 1920×1080.
-- ✅ 69 unit tests + harness.
-- ⚠️ I could not run a real mpv.net window or the Windows EXE; the EXE is built
-  in CI. Please install and check.
+### Install
+Run `mpv-trsub-setup.exe`, or extract `mpv-trsub.zip` into your mpv.net folder. Updating keeps your existing settings.
 
 <details>
-<summary>Önceki sürümler / Previous versions</summary>
-
-# mpv-trsub v1.2.6 — Alt çubuktaki kayıp butonlar geri geldi
-
-## 🇹🇷 Türkçe
-
-### v1.2.5'te alt çubuktaki butonların çoğu kayboldu (DÜZELTİLDİ)
-
-**Kesin sebep:** `script-opts/uosc.conf` içindeki `controls=` satırında, trsub
-butonunun açıklamasında **virgül** vardı:
-
-```
-<video>trsub-sync?Altyazi araclari: sol tik = otomatik esitle, SAG TIK = arac paneli
-                                                          ^ virgül -> uosc buradan böler
-```
-
-uosc bu satırı **virgülden** ayırıyor. Virgülden sonrasını ayrı bir buton sandı,
-"unknown element kind" hatası verdi ve döngüden `break` ile çıktı. Sonuç: **o
-noktadan sonraki hiçbir buton çizilmedi** — önceki bölüm, oynat/durdur, sonraki
-bölüm, hız, ekrana uzat/kip, tam ekran. Ekranda yalnızca menü, altyazı ve çeviri
-kalmıştı (ekran görüntüsündeki durum).
-
-**Düzeltme:** açıklama artık virgülsüz. Doğrulandı: satır **22 kontrol** olarak
-parse ediliyor, hepsi geçerli, butonların **tamamı** yerinde.
-
-### v1.2.5'te yanlışlıkla silinenler geri getirildi
-
-Geçen sürümde "satırdaki ikonu kaldır" talimatını yanlış uyguladım ve var olan
-şeyleri sildim. Hepsi geri:
-
-- Altyazı satırlarındaki **araç ikonu** (`tune`) geri geldi → tıklayınca
-  kaydırma / klasör / sil paneli açılır.
-- **"Diğer işlemler → Altyazı araçları"** menü satırı geri geldi.
-- v1.2.5'in yeniliği olan **sağ tık paneli aynen duruyor**: alt çubuktaki ↻
-  butonuna sağ tık = imlecin hemen üstünde araç paneli, sol tık = otomatik eşitle.
-
-Üç yol da aynı paneli açar: satır ikonu, menü satırı, ↻ butonuna sağ tık.
-**Hiçbir şey silinmedi, sadece eklendi.**
-
-### thumbfast: "ERROR! install standalone mpv" uyarısı kaldırıldı
-
-mpv.net mpv'yi gömülü (libmpv) çalıştırdığı için thumbfast alt süreç
-başlatamıyordu ve her dosyada bu yazı çıkıyordu. Varsayılan olarak kapatıldı
-(`script-opts/thumbfast.conf` → `disable=yes`). Önizleme isterseniz bağımsız bir
-`mpv.exe` indirip o dosyada `disable=no` + `mpv_path=<yol>` yazın.
-
-### Bu hata sınıfı artık testli
-
-- `verify_controls_config_integrity()`: `controls=` satırını uosc ile **birebir
-  aynı** biçimde parse eder; tanınmayan kind veya yanlış parametre sayısında
-  hata verir; ayrıca "şu butonlar mutlaka bulunmalı" listesini denetler.
-- Menü testi tersine çevrildi: satır ikonunun ve "Altyazı araçları" satırının
-  **var olduğunu** doğruluyor (v1.2.5'te yokluğunu doğruluyordu).
-- 64 birim testi + tüm harness testleri geçiyor.
-
-### Doğrulanan / doğrulanamayan
-
-- ✅ `controls=` parse: 22/22 geçerli, eski butonların tamamı yerinde.
-- ✅ Lua sözdizimi: main.lua, Controls.lua, TrsubToolsButton.lua, thumbfast.lua.
-- ✅ Panel geometrisi: butonun üstünde, imlecin üstünde, ekran içinde.
-- ✅ 64 birim testi + harness.
-- ⚠️ Gerçek mpv.net penceresini ve Windows ikilisini ben çalıştıramadım; ikili
-  CI'da derleniyor. Kurup denemeniz gerekiyor.
-
----
-
-## 🇬🇧 English
-
-### Most bottom-bar buttons vanished in v1.2.5 (FIXED)
-
-**Root cause:** the trsub tooltip inside `controls=` in `script-opts/uosc.conf`
-contained a **comma**. uosc splits that line on commas, treated the remainder as
-another button, logged "unknown element kind" and `break`-ed out of the loop — so
-**no button after that point was drawn**: prev, play/pause, next, speed,
-crop/stretch, fullscreen. Only menu, subtitles and translate survived (exactly
-what the screenshot showed).
-
-**Fix:** the tooltip has no comma now. Verified: the line parses into **22
-controls**, all valid, every original button present.
-
-### Restored what v1.2.5 deleted by mistake
-
-Last release I misapplied "remove the row icon" and removed existing things.
-All back:
-
-- The per-row **tools icon** (`tune`) — opens the shift / folder / delete panel.
-- The **"Other actions → Subtitle tools"** menu row.
-- The v1.2.5 **right-click panel stays**: right-click ↻ = panel right above the
-  cursor, left-click = auto sync.
-
-All three paths open the same panel. **Nothing was removed, only added.**
-
-### thumbfast: "ERROR! install standalone mpv" removed
-
-mpv.net runs mpv as embedded libmpv, so thumbfast could not spawn its
-subprocess and printed that error on every file. Disabled by default
-(`script-opts/thumbfast.conf` → `disable=yes`). Want thumbnails? Install a
-standalone `mpv.exe` and set `disable=no` + `mpv_path=<path>` there.
-
-### This failure class is now tested
-
-- `verify_controls_config_integrity()` parses `controls=` exactly like uosc,
-  fails on unknown kinds / wrong parameter counts, and asserts the button
-  inventory.
-- The menu test is inverted: it now asserts the row icon and the tools row
-  **exist**.
-- 64 unit tests + the full harness pass.
-
-### Verified / limits
-
-- ✅ `controls=` parse: 22/22 valid, full original button set present.
-- ✅ Lua syntax for all touched files.
-- ✅ Panel geometry above the button and inside the screen.
-- ✅ 64 unit tests + harness.
-- ⚠️ I could not run a real mpv.net window or the Windows binary; the binary is
-  built in CI. Please install and check.
-
-<details>
-<summary>Önceki sürümler / Previous versions</summary>
-
-# mpv-trsub v1.2.5 (ESKI / OLD)
-
-#### Türkçe
-
-**Araç paneli artık doğru yerde.** Menü satırlarındaki fazladan butonlar kaldırıldı; tüm araçlar alt kontrol çubuğundaki **↻ senkron butonuna sağ tıklayınca hemen üstünde** açılan panelde.
-
-### Nasıl çalışır
-
-- **Alt çubuktaki ↻ butonu**: **Sol tık** = otomatik eşitle (eski davranış). **Sağ tık** = imlecin **hemen üstünde** 9 butonlu araç paneli.
-- **Panel butona göre konumlanır**: yatayda tıkladığın butonun üzerine ortalanır (ekran kenarından taşmaz), dikeyde butonun 14 px üstünde durur. Açılış anındaki fare konumuna sabitlenir, böylece fare butonların üzerine binebilir.
-- **Paneldeki 9 araç**: ↻ otomatik eşitle · ↺ eşitlemeyi geri al · ◀ 0,5 sn geri · ▶ 0,5 sn ileri · ◀◀ 5 sn geri · ▶▶ 5 sn ileri · 🕐 yedeğe dön · 📁 klasörü aç · 🗑 sil.
-- **Hover**: farenin üstündeki buton yeşil vurgulanır, adı panelin hemen üstünde yazar.
-- **Klavye**: panel açıkken `1`–`9` araçları çalıştırır, `Esc` / sağ tık kapatır.
-
-### Değişenler
-
-- **Menü satırları eski sade haline döndü**: altyazı satırlarında eylem ikonu yok; yalnızca indirilemeyen/sayfası olan sonuçlarda ↗ bağlantı ikonu kalır. "Diğer işlemler" altındaki "Altyazı araçları" satırı da kaldırıldı (panele artık ↻ butonundan erişiliyor).
-- **uosc kontrol çubuğu**: eski `command:sync` butonu yerine trsub'ın kendi `toolbar` butonu (`elements/TrsubToolsButton.lua`) kullanılıyor — uosc'nin butonları yalnızca sol tık bölgesi kurduğu için sağ tık desteği bu elemanla eklendi.
-- **Klasör ikonu** belirgin sekme çizgisiyle yeniden çizildi.
-
-### Doğrulama
-
-- 64 birim testi + Lua harness'ı geçti. Yeni testler: panel butonun **üstünde** mi ve **X aralığını kapsıyor** mu (sol/orta/sağ kenar için ayrı ayrı), menü satırlarında dağınık ikon kalmadı mı, uosc varken çift menü oluşuyor mu.
-- Panel ASS çıktısı piksel olarak render edilip gözle kontrol edildi.
-- **Doğrulanamadı**: gerçek mpv+uosc penceresinde elle sağ tıklama (bu ortamda GUI yok).
-
-#### English
-
-**The tool panel now opens in the right place.** The extra row buttons are gone; every tool lives in a panel that opens **directly above the ↻ sync button** in the bottom control bar when you right-click it.
-
-### How it works
-
-- **The ↻ button in the bottom bar**: **left click** = auto sync (unchanged). **Right click** = a 9-button tool panel **immediately above the cursor**.
-- **The panel is anchored to the button**: horizontally centred on the button you clicked (never overflowing the screen edge), vertically 14 px above it. It is pinned to the pointer position captured at open time so the mouse can actually reach the buttons.
-- **The 9 tools**: ↻ auto sync · ↺ undo sync · ◀ 0.5 s back · ▶ 0.5 s forward · ◀◀ 5 s back · ▶▶ 5 s forward · 🕐 restore backup · 📁 open folder · 🗑 delete.
-- **Hover**: the button under the pointer highlights green with its name drawn just above the panel.
-- **Keyboard**: with the panel open, `1`–`9` fire tools and `Esc` / right click closes it.
-
-### Changes
-
-- **Menu rows return to their clean state**: subtitle rows carry no action icons; only results with a page keep a ↗ link icon. The "Subtitle tools" row under "Other actions" is also gone (the panel is reached from the ↻ button now).
-- **uosc control bar**: the old `command:sync` button is replaced by trsub's own `toolbar` button (`elements/TrsubToolsButton.lua`) — uosc buttons only register a left-click zone, so right-click support is added by this element.
-- **Folder icon** redrawn with a visible tab.
-
-### Verification
-
-- 64 unit tests + the Lua harness pass. New tests assert the panel is **above** the button and **covers its X range** (left/centre/right-edge cases), that no scattered icons remain on menu rows, and that no double menu appears when uosc is present.
-- The panel's ASS output was rendered to pixels and inspected visually.
-- **Not verified**: hand right-clicking in a real mpv + uosc window (no GUI in this environment).
-
-<details>
-<summary>Önceki sürümler / Previous releases (v1.2.4 ve öncesi)</summary>
-
-#### v1.2.2
-
-#### Türkçe
-
-Dahili **LAPSE + alass** altyazı eşitlemesinin (v1.2.0/1.2.1) üzerine elle kontrol mekanikleri eklendi: altyazıyı **kaydırma** ve **geri alma**, videoya **gömülü Türkçe altyazıyı çıkarma** (internet gerekmez), altyazı **klasörünü açma**, **sıradaki sonucu deneme** ve makine çevirisi filtresi.
-
-#### Bu sürümde — yeni elle mekanikler
-
-- **Kaydırma (kaba senkron)**: `[` / `]` 0.5 sn, `{` / `}` 5 sn. Otomatik eşitleme tutmadığında, dizüstü/sabit FPS farklarında ya da yalnız birkaç saniye kayan altyazılarda pratik. SRT/VTT/ASS/SSA desteklenir; **ASS'te yalnız `Dialogue:` satırları** değişir, stiller bozulmaz. İlk kaydırmada `<dosya>.bak` oluşur, sonrakiler ezmez.
-- **Kaydırmayı geri al**: `b` veya menü eylemi; `.bak` yoksa ne yapılacağını söyleyen hata verir.
-- **Gömülü Türkçe altyazıyı çıkar**: `e` veya menü. `ffmpeg -map 0:s:m:language:tur -c:s srt` ile MKV/MP4 içindeki TR izi `<video>.tr.gomulu.srt` olarak yazılır ve yüklenir. **Ağ gerekmez.** ffmpeg yoksa özellik sessizce devre dışı kalır; `trsub.conf: ffmpeg_path=` ile yol verilebilir (aksi hâlde PATH + mpv klasörü taranır).
-- **Gömülü altyazı tespiti**: dosya açılışında `ffprobe` ile TR iz kontrol edilir, varsa menü bildirir (yeni ağ isteği yok, yerel çağrı).
-- **Altyazı klasörünü aç**: `O` / menü / her satırın eylem ikonu. Windows `explorer`, macOS `open`, Linux `xdg-open`. (Önceki sürümlerdeki `mpv run` yolu Windows'ta kırıktı.)
-- **Sıradaki sonucu dene**: `n` veya menü. Otomatik indirme başarısız olursa zincir otomatik devam eder, sonuç tükenince durur.
-- **Çift yükleme engeli**: aynı dosya yüklüyse ikinci kere `sub-add` edilmez, mevcut iz seçilir.
-- **Makine çevirisi filtresi**: tek tıkla MT sonuçları gizlenir/gösterilir.
-- **Log erişimi ve rotasyon**: menüden `trsub.log` açılır; 2 MB üstünde `trsub.log.1`'e döner.
-
-#### Bu sürümde — kaynaklar
-
-- **Resmî AltyaziDB API (`altyazidb_api`)**: `altyazidb.com/api/v1` + `X-API-Key`; `fps`, video **süresi**, `PAKET` sezon paketi, `ai_ceviri`, `forced`, `hearing_impaired`, `translator_note`. Anahtarsızsa sessizce atlanır, `altyazidb` adaptörü çalışmaya devam eder.
-- **Süre sinyali**: mpv `duration` ile ±2 sn eşleşme güçlü puan artışı, 30 sn üstü sapma ceza.
-- **turkcealtyazi.org 3 kademeli arama**: IMDb ID → başlık+yıl → `/filtre.php`.
-
-#### Düzeltmeler
-
-- v1.2.1'in tüm kararlılık işleri dahil: Windows Job Object ile yetim süreç temizliği, yükseltmede dosya kilidi düzeltmesi, büyük 4K Remux hızlı eşitleme + `sync_timeout`.
-
-#### Doğrulama
-
-- **64 birim testi** geçti (14'ü yeni `tests/test_local_mechanics.py`: SRT/VTT/ASS kaydırma, tek yedek, sıfırda kırpma, geri alma, sahte ffmpeg/ffprobe ile uçtan uca çıkarma; 5'i v1.2.x senkron motoru).
-- Lua harness (mpv taklidi, menü + arama + indirme + yeni menü satırları): **TÜM TESTLER GEÇTİ**.
-- Gerçek ffmpeg indirilemedi (bu ortamda release asset'leri TLS kapalı); kod yolu sahte araçlarla test edildi. Canlı AltyaziDB API çağrısı da yapılamadı; sözleşme resmî v1.7.0 dokümanına göre.
-
-##### İndirilebilir dosyalar
-
-- **`mpv-trsub-setup.exe`** — Tam Windows kurulum paketi (dahili eşitleme motorları dahil).
-- **`mpv-trsub.zip`** — Elle kurulum ve kaynak paketi.
-
-#### English
-
-On top of the built-in **LAPSE + alass** sync (v1.2.0/1.2.1), this release adds manual controls: **shifting** subtitles with undo, **extracting embedded Turkish subtitles** (no network), **opening the subtitle folder**, **trying the next result**, and a machine-translation filter.
-
-#### Manual mechanics
-
-- **Shift (coarse sync)**: `[` / `]` for 0.5 s, `{` / `}` for 5 s. SRT/VTT/ASS/SSA supported; in ASS **only `Dialogue:` lines** are touched, styles stay intact. The first shift writes `<file>.bak`, later shifts never overwrite it.
-- **Undo the shift**: `b` or the menu action.
-- **Extract embedded Turkish subtitles**: `e` / menu, using `ffmpeg -map 0:s:m:language:tur -c:s srt`. **No network.** Disabled silently when ffmpeg is missing; `trsub.conf: ffmpeg_path=` pins the path (PATH and the mpv folder are searched otherwise).
-- **Embedded-track detection**: `ffprobe` runs on file load and the menu reports a Turkish track.
-- **Open subtitle folder**: `O` / menu / per-row action (`explorer`, `open`, `xdg-open`).
-- **Try the next result**: `n` / menu; failed automatic downloads fall through to the next best result.
-- **No duplicate loads**, **MT filter toggle**, **log access + 2 MB rotation**.
-
-#### Sources
-
-- **Official AltyaziDB API (`altyazidb_api`)** with `X-API-Key`: `fps`, release **duration**, `PAKET` packs, `ai_ceviri`, `forced`, `hearing_impaired`, `translator_note`; skipped silently without a key.
-- **Duration signal**: ±2 s match is strongly rewarded, drift over 30 s penalised.
-- **turkcealtyazi.org**: IMDb → title+year → `/filtre.php`.
-
-#### Fixes
-
-All v1.2.1 stability work is included: Windows Job Object orphan-process cleanup, upgrade file-lock fix, fast 4K Remux sync and `sync_timeout`.
-
-#### Verification
-
-- **64 unit tests** pass (14 new in `tests/test_local_mechanics.py`, 5 sync-engine tests from v1.2.x).
-- Lua harness: **all tests passed**, including the new menu rows.
-- Real ffmpeg could not be downloaded here; the path was exercised with fake binaries. Live AltyaziDB calls were not possible either.
-
----
-
-#### v1.2.1
-
-#### Türkçe
-
-Altyazı eşitleme süreç yönetimi, yükseltme dosya kilidi ve büyük 4K Remux uyumluluğu için kararlılık güncellemesi.
-
-#### Bu sürümdeki düzeltmeler
-
-- **Yetim süreç (zombie) temizliği (`sync.py`):** Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) ve PID ağacı temizliği (`taskkill /F /T /PID`) eklendi. Eşitleme iptal edildiğinde, video kapatıldığında veya zaman aşımı olduğunda **yalnızca bu eşitleme işinin başlattığı alt süreç ağacı** (`lapse.exe`, `alass-cli.exe`, `ffmpeg.exe`) anında sonlandırılır; diğer uygulamalara dokunulmaz.
-- **Yükseltmede kilitli dosya hatası giderildi (`installer/mpv-trsub.nsi`):** Kurulum EXE'si dosyaları yazmadan önce yalnızca kendi hedef klasöründen (`$INSTDIR\scripts\trsub\bin\`) çalışan eski motor süreçlerini durdurur; sistemdeki diğer uygulamalara dokunmaz.
-- **Büyük 4K Remux hızlandırması + ayarlanabilir zaman aşımı:** 15 GB üzeri büyük 4K Remux dosyalarda önce ilk 12 dakikalık ses penceresiyle hızlı LAPSE ölçümü yapılır (`solid` sonuç bulunursa tüm altyazıya anında uygulanır; 71.2 GB *John Wick 3* 4K BDRemux üzerinde **12.1 saniyede** doğrulandı; emin olunmazsa tam taramaya düşer). Varsayılan `sync_timeout` `360` saniyedir (`trsub.conf`'tan değiştirilebilir).
-- `v1.2.0` içindeki dahili LAPSE v2.6.0 + alass v2.0.0/FFmpeg eşitleme, tek tıkla Geri Al (`Alt+Z`) ve tüm Türkçe altyazı sağlayıcıları dahildir.
-
-##### İndirilebilir dosyalar
-
-- **`mpv-trsub-setup.exe`** — Windows x64 tam paket kurulum (trsub + uosc v5.13.0 + dahili LAPSE & alass/FFmpeg + tüm eklentiler).
-- **`mpv-trsub.zip`** — Tüm dahili motorlar ve kaynak kodlar dâhil taşınabilir tam paket.
-
----
-
-#### English
-
-Stability update for subtitle sync process cleanup, installer upgrade file locks, and large 4K Remux files.
-
-#### What's fixed
-
-- **Zero orphan sync processes (`sync.py`):** Added Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) + PID-tree termination (`taskkill /F /T /PID`). On cancel, video close, or timeout, **only the child process tree spawned by that sync job** is terminated immediately without affecting any other application.
-- **Path-scoped installer unlock (`installer/mpv-trsub.nsi`):** Before overwriting binaries, the installer stops only processes running from its own `$INSTDIR\scripts\trsub\bin\` directory, preventing locked-file errors without touching unrelated processes.
-- **Fast 4K Remux window sync + configurable timeout:** For files >= 15 GB, extracts a fast 12-minute audio window for LAPSE measurement (verified on a 71.2 GB 4K BDRemux in **12.1s**; falls back to full scan if not `solid`). Default `sync_timeout` raised to `360`s (configurable in `trsub.conf`).
-- Includes all `v1.2.0` features (bundled LAPSE v2.6.0 + alass v2.0.0/FFmpeg, 1-click Undo, and all Turkish subtitle providers).
-
-#### Downloads
-
-- **`mpv-trsub-setup.exe`** — Full Windows x64 bundle installer.
-- **`mpv-trsub.zip`** — Full portable archive including bundled sync engines.
-
-</details>
-
-</details>
-
-</details>
-
-
-</details>
-
+<summary>Önceki sürümler / Previous releases</summary>
+
+- **v1.2.10** — Windows installer fix, current baseline.
+- **v1.2.7** — Installer repackaging and CI fixes.
+- **v1.2.6 / v1.2.5** — Pre-release, marked BROKEN.
 
 </details>

@@ -237,7 +237,7 @@ def build_runtime(fake):
         remove_key_binding=remove_key_binding, osd_message=osd_message, add_timeout=add_timeout,
         add_periodic_timer=add_periodic_timer, create_osd_overlay=create_osd_overlay,
         register_script_message=register_script_message, abort_async_command=lambda h: None,
-        get_script_directory=lambda: MPV_SCRIPT_DIR,
+        get_script_directory=lambda: SCRIPT_DIR,
         # v2: main.lua istek dosyası adını mp.get_time() ile türetiyor (write_req_file)
         get_time=lambda: time.monotonic(),
     )
@@ -296,8 +296,9 @@ def verify_uosc_loader():
 
 
 def main():
-    verify_uosc_loader()
-    print("✓ scripts/uosc.lua loads the bundled uosc main and sets its Lua module path")
+    assert os.path.isfile(os.path.join(MPV_SCRIPT_DIR, "uosc", "main.lua")), "scripts/uosc/main.lua eksik"
+    assert not os.path.exists(os.path.join(MPV_SCRIPT_DIR, "trsub.lua")), "scripts/trsub.lua gerçek mpv'de mp.get_script_directory()=nil yüzünden patlar"
+    assert not os.path.exists(os.path.join(MPV_SCRIPT_DIR, "uosc.lua")), "scripts/uosc.lua gerçek mpv'de mp.get_script_directory()=nil yüzünden patlar"
     tmp = tempfile.mkdtemp(prefix="trsub_h_")
     conf_home = os.path.join(tmp, "mpv.net")
     os.makedirs(os.path.join(conf_home, "script-opts"))
@@ -326,9 +327,9 @@ def main():
     }
     fake = FakeMpv(conf_home, props)
     L = build_runtime(fake)
-    src = open(os.path.join(MPV_SCRIPT_DIR, "trsub.lua"), encoding="utf-8").read()
+    src = open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read()
     L.execute(src)
-    print("✓ scripts/trsub.lua loader'ı main.lua'yı yükledi; kısayollar:", sorted(fake.bindings.keys()))
+    print("✓ scripts/trsub/main.lua yüklendi; kısayollar:", sorted(fake.bindings.keys()))
 
     print("\n== file-loaded ==")
     for fn in fake.events.get("file-loaded", []):
@@ -408,6 +409,8 @@ def main():
     settings = next(item for item in uosc_menu["items"] if item.get("title") == "Ağ / API ayarları")
     subdl = next(item for item in settings["items"] if item.get("value") == "cfg_subdl")
     assert subdl.get("actions", [{}])[0].get("name") == "open_site"
+    anizium_setting = next(item for item in settings["items"] if item.get("value") == "cfg_anizium")
+    assert "Anizium" in anizium_setting.get("title", "") and anizium_setting.get("actions", [{}])[0].get("name") == "open_site"
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual", "action": "open_search"}))
     search_cmd = fake.commands[-1]
     search_menu = json.loads(search_cmd[3])

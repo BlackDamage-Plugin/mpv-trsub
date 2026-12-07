@@ -19,6 +19,8 @@ ALL = [
     "altyazidb",
     "opensubtitles",
     "turkcealtyazi",
+    "yifysubtitles",
+    "gestdown",
     "anizium",
     "subdl",
     "subsource",

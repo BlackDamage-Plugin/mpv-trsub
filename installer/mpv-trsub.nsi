@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.0.3"
+  !define VERSION "1.1.2"
 !endif
 
 !define PRODUCT "mpv-trsub"
@@ -32,9 +32,9 @@ VIAddVersionKey "LegalCopyright" "See bundled third-party notices"
 !insertmacro MUI_LANGUAGE "Turkish"
 
 Section "trsub + uosc + mpv.net tam paket" SEC_TRSUB
-  ; 1) trsub Türkçe altyazı eklentisi
-  SetOutPath "$INSTDIR\scripts"
-  File "..\scripts\trsub.lua"
+  ; 1) trsub Türkçe altyazı eklentisi (mpv scripts/trsub/main.lua'yı doğrudan yükler)
+  Delete "$INSTDIR\scripts\trsub.lua"
+  Delete "$INSTDIR\scripts\uosc.lua"
   SetOutPath "$INSTDIR\scripts\trsub"
   File /r "..\scripts\trsub\*.*"
 

@@ -17,7 +17,11 @@ class ProviderRegistryTests(unittest.TestCase):
     def test_registry_contains_only_current_adapters(self):
         self.assertEqual(
             providers.ALL,
-            ["cache", "altyazidb", "opensubtitles", "turkcealtyazi", "anizium", "subdl", "subsource", "subtitlecat"],
+            [
+                "cache", "altyazidb", "opensubtitles", "turkcealtyazi",
+                "yifysubtitles", "gestdown", "anizium",
+                "subdl", "subsource", "subtitlecat",
+            ],
         )
         for retired in ("anisub", "planetdp", "onsraman", "podnapisi"):
             self.assertNotIn(retired, providers.ALL)

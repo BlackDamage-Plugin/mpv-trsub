@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.1.2)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -13,6 +13,10 @@ TR Altyazı  Ballerina (2025)  · sonuçlar
     ...  eşleşen sürümler
 ▸ OpenSubtitles (anahtarsız v3)
     ...  eşleşen sonuçlar
+▸ YIFY Subtitles (filmler)
+    ...  Türkçe altyazılar
+▸ Gestdown (diziler)
+    ...  Türkçe altyazılar
 ▸ Anizium (anime altyazısı · user-session gerekir)
     ...  Türkçe altyazı dosyaları
 ▸ SubDL (API anahtarı gerekebilir)
@@ -30,6 +34,8 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 |---|---|---|
 | **AltyaziDB** | bu API entegrasyonunda hayır | Film, dizi ve anime; paketlerden doğru bölüm seçimi |
 | **turkcealtyazi.org** | hayır | Bazı ağlarda DNS/erişim engeli olabilir; DoH/proxy denenebilir |
+| **YIFY Subtitles** | hayır | Filmler için Türkçe altyazı araması |
+| **Gestdown / Addic7ed** | hayır | Dizilerde bölüm altyazısı araması |
 | **Anizium** | evet, x.anizium.co `user-session` | Yalnız anime altyazısı; kaynak cevabındaki altyazı URL'lerini işler, video akışını/indirmez; VTT → SRT, ASS/SSA korunur |
 | **OpenSubtitles v3** | hayır | Anahtarsız arama; kişisel anahtarla REST v1 seçilebilir |
 | **SubDL** | evet, ücretsiz ([anahtar](https://subdl.com/panel/api)) | Anahtar yoksa ayarlardan ekle; 401/erişim durumu gerçek yanıta göre gösterilir |
@@ -47,12 +53,12 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 1. **Python 3** kur: <https://www.python.org/downloads/> → kurulumda **"Add python.exe to PATH"** işaretle. (pip paketi gerekmez.)
 2. **7-Zip** kur (RAR'lı altyazılar için): <https://7-zip.org> — WinRAR varsa o da olur.
 3. **Tek tık EXE:** Başarılı Windows CI çalışması `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` üretir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
-   Manuel kopyada hem `scripts\trsub.lua` hem `scripts\trsub` klasörünü `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy.
+   Manuel kurulumda `scripts\trsub` klasörünü (içindeki `main.lua` ile birlikte) `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy. Eski `scripts\trsub.lua` / `scripts\uosc.lua` shim dosyalarını kullanma; gerçek mpv bunları otomatik yüklerken çakışabilir.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
 4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
 5. mpv.net'i yeniden başlatıp bir film aç. Hata/servis durumları menüde görünür kalır; çözülebilir ayarlar aynı menüden yapılır.
 
-Linux/macOS (mpv): `scripts/trsub.lua` ve `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. RAR için `unrar` veya `7z`.
+Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. Eski tek dosyalı shim'leri (`scripts/trsub.lua`, `scripts/uosc.lua`) kullanma. RAR için `unrar` veya `7z`.
 
 ## Kullanım
 
@@ -137,9 +143,8 @@ def download(http, item, cfg):
 ## Dosyalar
 
 ```
-scripts/trsub.lua                       trsub mpv auto-load shim (gerekli)
-scripts/uosc.lua                        uosc mpv auto-load shim
-scripts/trsub/main.lua                 mpv tarafı: olaylar, paralel arama, menü, indirme, sub-add
+scripts/trsub/main.lua                 mpv tarafı: klasör tabanlı otomatik yükleyici ve menü
+scripts/uosc/main.lua                  uosc klasör tabanlı otomatik yükleyici
 scripts/trsub/backend/trsub.py         Python giriş noktası (mpv modu + komut satırı + selftest)
 scripts/trsub/backend/core.py          HTTP, dosya adı çözümleme, puanlama, arşiv açma, kaydetme
 scripts/trsub/backend/providers/*.py   her site için ayrı modül

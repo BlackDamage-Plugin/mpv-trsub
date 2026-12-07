@@ -2,7 +2,7 @@
 trsub — mpv / mpv.net için otomatik Türkçe altyazı bulucu
 ===========================================================
 Dosya açıldığında etkin Türkçe altyazı kaynaklarını (AltyaziDB, TürkçeAltyazı,
-Anizium, OpenSubtitles, SubDL, SubSource, SubtitleCat + yerel paket önbelleği) paralel
+OpenSubtitles, SubDL, SubSource, SubtitleCat + yerel paket önbelleği) paralel
 tarar, sonuçları siteye göre gruplanmış bir menüde listeler; Enter ile indirir, videonun
 yanına <dosya>.tr.srt olarak kaydeder ve anında yükler.
 
@@ -31,16 +31,17 @@ local o = {
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
     -- siteler (virgülle; sıra = menü sırası)
-    providers = "cache,altyazidb,opensubtitles,turkcealtyazi,anizium,subdl,subsource,subtitlecat",
+    providers = "cache,altyazidb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat",
     machine_translations = true,   -- makine çevirilerini de listele (SubtitleCat, SubDL AI)
     max_results_per_provider = 15,
-    -- API anahtarları (ücretsiz)
+    -- API anahtarları / oturumlar
     subdl_api_key = "",            -- https://subdl.com/panel/api
     subsource_api_key = "",        -- kişisel anahtar: https://subsource.net/api-docs
-    anizium_session = "",          -- kullanıcı oturumu: x.anizium.co user-session başlığı
     opensubtitles_api_key = "",    -- https://www.opensubtitles.com/consumers
     opensubtitles_username = "",
     opensubtitles_password = "",
+    anizium_session = "",          -- x.anizium.co user-session (yalnızca anime altyazı)
+    anizium_profile = "",
     -- ağ
     proxy = "",                    -- örn. http://127.0.0.1:8080 (HTTP proxy)
     dns_over_https = "cloudflare", -- cloudflare / google / off; işletim sistemi DNS'ine dokunmadan DoH
@@ -184,15 +185,16 @@ local S = {
 local PY = nil
 local LABELS = {
     cache = "Yerel paket önbelleği", altyazidb = "AltyaziDB", turkcealtyazi = "TürkçeAltyazı",
-    anizium = "Anizium (anime altyazısı)", subdl = "SubDL", subsource = "SubSource (deneysel)",
-    opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
+    yifysubtitles = "YIFY Subtitles", gestdown = "Gestdown (Addic7ed)", anizium = "Anizium",
+    subdl = "SubDL", subsource = "SubSource (deneysel)", opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
 }
 
 local ACTIVE_PROVIDERS = {
     cache = true, altyazidb = true, opensubtitles = true, turkcealtyazi = true,
-    anizium = true, subdl = true, subsource = true, subtitlecat = true,
+    yifysubtitles = true, gestdown = true, anizium = true,
+    subdl = true, subsource = true, subtitlecat = true,
 }
-local DEFAULT_PROVIDERS = { "cache", "altyazidb", "opensubtitles", "turkcealtyazi", "anizium", "subdl", "subsource", "subtitlecat" }
+local DEFAULT_PROVIDERS = { "cache", "altyazidb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat" }
 local function enabled_providers()
     local out, seen = {}, {}
     for _, name in ipairs(split(o.providers, ",")) do
@@ -210,10 +212,11 @@ local function backend_config()
     return {
         subdl_api_key = o.subdl_api_key,
         subsource_api_key = o.subsource_api_key,
-        anizium_session = o.anizium_session,
         opensubtitles_api_key = o.opensubtitles_api_key,
         opensubtitles_username = o.opensubtitles_username,
         opensubtitles_password = o.opensubtitles_password,
+        anizium_session = o.anizium_session,
+        anizium_profile = o.anizium_profile,
         proxy = o.proxy,
         dns_over_https = o.dns_over_https,
         http_timeout = o.http_timeout,
@@ -345,7 +348,7 @@ local function validate_and_save(name, value, label)
             osd("DNS seçeneği cloudflare, google veya off olmalı", 5)
             return
         end
-    elseif name:match("_api_key$") or name == "anizium_session" then
+    elseif name:match("_api_key$") or name == "anizium_session" or name == "anizium_profile" then
         value = tostring(value):gsub("^%s+", ""):gsub("%s+$", "")
     elseif name == "proxy" then
         value = tostring(value):gsub("^%s+", ""):gsub("%s+$", "")
@@ -405,7 +408,7 @@ local function prompt_setting(name, prompt, label)
     if not input then return end
     input.get({
         prompt = prompt .. " (Enter: kaydet, Esc: vazgeç): ",
-        default_text = name:match("_api_key$") and "" or tostring(o[name] or ""),
+        default_text = (name:match("_api_key$") or name == "anizium_session") and "" or tostring(o[name] or ""),
         submit = function(value)
             input.terminate()
             validate_and_save(name, value, label)
@@ -417,9 +420,11 @@ local PROVIDER_SITES = {
     altyazidb = "https://altyazidb.online",
     opensubtitles = "https://www.opensubtitles.com",
     turkcealtyazi = "https://turkcealtyazi.org",
+    yifysubtitles = "https://yifysubtitles.ch",
+    gestdown = "https://www.addic7ed.com",
+    anizium = "https://x.anizium.co",
     subdl = "https://subdl.com/panel/api",
     subsource = "https://subsource.net/api-docs",
-    anizium = "https://x.anizium.co",
     subtitlecat = "https://www.subtitlecat.com",
 }
 
@@ -431,8 +436,8 @@ local function provider_action(provider, result)
         prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı (subdl.com/panel/api)", "SubDL API anahtarı")
     elseif provider == "subsource" and (not tostring(o.subsource_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı")
-    elseif provider == "anizium" and (not tostring(o.anizium_session or ""):match("%S") or low:find("user-session", 1, true) or low:find("oturum", 1, true)) then
-        prompt_setting("anizium_session", "Anizium user-session (x.anizium.co — yalnızca anime altyazısı)", "Anizium oturumu")
+    elseif provider == "anizium" and (not tostring(o.anizium_session or ""):match("%S") or low:find("oturum", 1, true) or low:find("401", 1, true)) then
+        prompt_setting("anizium_session", "Anizium user-session (x.anizium.co — yalnızca anime altyazı)", "Anizium oturumu")
     elseif provider == "opensubtitles" and (not tostring(o.opensubtitles_api_key or ""):match("%S") or low:find("401", 1, true) or low:find("api anahtarı", 1, true)) then
         prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (opsiyonel — boşsa v3 anahtarsız)", "OpenSubtitles API anahtarı")
     elseif low:find("dns", 1, true) or low:find("name or service", 1, true) then

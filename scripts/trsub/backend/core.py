@@ -987,6 +987,47 @@ def _find_tool(names, extra_paths=()):
     return None
 
 
+def find_ffmpeg(cfg=None):
+    """ffmpeg'i bul: trsub.conf ffmpeg_path → PATH → yaygın Windows/mpv kurulum yerleri.
+
+    mpv'nin yanında gelen ffmpeg.exe'yi de dener; böylece kullanıcı elle PATH
+    düzenlemek zorunda kalmaz.
+    """
+    cfg = cfg or {}
+    explicit = (cfg.get("ffmpeg_path") or "").strip()
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    cands = []
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    la = os.environ.get("LOCALAPPDATA", "")
+    if la:
+        cands += [os.path.join(la, "Microsoft", "WinGet", "Links", "ffmpeg.exe")]
+    # backend mpv'nin altında çalışır: <mpv dizini>/scripts/trsub/backend → 3 üst dizin
+    here = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if os.path.isdir(here):
+        cands.append(os.path.join(here, "ffmpeg.exe"))
+        cands.append(os.path.join(here, "ffmpeg", "bin", "ffmpeg.exe"))
+    cands += [os.path.join(pf, "ffmpeg", "bin", "ffmpeg.exe"),
+              "C:\\ffmpeg\\bin\\ffmpeg.exe"]
+    return _find_tool(["ffmpeg", "ffmpeg.exe"], cands)
+
+
+def find_ffprobe(cfg=None):
+    cfg = cfg or {}
+    explicit = (cfg.get("ffmpeg_path") or "").strip()
+    if explicit:
+        d = os.path.dirname(explicit)
+        probe = os.path.join(d, "ffprobe.exe" if explicit.lower().endswith(".exe") else "ffprobe")
+        if os.path.isfile(probe):
+            return probe
+    ff = find_ffmpeg(cfg)
+    if ff:
+        probe = os.path.join(os.path.dirname(ff), "ffprobe.exe" if ff.lower().endswith(".exe") else "ffprobe")
+        if os.path.isfile(probe):
+            return probe
+    return _find_tool(["ffprobe", "ffprobe.exe"])
+
+
 def archive_tools():
     """Kullanılabilir arşiv araçları (öncelik sırasıyla)."""
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")

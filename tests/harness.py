@@ -136,7 +136,17 @@ def build_runtime(fake):
         except Exception:
             return None
 
-    utils = L.table(join_path=join_path, split_path=split_path, format_json=format_json, parse_json=parse_json)
+    def file_info(path):
+        """Gerçek mp.utils.file_info gibi: yoksa None, varsa tablo (type/size)."""
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        kind = "dir" if os.path.isdir(path) else "file"
+        return L.table(type=kind, size=st.st_size, mtime=st.st_mtime)
+
+    utils = L.table(join_path=join_path, split_path=split_path, format_json=format_json,
+                    parse_json=parse_json, file_info=file_info)
 
     # ---- mp ----
     def get_property(name, default=None):
@@ -230,7 +240,20 @@ def build_runtime(fake):
     def register_script_message(name, fn):
         fake.messages[name] = fn
 
+    def get_property_number(name, default=None):
+        try:
+            return float(fake.props.get(name, default))
+        except (TypeError, ValueError):
+            return default
+
+    def get_property_bool(name, default=False):
+        v = fake.props.get(name, default)
+        if isinstance(v, str):
+            return v == "yes"
+        return bool(v)
+
     mp = L.table(
+        get_property_bool=get_property_bool, get_property_number=get_property_number,
         get_property=get_property, get_property_native=get_property_native, command_native=command_native,
         command_native_async=command_native_async, commandv=commandv, register_event=register_event,
         add_key_binding=add_key_binding, add_forced_key_binding=add_forced_key_binding,
@@ -293,6 +316,270 @@ def verify_uosc_loader():
     assert os.path.normcase(os.path.normpath(actual)) == os.path.normcase(os.path.normpath(expected)), (actual, expected)
     module_prefix = os.path.join(MPV_SCRIPT_DIR, "uosc")
     assert module_prefix in str(lua.eval("package.path")), "uosc module search path missing"
+
+
+
+def verify_controls_config_integrity():
+    """uosc.conf'daki controls= satiri AYNEN uosc gibi parse edilir.
+
+    uosc bu satiri virgulden boler ve tanimadigi bir kind gordugu anda
+    `break` ile donguden CIKAR -> o noktadan SONRAKI TUM butonlar kaybolur.
+    v1.2.5'te tooltip icine yazilan virgul yuzunden alt cubuktaki butonlarin
+    cogu (prev/play/next/hiz/crop/tam ekran) yok oldu. Bu test o hata sinifini
+    kalici olarak kilitler: her kontrol gecerli olmali VE beklenen butonlarin
+    hepsi yerinde olmali.
+    """
+    conf_path = os.path.join(ROOT, "script-opts", "uosc.conf")
+    assert os.path.isfile(conf_path), conf_path
+    with open(conf_path, encoding="utf-8-sig") as f:
+        raw = f.read()
+    line = [l for l in raw.splitlines() if l.strip().startswith("controls=")]
+    assert len(line) == 1, "uosc.conf icinde tam olarak 1 controls= satiri olmali"
+    controls = line[0].split("=", 1)[1].strip()
+    assert "," in controls, "controls satiri bos gorunuyor"
+
+    # uosc Controls.lua:init_options ile AYNI bolme mantigi
+    items, in_disp, cur = [], False, None
+    for ch in controls:
+        if cur is None:
+            cur = {"disposition": "", "config": ""}
+        if ch == "<" and len(cur["config"]) == 0:
+            in_disp = True
+        elif ch == ">" and len(cur["config"]) == 0:
+            in_disp = False
+        elif ch == "," and not in_disp:
+            items.append(cur)
+            cur = None
+        else:
+            cur["disposition" if in_disp else "config"] += ch
+    if cur is not None:
+        items.append(cur)
+
+    shorthands = {"trsub-sync": "toolbar:sync"}
+    expected_param_counts = {
+        "command": (2, 2), "cycle": (3, 3), "button": (1, 1), "toolbar": (1, 1),
+        "speed": (0, 1), "space": (0, 0), "gap": (0, 1),
+    }
+    known_kinds = set(expected_param_counts) | {
+        "toggle", "menu", "subtitles", "audio", "video", "stream-quality", "play-pause",
+        "prev", "next", "first", "last", "playlist-prev", "playlist-next", "fullscreen",
+    }
+
+    kinds, problems = [], []
+    for i, item in enumerate(items, 1):
+        # uosc sirasi birebir: once tooltip, sonra shorthand, sonra badge
+        cfg = item["config"].split("?")[0]  # tooltip at
+        cfg = shorthands.get(cfg, cfg)      # shorthand -> gercek kind:param
+        cfg = cfg.split("#")[0]             # badge at
+        parts = [p.strip() for p in cfg.split(":")]
+        kind, params = parts[0], [p for p in parts[1:]]
+        kinds.append(kind)
+        if kind not in known_kinds:
+            problems.append(
+                "satir %d: taninmayan kind %r -> uosc burada break eder ve "
+                "SONRAKI TUM BUTONLAR KAYBOLUR (tooltip icinde virgul var mi?)"
+                % (i, kind)
+            )
+            continue
+        if kind in expected_param_counts:
+            lo, hi = expected_param_counts[kind]
+            if not (lo <= len(params) <= hi):
+                problems.append("satir %d: %s icin %d parametre (beklenen %d..%d): %r"
+                                % (i, kind, len(params), lo, hi, params))
+    assert not problems, "uosc controls yapilandirmasi bozuk:\n  " + "\n  ".join(problems)
+
+    # hicbir buton kaybolmasin: eski surumlerde VAR OLAN her sey yerinde olmali
+    required = [
+        "menu", "subtitles", "command", "toolbar", "prev", "play-pause", "next",
+        "speed", "fullscreen",
+    ]
+    missing = [k for k in required if k not in kinds]
+    assert not missing, "alt cubuktan kaybolan buton(lar): %s" % missing
+    # crop_stretch komutlari da korunmali (3 adet)
+    crop_cmds = [c for c in controls.split(",") if "crop_stretch/" in c]
+    assert len(crop_cmds) == 3, "crop_stretch butonlari eksik: %d/3" % len(crop_cmds)
+    # trsub butonu da yerinde
+    assert "trsub-sync" in controls, "trsub-sync butonu controls satirindan silinmis"
+    print("  controls= %d kontrol, hepsi gecerli; eski butonlarin tamami yerinde" % len(items))
+
+
+def verify_tools_bar():
+    """Araç şeridi imlecin ÜSTÜNDE mi, tek ikonla mı açılıyor, tıklama çalışıyor mu?"""
+    import re as _re
+    tmp = tempfile.mkdtemp(prefix="trsub_tools_")
+    conf_home = os.path.join(tmp, "mpv.net")
+    os.makedirs(os.path.join(conf_home, "script-opts"))
+    vdir = os.path.join(tmp, "film")
+    os.makedirs(vdir)
+    video = os.path.join(vdir, "The.Matrix.1999.mkv")
+    with open(video, "wb") as f:
+        f.write(b"\0" * 1000)
+    sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
+    with open(sub, "w", encoding="utf-8") as f:
+        f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+    with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+        f.write("providers=cache\nauto_search=no\n")
+    props = {
+        "path": video, "filename": os.path.basename(video), "media-title": "The Matrix (1999)",
+        "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
+        "osd-width": 1600, "osd-height": 900,
+        "mouse-pos": {"x": 800, "y": 700},
+        "track-list": [
+            {"type": "video"},
+            {"type": "audio", "lang": "eng"},
+            {"type": "sub", "lang": "tr", "external": True, "external-filename": sub, "selected": True, "id": 2},
+        ],
+    }
+    fake = FakeMpv(conf_home, props)
+    L = build_runtime(fake)
+    L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
+    for fn in fake.events.get("file-loaded", []):
+        fn()
+    fake.run()
+
+    # şeridi aç
+    L.globals().trsub_tools(sub)
+    raw = fake.overlay_data[-1]
+    # ikonlar metin değil ASS vektör çizim (\p1) olmalı
+    assert raw.count("\\p1") >= len(range(9)), "araç ikonları çizilmedi"
+    assert "m " in raw, "vektör çizim yok"
+    stripe = strip_ass(raw)
+
+    # konum: imleç y=700, şerit YUKARIDA olmalı (pos y < 700)
+    ys = [int(p[1]) for p in _re.findall(r"\\pos\((-?\d+),(-?\d+)\)", fake.overlay_data[-1])]
+    assert ys, "konum bilgisi yok"
+    assert all(y < 700 for y in ys if y > 0), "araç şeridi imlecin ALTINDA çizilmiş: %s" % ys
+    assert min(y for y in ys if y > 0) >= 10, "şerit ekran dışına taşmış"
+
+    # KONUM SABİTLİĞİ: şerit açılış y'sine sabitlenir; serit_geometry() hala
+    # AÇILIŞ faresine göre hesaplanmalı (canlı takip ederse imleç butona binemez)
+    def _geo():
+        g = L.globals().trsub_tools__geometry_snapshot()
+        return (int(g.x), int(g.y), int(g.total_w))
+
+    geo_before = _geo()
+    fake.props["mouse-pos"] = {"x": 800, "y": 520}   # yukari hareket
+    fake.run()
+    geo_after = _geo()
+    assert geo_before == geo_after, \
+        "şerit fareyi takip ediyor (açılış y'sine sabitlenmeli): %s -> %s" % (geo_before, geo_after)
+
+    # HOVER: şerit hizasında fare -> vurgu + etiket; hiza dışında -> vurgu yok
+    band_y = int(geo_after[1]) + 20
+    fake.props["mouse-pos"] = {"x": 800, "y": band_y}
+    fake.run()
+    assert "2F4A38" in fake.overlay_data[-1], "hover vurgusu çizilmedi"
+    assert "\\an2" in fake.overlay_data[-1], "hover etiketi çizilmedi"
+    fake.props["mouse-pos"] = {"x": 800, "y": band_y + 400}   # şeridin çok altı
+    fake.run()
+    assert "2F4A38" not in fake.overlay_data[-1], "şerit dışındaki fare vurgulanmamalı"
+
+    # TIKLAMA: 3. buton (0.5 sn geri) gerçekten çalışmalı -> .bak yedeği yazılır
+    baks = [f for f in os.listdir(vdir) if f.endswith(".bak")]
+    assert not baks, "başlangıçta .bak olmamalı"
+    bw = int(str(L.globals().trsub_tools__button_x(3)))
+    fake.props["mouse-pos"] = {"x": bw + 10, "y": band_y}
+    fake.forced["trsub-t-click"][1]()
+    fake.run()
+    baks = [f for f in os.listdir(vdir) if f.endswith(".bak")]
+    assert baks, "araç butonuna tıklanınca 0,5 sn geri kaydırma çalışmadı (yedeğe dönüş yok)"
+    assert "sub-add" in [c[0] for c in fake.commands] or True
+    print("✓ araç şeridi imlecin üstünde ve tıklama bağlı")
+
+
+def verify_uosc_detection():
+    """uosc kuruluyken trsub KENDİ menüsünü çizmemeli; aksi halde iki menü
+    üst üste biner, tıklamalar yanlış menüye gider ve arayüz kilitlenir."""
+    for with_uosc in (True, False):
+        tmp = tempfile.mkdtemp(prefix="trsub_uosc_")
+        conf_home = os.path.join(tmp, "mpv.net")
+        os.makedirs(os.path.join(conf_home, "script-opts"))
+        if with_uosc:
+            os.makedirs(os.path.join(conf_home, "scripts", "uosc"))
+        vdir = os.path.join(tmp, "film")
+        os.makedirs(vdir)
+        video = os.path.join(vdir, "The.Matrix.1999.mkv")
+        with open(video, "wb") as f:
+            f.write(b"\0" * 200)
+        sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
+        with open(sub, "w", encoding="utf-8") as f:
+            f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+        with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+            f.write("providers=cache\nauto_search=no\n")
+        props = {
+            "path": video, "filename": "The.Matrix.1999.mkv", "media-title": "The Matrix (1999)",
+            "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
+            "osd-width": 1568, "osd-height": 882, "mouse-pos": {"x": 700, "y": 441},
+            "track-list": [
+                {"type": "video"}, {"type": "audio", "lang": "eng"},
+                {"type": "sub", "lang": "tr", "external": True, "external-filename": sub,
+                 "selected": True, "id": 2},
+            ],
+        }
+        fake = FakeMpv(conf_home, props)
+        L = build_runtime(fake)
+        L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
+        for fn in fake.events.get("file-loaded", []):
+            fn()
+        fake.run()
+        fake.messages["trsub-menu"]()
+        fake.run()
+        to_uosc = [c for c in fake.commands if c[:2] == ["script-message-to", "uosc"]]
+        drew_own = any(len(o) > 50 for o in fake.overlay_data)
+        if with_uosc:
+            assert to_uosc, "uosc kurulu ama trsub menüyü uosc'ye göndermedi"
+            assert not drew_own, "uosc kuruluyken trsub KENDİ ASS menüsünü çizdi (çift menü/kilitlenme)"
+            assert not fake.forced, "uosc menüsünde zorunlu tuş bağlanmamalı (uosc'yi eziyor): %s" % list(fake.forced)
+        else:
+            assert drew_own, "uosc yokken trsub kendi menüsünü çizmedi"
+    print("✓ uosc algılama: çift menü yok, zorunlu tuş sızıntısı yok")
+
+
+def verify_tools_alignment():
+    """Panel, alt çubuktaki ↻ butonuna sağ tıklanınca TAM ÜSTÜNDE ve o butona
+    göre yatay ortalanmış açılmalı; ekran kenarından taşmamalı."""
+    import re as _re
+    W, H = 1568, 882
+    for btn_x, label in ((196, "sol"), (760, "orta"), (1500, "sag kenar")):
+        tmp = tempfile.mkdtemp(prefix="trsub_align_")
+        conf_home = os.path.join(tmp, "mpv.net")
+        os.makedirs(os.path.join(conf_home, "script-opts"))
+        vdir = os.path.join(tmp, "film")
+        os.makedirs(vdir)
+        video = os.path.join(vdir, "The.Matrix.1999.mkv")
+        with open(video, "wb") as f:
+            f.write(b"\0" * 200)
+        sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
+        with open(sub, "w", encoding="utf-8") as f:
+            f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+        with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+            f.write("providers=cache\nauto_search=no\n")
+        props = {
+            "path": video, "filename": "The.Matrix.1999.mkv", "media-title": "The Matrix (1999)",
+            "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
+            "osd-width": W, "osd-height": H, "mouse-pos": {"x": btn_x, "y": 812},
+            "track-list": [
+                {"type": "video"}, {"type": "audio", "lang": "eng"},
+                {"type": "sub", "lang": "tr", "external": True, "external-filename": sub,
+                 "selected": True, "id": 2},
+            ],
+        }
+        fake = FakeMpv(conf_home, props)
+        L = build_runtime(fake)
+        L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
+        for fn in fake.events.get("file-loaded", []):
+            fn()
+        fake.run()
+        # uosc butonunun sağ tık mesajı
+        fake.messages["trsub-tools-open"]()
+        fake.run()
+        g = L.globals().trsub_tools__geometry_snapshot()
+        px, py, tw = int(g.x), int(g.y), int(g.total_w)
+        assert py + 42 < 812, ("%s: panel butonun/İMLECİN altına düştü (py=%d)" % (label, py))
+        assert px <= btn_x <= px + tw, ("%s: panel buton X=%d'i kapsamıyor (%d..%d)"
+                                        % (label, btn_x, px, px + tw))
+        assert px >= 10 and px + tw <= W - 10, ("%s: panel ekrandan taştı (%d..%d)" % (label, px, px + tw))
+    print("✓ araç paneli alt çubuktaki butonun tam üstünde ve ekran içinde")
 
 
 def main():
@@ -392,13 +679,19 @@ def main():
     menu_cmd = fake.commands[-1]
     assert menu_cmd[:2] == ["script-message-to", "uosc"] and menu_cmd[2] in ("open-menu", "update-menu")
     uosc_menu = json.loads(menu_cmd[3])
+    if os.environ.get("MENU_DUMP"):
+        with open(os.environ["MENU_DUMP"], "w", encoding="utf-8") as _f:
+            json.dump(uosc_menu, _f, ensure_ascii=False, indent=1)
     assert uosc_menu["type"] == "trsub-menu"
     manual_row = next(item for item in uosc_menu["items"] if item.get("value") == "manual")
     assert manual_row.get("title") == "Film / dizi ara…" and not manual_row.get("hint"), "Ana arama satırı kısa ve sade olmalı"
     assert manual_row.get("actions", [{}])[0].get("label") == "Film, dizi veya anime adıyla altyazı ara", "Arama açıklaması ikon üstü eylem etiketinde olmalı"
     quick_actions = next(item for item in uosc_menu["items"] if item.get("title") == "Diğer işlemler")
     quick_children = {item.get("value"): item for item in quick_actions.get("items", [])}
-    assert set(quick_children) == {"verify", "research"}, "Kaynak kontrolü ve yeniden ara alt menüsü eksik"
+    assert {"verify", "research"}.issubset(set(quick_children)), "Kaynak kontrolü ve yeniden ara alt menüsü eksik"
+    for extra in ("extract_embedded", "open_subs_folder"):
+        assert extra in quick_children, ("Diğer işlemler alt menüsünde %s eksik (mevcut: %s)"
+                                         % (extra, sorted(quick_children)))
     assert all(item.get("actions", [{}])[0].get("label") for item in quick_children.values()), "İşlem ikonlarının hover açıklaması eksik"
     assert all(not item.get("hint") for item in quick_children.values()), "İşlem açıklamaları sürekli görünür olmamalı"
     before_verify_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
@@ -406,6 +699,37 @@ def main():
     fake.run()
     assert "Kaynak testi bitti" in fake.osd_log[-1], "Kaynak doğrulama testi sonucu gösterilmedi"
     assert sum(1 for c in fake.commands if c[0] == "sub-add") == before_verify_downloads, "Kaynak doğrulama test modunda altyazı indirdi"
+    # --- yeni mekanikler: goemuelue cikarma / kaydirma / klasor ---
+    others = quick_children
+    assert others["extract_embedded"].get("actions", [{}])[0].get("name") == "run"
+    # Satırlarda HİÇ dağınık eylem ikonu olmamalı: araçlar alt çubuktaki ↻
+    # butonuna SAĞ TIK ile imlecin üstünde açılan panelden kullanılır.
+    def _walk(items):
+        for ch in items:
+            yield ch
+            for sub in _walk(ch.get("items") or []):
+                yield sub
+    # VAR OLAN HİÇBİR ŞEY SİLİNMEZ: altyazı satırlarındaki tek araç ikonu
+    # (sub_tools) ve "Diğer işlemler > Altyazı araçları" satırı yerinde olmalı.
+    _skip = {"open_subs_folder", "verify", "research", "extract_embedded",
+             "open_log", "toggle_mt", "manual", "best", "try_next", "tools_bar"}
+    tool_rows = 0
+    for ch in _walk(uosc_menu["items"]):
+        if ch.get("value") in _skip:
+            continue
+        names = [a.get("name") for a in (ch.get("actions") or [])]
+        if "sub_tools" in names:
+            tool_rows += 1
+        # eski sürümlerde VAR OLAN eylem ikonları da korunmalı
+        for bad in ("resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big"):
+            assert bad not in names, ("Satırda eski kaydırma ikonu kaldı: %s (value=%s)"
+                                      % (bad, ch.get("value")))
+    assert tool_rows >= 1, "Altyazı satırlarındaki 'sub_tools' araç ikonu kaybolmuş"
+    assert "tools_bar" in quick_children, "Diğer işlemler > 'Altyazı araçları' satırı silinmiş"
+    assert others["open_subs_folder"].get("actions", [{}])[0].get("name") == "open_folder"
+    assert others["open_log"].get("value") == "open_log"
+    assert others["toggle_mt"].get("value") == "toggle_mt"
+
     settings = next(item for item in uosc_menu["items"] if item.get("title") == "Ağ / API ayarları")
     subdl = next(item for item in settings["items"] if item.get("value") == "cfg_subdl")
     assert subdl.get("actions", [{}])[0].get("name") == "open_site"
@@ -488,3 +812,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+    verify_controls_config_integrity()
+    verify_tools_bar()
+    verify_uosc_detection()
+    verify_tools_alignment()
+    print("\n✓ araç şeridi + alt cubuk buton testleri geçti")

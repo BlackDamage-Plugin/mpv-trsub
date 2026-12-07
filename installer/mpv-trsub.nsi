@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.2.1"
+  !define VERSION "1.2.9"
 !endif
 
 !define PRODUCT "mpv-trsub"
@@ -59,6 +59,12 @@ trsub_config_exists:
   CopyFiles /SILENT "$INSTDIR\script-opts\uosc.conf" "$INSTDIR\script-opts\uosc.conf.bak"
 uosc_conf_install:
   File "..\script-opts\uosc.conf"
+
+  ; 2b) thumbfast: mpv.net gomulu mpv alt surec baslatamadigi icin hata
+  ;     iletisi cikiyordu; varsayilan olarak kapali gelir (thumbfast=no)
+  IfFileExists "$INSTDIR\script-opts\thumbfast.conf" thumbfast_config_exists
+  File "..\script-opts\thumbfast.conf"
+thumbfast_config_exists:
 
   ; 3) Oynatıcı yardımcı eklentileri (siyah bar kırpma/ekran uzatma, thumbfast, autoload vb.)
   SetOutPath "$INSTDIR\scripts"

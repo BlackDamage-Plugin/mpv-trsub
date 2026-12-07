@@ -15,14 +15,14 @@ class InstallerManifestTests(unittest.TestCase):
             normalized = source.replace("\\", "/")
             if "*" in normalized:
                 prefix = normalized.split("*", 1)[0].rstrip("/")
-                self.assertTrue((ROOT / prefix).exists(), "Missing NSIS source directory: {}".format(source))
+                self.assertTrue((SCRIPT.parent / prefix).resolve().exists(), "Missing NSIS source directory: {}".format(source))
             else:
-                self.assertTrue((ROOT / normalized).is_file(), "Missing NSIS source file: {}".format(source))
+                self.assertTrue((SCRIPT.parent / normalized).resolve().is_file(), "Missing NSIS source file: {}".format(source))
 
     def test_default_installer_preserves_user_config_on_uninstall(self):
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('InstallDir "$APPDATA\\mpv.net"', text)
-        self.assertIn('File "scripts\\trsub.lua"', text)
+        self.assertIn('File "..\\scripts\\trsub.lua"', text)
         self.assertIn('IfFileExists "$INSTDIR\\script-opts\\trsub.conf" trsub_config_exists', text)
         self.assertNotIn('Delete "$INSTDIR\\script-opts\\trsub.conf"', text)
         self.assertIn('RMDir /r "$INSTDIR\\scripts\\trsub"', text)

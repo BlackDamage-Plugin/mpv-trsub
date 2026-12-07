@@ -8,7 +8,7 @@ Unicode true
 !define PRODUCT "mpv-trsub"
 Name "${PRODUCT}"
 Caption "mpv-trsub Kurulumu"
-OutFile "dist\mpv-trsub-setup.exe"
+OutFile "..\dist\mpv-trsub-setup.exe"
 InstallDir "$APPDATA\mpv.net"
 InstallDirRegKey HKCU "Software\mpv-trsub" "InstallDir"
 RequestExecutionLevel user
@@ -33,20 +33,20 @@ VIAddVersionKey "LegalCopyright" "See bundled third-party notices"
 
 Section "trsub Türkçe altyazı eklentisi" SEC_TRSUB
   SetOutPath "$INSTDIR\scripts"
-  File "scripts\trsub.lua"
+  File "..\scripts\trsub.lua"
   SetOutPath "$INSTDIR\scripts\trsub"
-  File /r "scripts\trsub\*.*"
+  File /r "..\scripts\trsub\*.*"
 
   SetOutPath "$INSTDIR\script-opts"
   IfFileExists "$INSTDIR\script-opts\trsub.conf" trsub_config_exists
-  File "script-opts\trsub.conf"
+  File "..\script-opts\trsub.conf"
 trsub_config_exists:
 
   SetOutPath "$INSTDIR\trsub-docs"
-  File "README.md"
-  File "THIRD_PARTY_NOTICES.md"
+  File "..\README.md"
+  File "..\THIRD_PARTY_NOTICES.md"
   SetOutPath "$INSTDIR\trsub-docs\licenses"
-  File "licenses\uosc-LGPL.txt"
+  File "..\licenses\uosc-LGPL.txt"
 
   WriteUninstaller "$INSTDIR\uninstall-mpv-trsub.exe"
   WriteRegStr HKCU "Software\mpv-trsub" "InstallDir" "$INSTDIR"

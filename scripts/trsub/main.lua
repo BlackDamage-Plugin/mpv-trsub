@@ -139,6 +139,10 @@ end
 -- ---------------------------------------------------------------------------
 local SCRIPT_NAME = (mp.get_script_name and mp.get_script_name()) or "trsub"
 local UOSC_ACTIVE = false
+if utils.file_info then
+    local uosc_dir = utils.join_path(utils.join_path(CONF_HOME, "scripts"), "uosc")
+    if utils.file_info(uosc_dir) then UOSC_ACTIVE = true end
+end
 mp.register_script_message("uosc-version", function(ver)
     UOSC_ACTIVE = true
     dbg("uosc algılandı: v" .. tostring(ver))

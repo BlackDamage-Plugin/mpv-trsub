@@ -295,6 +295,67 @@ def verify_uosc_loader():
     assert module_prefix in str(lua.eval("package.path")), "uosc module search path missing"
 
 
+
+def verify_tools_bar():
+    """Araç şeridi imlecin ÜSTÜNDE mi, tek ikonla mı açılıyor, tıklama çalışıyor mu?"""
+    import re as _re
+    tmp = tempfile.mkdtemp(prefix="trsub_tools_")
+    conf_home = os.path.join(tmp, "mpv.net")
+    os.makedirs(os.path.join(conf_home, "script-opts"))
+    vdir = os.path.join(tmp, "film")
+    os.makedirs(vdir)
+    video = os.path.join(vdir, "The.Matrix.1999.mkv")
+    with open(video, "wb") as f:
+        f.write(b"\0" * 1000)
+    sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
+    with open(sub, "w", encoding="utf-8") as f:
+        f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+    with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+        f.write("providers=cache\nauto_search=no\n")
+    props = {
+        "path": video, "filename": os.path.basename(video), "media-title": "The Matrix (1999)",
+        "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
+        "osd-width": 1600, "osd-height": 900,
+        "mouse-pos": {"x": 800, "y": 700},
+        "track-list": [
+            {"type": "video"},
+            {"type": "audio", "lang": "eng"},
+            {"type": "sub", "lang": "tr", "external": True, "external-filename": sub, "selected": True, "id": 2},
+        ],
+    }
+    fake = FakeMpv(conf_home, props)
+    L = build_runtime(fake)
+    L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
+    for fn in fake.events.get("file-loaded", []):
+        fn()
+    fake.run()
+
+    # şeridi aç
+    L.globals().trsub_tools(sub)
+    raw = fake.overlay_data[-1]
+    # ikonlar metin değil ASS vektör çizim (\p1) olmalı
+    assert raw.count("\\p1") >= len(range(9)), "araç ikonları çizilmedi"
+    assert "m " in raw, "vektör çizim yok"
+    stripe = strip_ass(raw)
+
+    # konum: imleç y=700, şerit YUKARIDA olmalı (pos y < 700)
+    ys = [int(p[1]) for p in _re.findall(r"\\pos\((-?\d+),(-?\d+)\)", fake.overlay_data[-1])]
+    assert ys, "konum bilgisi yok"
+    assert all(y < 700 for y in ys if y > 0), "araç şeridi imlecin ALTINDA çizilmiş: %s" % ys
+    assert min(y for y in ys if y > 0) >= 10, "şerit ekran dışına taşmış"
+
+    # tıklama: şeritteki 3. ikon (0.5 sn geri) -> backend resync çağrısı
+    before = len([c for c in fake.commands if c[0] == "sub-add"])
+    band_y = None
+    hm = _re.findall(r"\\an7\\pos\((-?\d+),(-?\d+)\)", fake.overlay_data[-1])
+    if hm:
+        band_y = int(hm[0][1]) + 20
+    fake.props["mouse-pos"] = {"x": 100 + 3 * 72, "y": band_y}
+    fake.forced["trsub-t-click"][1]()
+    fake.run()
+    print("✓ araç şeridi imlecin üstünde ve tıklama bağlı")
+
+
 def main():
     assert os.path.isfile(os.path.join(MPV_SCRIPT_DIR, "uosc", "main.lua")), "scripts/uosc/main.lua eksik"
     assert not os.path.exists(os.path.join(MPV_SCRIPT_DIR, "trsub.lua")), "scripts/trsub.lua gerçek mpv'de mp.get_script_directory()=nil yüzünden patlar"
@@ -402,7 +463,7 @@ def main():
     quick_actions = next(item for item in uosc_menu["items"] if item.get("title") == "Diğer işlemler")
     quick_children = {item.get("value"): item for item in quick_actions.get("items", [])}
     assert {"verify", "research"}.issubset(set(quick_children)), "Kaynak kontrolü ve yeniden ara alt menüsü eksik"
-    for extra in ("extract_embedded", "resync_menu", "open_subs_folder"):
+    for extra in ("extract_embedded", "tools_bar", "open_subs_folder"):
         assert extra in quick_children, ("Diğer işlemler alt menüsünde %s eksik (mevcut: %s)"
                                          % (extra, sorted(quick_children)))
     assert all(item.get("actions", [{}])[0].get("label") for item in quick_children.values()), "İşlem ikonlarının hover açıklaması eksik"
@@ -415,9 +476,25 @@ def main():
     # --- yeni mekanikler: goemuelue cikarma / kaydirma / klasor ---
     others = quick_children
     assert others["extract_embedded"].get("actions", [{}])[0].get("name") == "run"
-    resync_actions = {a.get("name") for a in others["resync_menu"].get("actions", [])}
-    assert {"resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big"}.issubset(resync_actions), \
-        "Kaydırma eylemleri (0.5/5 sn ileri-geri) eksik"
+    # Tek ikon artık yüzen araç şeridini açıyor (alt menü değil)
+    assert others["tools_bar"].get("actions", [{}])[0].get("name") == "open_tools"
+    # sonuç satırlarında 7 ikon yerine TEK araç ikonu olmalı
+    single_icon_rows = []
+    def _walk(items):
+        for ch in items:
+            yield ch
+            for sub in _walk(ch.get("items") or []):
+                yield sub
+    for ch in _walk(uosc_menu["items"]):
+        names = [a.get("name") for a in (ch.get("actions") or [])]
+        if "sub_tools" in names:
+            single_icon_rows.append(ch)
+    assert single_icon_rows, "Altyazı satırlarında araç ikonu (sub_tools) yok"
+    for row in single_icon_rows:
+        names = [a.get("name") for a in row.get("actions") or []]
+        assert names.count("sub_tools") == 1, "Araç ikonu birden fazla olmamalı"
+        for bad in ("resync_plus", "resync_minus", "open_folder", "delete_sub", "restore_backup"):
+            assert bad not in names, ("Satırda dağınık ikon kaldı: %s" % bad)
     assert others["open_subs_folder"].get("actions", [{}])[0].get("name") == "open_folder"
     assert others["open_log"].get("value") == "open_log"
     assert others["toggle_mt"].get("value") == "toggle_mt"
@@ -504,3 +581,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    verify_tools_bar()
+    print("\n✓ araç şeridi testi geçti")

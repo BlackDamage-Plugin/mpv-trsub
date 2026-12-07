@@ -29,10 +29,11 @@ if HERE not in sys.path:
 import core  # noqa: E402
 from core import (Http, ProviderError, SkipProvider, parse_media, score_item, extract_archive,  # noqa: E402
                   pick_subtitle_files, write_subtitle, decode_subtitle, dir_writable, ensure_dir,
-                  safe_name, episode_in_name, log, archive_tools, sniff, SUB_EXTS)
+                  safe_name, episode_in_name, log, archive_tools, sniff, SUB_EXTS,
+                  _find_tool, _run_quiet, find_ffmpeg, find_ffprobe)
 import providers  # noqa: E402
 
-VERSION = "1.1.5"
+VERSION = "1.2.2"
 
 # Windows'ta stdout'u UTF-8'e zorla (Lua tarafı UTF-8 bekler)
 for _s in (sys.stdout, sys.stderr):
@@ -247,16 +248,239 @@ def cmd_sync(req):
     )
 
 
-HANDLERS = {"search": cmd_search, "download": cmd_download, "parse": cmd_parse,
-            "providers": cmd_providers, "set_option": cmd_set_option, "sync": cmd_sync}
-
-
 def handle(req):
     cmd = (req.get("cmd") or "").lower()
     fn = HANDLERS.get(cmd)
     if not fn:
         return {"ok": False, "error": "bilinmeyen komut: %s" % cmd}
     return fn(req)
+
+
+def cmd_restore_backup(req):
+    """Resync ile oluşan .bak dosyasını geri yükler (kaydırmayı geri al)."""
+    path = os.path.abspath(str(req.get("path") or ""))
+    bak = path + ".bak"
+    try:
+        if not os.path.isfile(path) or not os.path.isfile(bak):
+            return {"ok": False, "error": "yedek dosya yok (.bak)"}
+        with open(bak, "rb") as f:
+            data = f.read()
+        with open(path, "wb") as f:
+            f.write(data)
+        return {"ok": True, "path": path, "restored_from": bak}
+    except Exception as e:
+        return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:160])}
+
+
+def cmd_set_machine(req):
+    """Altyazıdosyasındaki mevcut Türkçe altyazıları listeler; 'makine çevirisi' işaretlileri döndürür.
+
+    Bu komut ağ kullanmaz: diskteki .srt/.ass dosyalarını açar ve sözlük taramasıyla
+    ("çeviri kokusu" — aşırı düzenli cümleler, İngilizce kalıntı) kabaca puanlar.
+    Amaç yanlış altyazıyı silmek değil, kullanıcıya bilgi vermek.
+    """
+    path = os.path.abspath(str(req.get("path") or ""))
+    if not path or not os.path.isfile(path):
+        return {"ok": False, "error": "dosya bulunamadı"}
+    try:
+        with open(path, "rb") as f:
+            text = decode_subtitle(f.read())
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:160]}
+    body = re.sub(r"<[^>]+>", "", text)
+    words = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]+", body)
+    if not words:
+        return {"ok": True, "words": 0, "tur": 0.0}
+    tur_chars = len(re.findall(r"[çğıöşüÇĞİÖŞÜ]", body))
+    tur_stop = len(re.findall(r"(?i)\b(ve|bir|bu|da|de|için|ama|çok|daha|ne|ki|olan|olarak)\b", body))
+    english = len(re.findall(r"(?i)\b(the|and|you|that|this|with|have|what|your|from)\b", body))
+    return {"ok": True, "words": len(words), "tur_chars": tur_chars,
+            "tur_stop": tur_stop, "english": english,
+            "verdict": "muhtemelen Türkçe" if (tur_chars > 0 or tur_stop > 2) else "Türkçe olmayabilir"}
+
+
+def _srt_time(sec, sep=","):
+    ms = int(round(max(0.0, sec) * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s_, ms = divmod(ms, 1000)
+    return "%02d:%02d:%02d%s%03d" % (h, m, s_, sep, ms)
+
+
+# Sıra numarası ve girinti korunur; yalnız zaman damgaları değişir.
+_SRT_CUE = re.compile(
+    r"^([ \t]*)(\d+[ \t]*\n[ \t]*)?"
+    r"(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})[ \t]*-->[ \t]*"
+    r"(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})",
+    re.M)
+
+
+def _sub_to_seconds(ts):
+    h, m, rest = ts.split(":")
+    s_, _, ms = rest.replace(",", ".").partition(".")
+    return int(h) * 3600 + int(m) * 60 + float(s_ + ("." + ms if ms else ""))
+
+
+def cmd_resync(req):
+    """Altyazı dosyasındaki tüm zaman damgalarını delta kadar kaydırır.
+
+    delta > 0 → altyazı geç geliyor (ileri al)   delta < 0 → erken geliyor (geri al)
+    Desteğe göre kaynak: SRT/VTT yeniden yazılır, ASS/SSA yalnız 'Dialogue:' satırları.
+    Orijinal her zaman .bak olarak korunur.
+    """
+    path = os.path.abspath(str(req.get("path") or ""))
+    try:
+        delta = float(req.get("delta") or 0)
+    except Exception:
+        return {"ok": False, "error": "geçersiz kaydırma değeri"}
+    if not path or not os.path.isfile(path):
+        return {"ok": False, "error": "altyazı dosyası bulunamadı"}
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in SUB_EXTS:
+        return {"ok": False, "error": "desteklenmeyen altyazı türü: %s" % ext}
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        text = decode_subtitle(raw)
+        shifted = 0
+
+        def _clamp(t):
+            return max(0.0, t + delta)
+
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        if ext in (".srt", ".vtt", ".sub"):
+            def repl(m):
+                try:
+                    a = _clamp(_sub_to_seconds(m.group(3)))
+                    b = _clamp(_sub_to_seconds(m.group(4)))
+                except Exception:
+                    return m.group(0)
+                return "%s%s%s --> %s" % (m.group(1), m.group(2) or "",
+                                          _srt_time(a), _srt_time(b))
+
+            if ext == ".vtt":
+                _orig = repl
+                def repl(m, _o=_orig):  # WebVTT: virgül değil nokta
+                    return _o(m).replace(",", ".")
+            new_text, shifted = _SRT_CUE.subn(repl, text)
+        else:  # .ass / .ssa
+            out_lines = []
+            for line in text.splitlines():
+                m = re.match(r"^(Dialogue:\s*[^,]*,)(\s*)(\d+):(\d{2}):(\d{2})\.(\d{1,2})(,)(\d+):(\d{2}):(\d{2})\.(\d{1,2})(.*)$",
+                             line)
+                if not m:
+                    out_lines.append(line)
+                    continue
+                def fmt(h, mi, se, cs):
+                    total = _clamp(int(h) * 3600 + int(mi) * 60 + int(se) + int(cs) / 100.0)
+                    hh = int(total // 3600)
+                    mm = int((total % 3600) // 60)
+                    ss = int(total % 60)
+                    cc = int(round((total - int(total)) * 100))
+                    if cc >= 100:
+                        cc = 99
+                    return "%d:%02d:%02d.%02d" % (hh, mm, ss, cc)
+                try:
+                    a = fmt(m.group(3), m.group(4), m.group(5), m.group(6))
+                    b = fmt(m.group(8), m.group(9), m.group(10), m.group(11))
+                except Exception:
+                    out_lines.append(line)
+                    continue
+                out_lines.append("%s%s,%s%s" % (m.group(1), a, b, m.group(12)))
+                shifted += 1
+            new_text = "\n".join(out_lines) + ("\n" if text.endswith("\n") else "")
+
+        if not shifted:
+            return {"ok": False, "error": "dosyada zaman damgası bulunamadı (bozuk altyazı?)"}
+        bak = path + ".bak"
+        if not os.path.exists(bak):
+            with open(bak, "wb") as f:
+                f.write(raw)
+        with open(path, "w", encoding="utf-8-sig", newline="\n") as f:
+            f.write(new_text.replace("\r\n", "\n"))
+        return {"ok": True, "path": path, "backup": bak, "shifted": shifted, "delta": delta}
+    except Exception as e:
+        log("".join(traceback.format_exception(type(e), e, e.__traceback__)))
+        return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:160])}
+
+
+def cmd_probe_subs(req):
+    """Video dosyasındaki gömülü altyazı izlerini listeler (ffprobe)."""
+    path = str(req.get("path") or "")
+    cfg = dict(req.get("config") or {})
+    ffprobe = find_ffprobe(cfg)
+    if not path or not os.path.isfile(path) or not ffprobe:
+        return {"ok": True, "tracks": [], "ffmpeg": bool(find_ffmpeg(cfg)),
+                "note": "ffprobe yok" if not ffprobe else "dosya yok"}
+    try:
+        p = _run_quiet([ffprobe, "-v", "quiet", "-print_format", "json", "-show_streams",
+                        "-select_streams", "s", path], timeout=30)
+        data = json.loads(p.stdout or b"{}")
+    except Exception as e:
+        return {"ok": False, "tracks": [], "error": str(e)[:160], "ffmpeg": bool(find_ffmpeg(cfg))}
+    tracks = []
+    for st in data.get("streams") or []:
+        tags = st.get("tags") or {}
+        lang = (tags.get("language") or "").lower()
+        tracks.append({
+            "index": st.get("index"),
+            "codec": st.get("codec_name") or "",
+            "lang": lang,
+            "title": tags.get("title") or tags.get("handler_name") or "",
+            "tr": lang in ("tur", "tr", "turkish") or "türk" in (tags.get("title") or "").lower(),
+        })
+    return {"ok": True, "tracks": tracks, "ffmpeg": bool(find_ffmpeg(cfg))}
+
+
+def cmd_extract_subs(req):
+    """Gömülü Türkçe altyazıyı .srt olarak dışa aktarır (ffmpeg, ağ gerekmez)."""
+    path = os.path.abspath(str(req.get("path") or ""))
+    if not path or not os.path.isfile(path):
+        return {"ok": False, "error": "video dosyası bulunamadı"}
+    cfg = dict(req.get("config") or {})
+    ffmpeg = find_ffmpeg(cfg)
+    if not ffmpeg:
+        return {"ok": False, "error": "ffmpeg bulunamadı — PATH'e ekle veya trsub.conf: ffmpeg_path="}
+    stream_index = req.get("stream_index")
+    dest_dir, _base = _dest_for(req, parse_media(req.get("media") or {}), dict(req.get("config") or {}))
+    tmpdir = tempfile.mkdtemp(prefix="trsub-sub-", suffix="")
+    try:
+        out = os.path.join(tmpdir, "track.srt")
+        args = [ffmpeg, "-v", "error", "-y", "-i", path]
+        if stream_index is not None:
+            args += ["-map", "0:%s" % stream_index]
+        else:
+            args += ["-map", "0:s:m:language:tur"]
+        args += ["-c:s", "srt", out]
+        p = _run_quiet(args, timeout=180)
+        if not os.path.isfile(out) or os.path.getsize(out) == 0:
+            err = decode_subtitle(p.stderr or b"")[:200] or "ffmpeg çıktı üretmedi"
+            if "matches no streams" in err or "does not match" in err:
+                err = "videoda Türkçe gömülü altyazı izi yok"
+            return {"ok": False, "error": err.strip()}
+        with open(out, "rb") as f:
+            data = f.read()
+        base = os.path.splitext(os.path.basename(path))[0]
+        target, created = write_subtitle(data, dest_dir, safe_name(base), tag="gomulu", ext=".srt")
+        return {"ok": True, "path": target, "created": created, "dest_dir": dest_dir,
+                "dest": _srt_destination(target)}
+    except Exception as e:
+        log("".join(traceback.format_exception(type(e), e, e.__traceback__)))
+        return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:180])}
+    finally:
+        try:
+            import shutil as _sh
+            _sh.rmtree(tmpdir, ignore_errors=True)
+        except Exception:
+            pass
+
+
+def _srt_destination(path):
+    """Dosyanın klasörü — 'klasörü aç' için (MPV_ENV notlarıyla uyumlu)."""
+    try:
+        return os.path.dirname(os.path.abspath(path))
+    except Exception:
+        return ""
 
 
 # --------------------------------------------------------------------------
@@ -289,6 +513,12 @@ def _default_cache_dir():
     if os.environ.get("APPDATA"):
         return os.path.join(os.environ["APPDATA"], "mpv.net", "trsub_cache")
     return os.path.expanduser("~/.config/mpv/trsub_cache")
+
+
+HANDLERS = {"search": cmd_search, "download": cmd_download, "parse": cmd_parse,
+            "providers": cmd_providers, "set_option": cmd_set_option, "sync": cmd_sync,
+            "resync": cmd_resync, "probe_subs": cmd_probe_subs, "extract_subs": cmd_extract_subs,
+            "restore_backup": cmd_restore_backup, "check_language": cmd_set_machine}
 
 
 def cli(argv):
@@ -392,6 +622,13 @@ def selftest(cfg):
     print("Yapılandırma: %s" % (cfg.get("_conf_path") or "bulunamadı (varsayılanlar)"))
     tools = archive_tools()
     print("Arşiv araçları: %s" % (", ".join("%s=%s" % t for t in tools) or "YOK — RAR için 7-Zip kur"))
+    _ff = find_ffmpeg(cfg)
+    _ffp = find_ffprobe(cfg)
+    print("ffmpeg: %s | ffprobe: %s%s" % (
+        _ff or "YOK — gömülü altyazı çıkarma devre dışı",
+        _ffp or "YOK",
+        "" if (_ff and _ffp) else "  (mpv klasörüne ffmpeg.exe koy veya trsub.conf: ffmpeg_path=)"))
+    print("AltyaziDB API anahtarı: %s" % ("var" if cfg.get("altyazidb_api_key") else "yok (anahtarsız adaptör kullanılır)"))
     print("SubDL anahtarı: %s | SubSource anahtarı: %s | OpenSubtitles: %s" % (
         "var" if cfg.get("subdl_api_key") else "yok (ücretsiz)",
         "var" if cfg.get("subsource_api_key") else "yok (kişisel anahtar gerekir)",

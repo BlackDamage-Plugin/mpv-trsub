@@ -19,7 +19,7 @@ Bu sandbox'ta dışa açılan TLS yok (yalnız `api.github.com`). Bu yüzden:
 
 ---
 
-## 1. Bizde olanlar (v1.1.5 — bunları tekrar önerme)
+## 1. Bizde olanlar (v1.2.2 — bunları tekrar önerme)
 
 | # | Sağlayıcı | Tür | Anahtar | Not |
 |---|---|---|---|---|

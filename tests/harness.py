@@ -392,13 +392,19 @@ def main():
     menu_cmd = fake.commands[-1]
     assert menu_cmd[:2] == ["script-message-to", "uosc"] and menu_cmd[2] in ("open-menu", "update-menu")
     uosc_menu = json.loads(menu_cmd[3])
+    if os.environ.get("MENU_DUMP"):
+        with open(os.environ["MENU_DUMP"], "w", encoding="utf-8") as _f:
+            json.dump(uosc_menu, _f, ensure_ascii=False, indent=1)
     assert uosc_menu["type"] == "trsub-menu"
     manual_row = next(item for item in uosc_menu["items"] if item.get("value") == "manual")
     assert manual_row.get("title") == "Film / dizi ara…" and not manual_row.get("hint"), "Ana arama satırı kısa ve sade olmalı"
     assert manual_row.get("actions", [{}])[0].get("label") == "Film, dizi veya anime adıyla altyazı ara", "Arama açıklaması ikon üstü eylem etiketinde olmalı"
     quick_actions = next(item for item in uosc_menu["items"] if item.get("title") == "Diğer işlemler")
     quick_children = {item.get("value"): item for item in quick_actions.get("items", [])}
-    assert set(quick_children) == {"verify", "research"}, "Kaynak kontrolü ve yeniden ara alt menüsü eksik"
+    assert {"verify", "research"}.issubset(set(quick_children)), "Kaynak kontrolü ve yeniden ara alt menüsü eksik"
+    for extra in ("extract_embedded", "resync_menu", "open_subs_folder"):
+        assert extra in quick_children, ("Diğer işlemler alt menüsünde %s eksik (mevcut: %s)"
+                                         % (extra, sorted(quick_children)))
     assert all(item.get("actions", [{}])[0].get("label") for item in quick_children.values()), "İşlem ikonlarının hover açıklaması eksik"
     assert all(not item.get("hint") for item in quick_children.values()), "İşlem açıklamaları sürekli görünür olmamalı"
     before_verify_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
@@ -406,6 +412,16 @@ def main():
     fake.run()
     assert "Kaynak testi bitti" in fake.osd_log[-1], "Kaynak doğrulama testi sonucu gösterilmedi"
     assert sum(1 for c in fake.commands if c[0] == "sub-add") == before_verify_downloads, "Kaynak doğrulama test modunda altyazı indirdi"
+    # --- yeni mekanikler: goemuelue cikarma / kaydirma / klasor ---
+    others = quick_children
+    assert others["extract_embedded"].get("actions", [{}])[0].get("name") == "run"
+    resync_actions = {a.get("name") for a in others["resync_menu"].get("actions", [])}
+    assert {"resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big"}.issubset(resync_actions), \
+        "Kaydırma eylemleri (0.5/5 sn ileri-geri) eksik"
+    assert others["open_subs_folder"].get("actions", [{}])[0].get("name") == "open_folder"
+    assert others["open_log"].get("value") == "open_log"
+    assert others["toggle_mt"].get("value") == "toggle_mt"
+
     settings = next(item for item in uosc_menu["items"] if item.get("title") == "Ağ / API ayarları")
     subdl = next(item for item in settings["items"] if item.get("value") == "cfg_subdl")
     assert subdl.get("actions", [{}])[0].get("name") == "open_site"

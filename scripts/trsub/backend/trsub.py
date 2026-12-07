@@ -176,7 +176,7 @@ def cmd_providers(req):
 def cmd_set_option(req):
     """Persist an interactive setup value without rewriting unrelated mpv options."""
     allowed = {"subdl_api_key", "subsource_api_key", "opensubtitles_api_key", "opensubtitles_username",
-               "opensubtitles_password", "proxy", "dns_over_https"}
+               "opensubtitles_password", "anizium_session", "anizium_profile", "proxy", "dns_over_https"}
     name = str(req.get("option") or "")
     value = str(req.get("value") or "")
     path = os.path.abspath(str(req.get("config_path") or ""))
@@ -386,6 +386,9 @@ def selftest(cfg):
         ("altyazidb.online", "https://altyazidb.online/manifest.json"),
         ("opensubtitles-v3.strem.io", "https://opensubtitles-v3.strem.io/manifest.json"),
         ("turkcealtyazi.org", "https://turkcealtyazi.org/"),
+        ("yifysubtitles.ch", "https://yifysubtitles.ch/movie-imdb/tt0468569"),
+        ("api.gestdown.info", "https://api.gestdown.info/shows/search/Severance"),
+        ("api.anizium.co (arama)", "https://api.anizium.co/page/search?value=Frieren"),
         ("subtitlecat.com", "https://www.subtitlecat.com/"),
         ("api.subdl.com", "https://api.subdl.com/api/v1/subtitles?api_key=x&film_name=test"),
         ("api.subsource.net (API key may be required)", "https://api.subsource.net/api/v1/movies/search?searchType=text&q=test&type=movie"),

@@ -31,15 +31,17 @@ local o = {
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
     -- siteler (virgülle; sıra = menü sırası)
-    providers = "cache,altyazidb,opensubtitles,turkcealtyazi,subdl,subsource,subtitlecat",
+    providers = "cache,altyazidb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat",
     machine_translations = true,   -- makine çevirilerini de listele (SubtitleCat, SubDL AI)
     max_results_per_provider = 15,
-    -- API anahtarları (ücretsiz)
+    -- API anahtarları / oturumlar
     subdl_api_key = "",            -- https://subdl.com/panel/api
     subsource_api_key = "",        -- kişisel anahtar: https://subsource.net/api-docs
     opensubtitles_api_key = "",    -- https://www.opensubtitles.com/consumers
     opensubtitles_username = "",
     opensubtitles_password = "",
+    anizium_session = "",          -- x.anizium.co user-session (yalnızca anime altyazı)
+    anizium_profile = "",
     -- ağ
     proxy = "",                    -- örn. http://127.0.0.1:8080 (HTTP proxy)
     dns_over_https = "cloudflare", -- cloudflare / google / off; işletim sistemi DNS'ine dokunmadan DoH
@@ -183,14 +185,16 @@ local S = {
 local PY = nil
 local LABELS = {
     cache = "Yerel paket önbelleği", altyazidb = "AltyaziDB", turkcealtyazi = "TürkçeAltyazı",
+    yifysubtitles = "YIFY Subtitles", gestdown = "Gestdown (Addic7ed)", anizium = "Anizium",
     subdl = "SubDL", subsource = "SubSource (deneysel)", opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
 }
 
 local ACTIVE_PROVIDERS = {
     cache = true, altyazidb = true, opensubtitles = true, turkcealtyazi = true,
+    yifysubtitles = true, gestdown = true, anizium = true,
     subdl = true, subsource = true, subtitlecat = true,
 }
-local DEFAULT_PROVIDERS = { "cache", "altyazidb", "opensubtitles", "turkcealtyazi", "subdl", "subsource", "subtitlecat" }
+local DEFAULT_PROVIDERS = { "cache", "altyazidb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat" }
 local function enabled_providers()
     local out, seen = {}, {}
     for _, name in ipairs(split(o.providers, ",")) do
@@ -211,6 +215,8 @@ local function backend_config()
         opensubtitles_api_key = o.opensubtitles_api_key,
         opensubtitles_username = o.opensubtitles_username,
         opensubtitles_password = o.opensubtitles_password,
+        anizium_session = o.anizium_session,
+        anizium_profile = o.anizium_profile,
         proxy = o.proxy,
         dns_over_https = o.dns_over_https,
         http_timeout = o.http_timeout,
@@ -342,7 +348,7 @@ local function validate_and_save(name, value, label)
             osd("DNS seçeneği cloudflare, google veya off olmalı", 5)
             return
         end
-    elseif name:match("_api_key$") then
+    elseif name:match("_api_key$") or name == "anizium_session" or name == "anizium_profile" then
         value = tostring(value):gsub("^%s+", ""):gsub("%s+$", "")
     elseif name == "proxy" then
         value = tostring(value):gsub("^%s+", ""):gsub("%s+$", "")
@@ -402,7 +408,7 @@ local function prompt_setting(name, prompt, label)
     if not input then return end
     input.get({
         prompt = prompt .. " (Enter: kaydet, Esc: vazgeç): ",
-        default_text = name:match("_api_key$") and "" or tostring(o[name] or ""),
+        default_text = (name:match("_api_key$") or name == "anizium_session") and "" or tostring(o[name] or ""),
         submit = function(value)
             input.terminate()
             validate_and_save(name, value, label)
@@ -414,6 +420,9 @@ local PROVIDER_SITES = {
     altyazidb = "https://altyazidb.online",
     opensubtitles = "https://www.opensubtitles.com",
     turkcealtyazi = "https://turkcealtyazi.org",
+    yifysubtitles = "https://yifysubtitles.ch",
+    gestdown = "https://www.addic7ed.com",
+    anizium = "https://x.anizium.co",
     subdl = "https://subdl.com/panel/api",
     subsource = "https://subsource.net/api-docs",
     subtitlecat = "https://www.subtitlecat.com",
@@ -427,6 +436,8 @@ local function provider_action(provider, result)
         prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı (subdl.com/panel/api)", "SubDL API anahtarı")
     elseif provider == "subsource" and (not tostring(o.subsource_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı")
+    elseif provider == "anizium" and (not tostring(o.anizium_session or ""):match("%S") or low:find("oturum", 1, true) or low:find("401", 1, true)) then
+        prompt_setting("anizium_session", "Anizium user-session (x.anizium.co — yalnızca anime altyazı)", "Anizium oturumu")
     elseif provider == "opensubtitles" and (not tostring(o.opensubtitles_api_key or ""):match("%S") or low:find("401", 1, true) or low:find("api anahtarı", 1, true)) then
         prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (opsiyonel — boşsa v3 anahtarsız)", "OpenSubtitles API anahtarı")
     elseif low:find("dns", 1, true) or low:find("name or service", 1, true) then
@@ -438,6 +449,7 @@ end
 
 _G.trsub_config_subdl = function() prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı", "SubDL API anahtarı") end
 _G.trsub_config_subsource = function() prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı") end
+_G.trsub_config_anizium = function() prompt_setting("anizium_session", "Anizium user-session (x.anizium.co)", "Anizium oturumu") end
 _G.trsub_config_opensubtitles = function() prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (ücretsiz)", "OpenSubtitles API anahtarı") end
 _G.trsub_config_dns = function() prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı") end
 _G.trsub_config_proxy = function() prompt_setting("proxy", "HTTP proxy URL (boş bırakıp Enter ile kaldır)", "HTTP proxy") end
@@ -899,6 +911,7 @@ local function build_uosc_menu()
     local doh_cur = tostring(o.dns_over_https or "cloudflare"):lower()
     local subdl_ok = tostring(o.subdl_api_key or ""):match("%S") ~= nil
     local subsource_ok = tostring(o.subsource_api_key or ""):match("%S") ~= nil
+    local anizium_ok = tostring(o.anizium_session or ""):match("%S") ~= nil
     local os_ok = tostring(o.opensubtitles_api_key or ""):match("%S") ~= nil
     local proxy_cur = tostring(o.proxy or "")
     items[#items + 1] = {
@@ -928,6 +941,16 @@ local function build_uosc_menu()
                 value = "cfg_subsource",
                 keep_open = true,
                 actions = { { name = "open_site", icon = "open_in_new", label = "SubSource API docs sayfasını aç" } },
+            },
+            {
+                title = "Anizium oturumu gir (anime altyazı)",
+                ass_safe_title = "{\\1c&HFF88CC&}Anizium oturumu gir (anime altyazı)",
+                hint = anizium_ok and "girildi · test et" or "user-session gerekir",
+                ass_safe_hint = anizium_ok and "{\\1a&H00&\\1c&H70EE80&}girildi · test et" or "{\\1a&H25&\\1c&H80C8FF&}user-session · tıkla gir",
+                icon = "key",
+                value = "cfg_anizium",
+                keep_open = true,
+                actions = { { name = "open_site", icon = "open_in_new", label = "x.anizium.co sitesini aç" } },
             },
             {
                 title = "OpenSubtitles API anahtarı gir",
@@ -1106,6 +1129,8 @@ local function build_uosc_menu()
                     orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "SubDL API anahtarını gir/değiştir" }
                 elseif p == "subsource" then
                     orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "SubSource API anahtarını gir/değiştir" }
+                elseif p == "anizium" then
+                    orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "Anizium oturumunu (user-session) gir/değiştir" }
                 elseif p == "opensubtitles" then
                     orow.actions[#orow.actions + 1] = { name = "configure_key", icon = "key", label = "OpenSubtitles API anahtarını gir/değiştir" }
                 end
@@ -1396,6 +1421,8 @@ mp.register_script_message("uosc-cb", function(raw)
             if ev.action == "open_site" then open_url("https://subdl.com/panel/api") else _G.trsub_config_subdl() end
         elseif val == "cfg_subsource" then
             if ev.action == "open_site" then open_url("https://subsource.net/api-docs") else _G.trsub_config_subsource() end
+        elseif val == "cfg_anizium" then
+            if ev.action == "open_site" then open_url("https://x.anizium.co") else _G.trsub_config_anizium() end
         elseif val == "cfg_os" then
             if ev.action == "open_site" then open_url("https://www.opensubtitles.com/consumers") else _G.trsub_config_opensubtitles() end
         elseif val == "cfg_proxy" then
@@ -1414,6 +1441,8 @@ mp.register_script_message("uosc-cb", function(raw)
                 _G.trsub_config_subdl()
             elseif ev.action == "configure_key" and info.provider == "subsource" then
                 _G.trsub_config_subsource()
+            elseif ev.action == "configure_key" and info.provider == "anizium" then
+                _G.trsub_config_anizium()
             elseif ev.action == "configure_key" and info.provider == "opensubtitles" then
                 _G.trsub_config_opensubtitles()
             else

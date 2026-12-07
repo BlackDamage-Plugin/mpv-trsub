@@ -807,7 +807,8 @@ def os_hash(path):
 # Sonuç puanlama
 # --------------------------------------------------------------------------
 PROVIDER_BONUS = {
-    "altyazidb": 10, "turkcealtyazi": 8, "subsource": 6, "subdl": 4,
+    "altyazidb": 10, "turkcealtyazi": 8, "anizium": 9, "yifysubtitles": 6,
+    "gestdown": 6, "subsource": 6, "subdl": 4,
     "opensubtitles": 6, "subtitlecat": -2, "cache": 20,
 }
 

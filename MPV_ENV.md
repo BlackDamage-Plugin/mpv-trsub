@@ -1,0 +1,77 @@
+# MPV_ENV — Gerçek mpv.net Çalışma Ortamı ve Geliştirici Kuralları
+
+Bu belge, `mpv-trsub` üzerinde değişiklik yapacak geliştiriciler ve yapay zekâ ajanları (yerel Windows makineye erişimi olmayanlar dâhil) için gerçek `mpv.net` ortamının birebir teknik özetidir.
+
+> **Önemli:** Hedef oynatıcının (`%APPDATA%\mpv.net`) tüm yapılandırma ve eklenti dosyaları — **`uosc v5.13.0` kaynak kodu dâhil** — bu depoda birebir yer alır. `uosc` veya `mpv` davranışını tahmin etmek yerine doğrudan bu depodaki dosyalara bakın.
+
+---
+
+## 1. Kurulu Sürümler (Doğrulanmış)
+
+| Bileşen | Sürüm / Konum |
+|---|---|
+| **İşletim Sistemi** | Windows (PowerShell 5.1) |
+| **Oynatıcı** | `mpv.net 7.1.2.0+96afc62165b5a1df186fc79c58813f37061ace9a` (`C:\Program Files\mpv.net\mpvnet.exe`) |
+| **libmpv çekirdeği** | `mpv v0.41.0-60-g85bf9f4ff` (`C:\Program Files\mpv.net\libmpv-2.dll`) |
+| **Arayüz (OSC)** | `uosc v5.13.0` (`scripts/uosc/` — tam kaynak kodu depoda) |
+| **Python** | `Python 3.11.9` (`PATH` içinde `python.exe`) |
+| **Arşiv açıcı** | `7z.exe` (`C:\Windows\system32\7z.EXE`) + yerleşik `tar.exe` |
+
+---
+
+## 2. Depodaki `%APPDATA%\mpv.net` Dosyaları (Tek Tık Kurulum Kapsamı)
+
+`KURULUM.bat` / `install-windows.ps1` çalıştırıldığında aşağıdaki tam profil `%APPDATA%\mpv.net` içine kurulur:
+
+- `mpv.conf` — Oynatıcı ayarları (`osc=no`, `osd-bar=no`, `border=no`, `hwdec=auto`, altyazı varsayılanları)
+- `input.conf` — Kısayollar (`Ctrl+t` TR altyazı menüsü, `c` / `Ctrl+c` siyah bar kırpma & ekranı uzatma, fare/tekerlek/duraklatma standart mpv davranışları)
+- `script-opts/uosc.conf` — Alt kontrol çubuğu (sol tarafta `translate` / `文A` TR Altyazı butonu, sağ tarafta siyah bar kırpma & ekran uzatma butonları)
+- `script-opts/trsub.conf` — `trsub` ayar şablonu (API anahtarları, DoH, proxy, sağlayıcı öncelikleri)
+- `scripts/uosc/` — `uosc v5.13.0` tam paketi (`elements/Menu.lua` dâhil)
+- `scripts/trsub/` — `main.lua` + Python `backend/`
+- `scripts/crop_stretch.lua` — Otomatik siyah bar kırpma + ekranı doldurma/uzatma
+- `scripts/autoload.lua` — Klasördeki sıradaki bölümleri otomatik oynatma listesine ekleme
+- `scripts/quality-menu.lua` — YouTube / akış kalite seçici
+- `scripts/sponsorblock.lua` — YouTube sponsor atlama
+- `scripts/thumbfast.lua` — İlerleme çubuğu önizleme küçük resimleri
+- `fonts/uosc_icons.otf`, `fonts/uosc_textures.ttf` — `uosc` simge ve doku fontları
+
+### Bilinçli Olarak Hariç Tutulanlar
+- `settings.xml` (kişisel izleme geçmişi / mpv.net yerel tercihleri)
+- `trsub.log`, `trsub_cache/` (yerel çalışma zamanı çıktıları ve önbellek)
+- `C:\Program Files\mpv.net\mpvnet.exe`, `libmpv-2.dll` (~117 MB ikili dosyalar; resmi mpv.net kurulumundan gelir)
+- Kullanıcı API anahtarları (`trsub.conf` içinde sadece boş şablon tutulur)
+
+---
+
+## 3. Gerçek `uosc v5.13.0` ve Windows `libmpv` Kuralları (KRİTİK)
+
+Bu kurallar gerçek `libmpv-2.dll` + `uosc v5.13.0` üzerinde canlı test edilerek doğrulanmıştır:
+
+### 3.1 `uosc` Menü API'si (`scripts/uosc/elements/Menu.lua` üzerinden doğrula)
+- **Arama / metin girişi (`on_search`):** `on_search = "callback"` kullanılmalıdır (`Menu.lua` satır 1349–1361). Bu modda büyüteç veya `Enter` basıldığında `menu.callback` hedefine `{type = "search", query = "...", menu_id = "..."}` JSON olayı gönderilir.
+  - **YAPMA:** `on_search = { SCRIPT_NAME, "uosc-search-cb" }` gibi tablo geçme! Gerçek `uosc` bunu `mp.command_native({"trsub", ...})` olarak çalıştırır ve `Command 'trsub' not found` hatasıyla başarısız olur.
+- **`Empty` ekranını önleme:** Arama veya ayar girişi paletlerinde `items = {}` bırakma; en az bir pasif bilgi satırı ekle (`selectable = false`), yoksa `uosc` ortada `"Empty"` gösterir.
+- **Renkli / 2 satırlı öğeler:** `item.ass_safe_title` ve `item.ass_safe_hint` alanları `uosc` tarafından doğrudan ASS biçimiyle çizilir (`\N` ile 2. satır, `{\c&H...&}` ile renk). Düz `item.title` ise genişlik hesabı ve filtreleme için temiz metin olarak tutulmalıdır.
+- **Hover silme butonu:** İndirilen/yerel altyazı satırlarında `actions = { { name = "delete_sub", icon = "delete", label = "..." } }` tanımlanır; `uosc` bunu satırın üstüne gelince tıklanabilir silme ikonu olarak gösterir.
+
+### 3.2 `input.conf` ve Orijinal mpv.net / uosc UX Kuralı
+- **`input.conf` içine ASLA `#!` veya `#menu:` satırları ekleme!**
+  - `#!` eklemek `uosc`'un kendi 3 çizgili (hamburger) menüsünü tamamen siler ve sadece `#!` satırlarını gösterir.
+  - `#menu:` eklemek `mpv.net`'i özel menü moduna geçirip normal fare tıklaması/ses kaydırması/tıklayarak duraklatma davranışlarını bozabilir.
+- `trsub` kısayolu yalnızca `Ctrl+t` (`input.conf`) ve `uosc.conf` alt çubuğundaki `translate` (`文A`) simgesi üzerinden bağlanır.
+
+### 3.3 Windows `libmpv-2.dll` Alt Süreç (Subprocess) Kuralları
+- **Windows'ta `stdin_data` çalışmaz:** `libmpv` win32 `subprocess-win.c` uygulaması `stdin_data` parametresini desteklemez (Python boş girdi alır). İstek JSON'ı her zaman `%TEMP%\trsub_req_*.json` dosyasına yazılıp `argv[1]` ile geçirilir ve iki tarafta da temizlenir.
+- **Video açık değilken (idle mode) `playback_only = false`:** `mpv` boşta iken `playback_only = true` ile başlatılan alt süreçleri anında iptal eder. Başlıkla arama veya kaynak doğrulama gibi videosuz çalışabilen işlemlerde `(media.path or "") == ""` ise `playback_only = false` geçilmelidir.
+- **Konsol penceresi:** `mpv` alt süreçleri `CREATE_NO_WINDOW` ile başlatır; `python` konsol titremesi yapmadan çalışır.
+
+### 3.4 Dil, Bağımlılık ve Sağlayıcı Sözleşmeleri
+- `scripts/trsub/main.lua`: **Lua 5.1 / LuaJIT uyumlu** kalmalı (`goto`, `//`, `for` döngü değişkenine atama yok).
+- `scripts/trsub/backend/*.py`: **Yalnızca Python 3.7+ standart kütüphanesi** (harici pip paketi ekleme; `lupa` yalnızca `tests/harness.py` içindir).
+- **Dış servis hatalarını gizleme:** Bakımda/kapalı/bot korumasında olan sağlayıcılar (`anisub`, `planetdp`, `onsraman`, `podnapisi`) menüde gerçek sebep satırıyla görünür kalmalıdır. CAPTCHA veya anti-bot PoW korumalarını (ör. WordPress Hashcash 403) atlatmaya çalışmayın.
+- **Test komutu:**
+  ```powershell
+  python -m unittest tests/test_network_setup.py tests/test_provider_fallbacks.py -v
+  python tests/harness.py
+  ```

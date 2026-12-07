@@ -373,14 +373,14 @@ def main():
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual"}))
     search_cmd = fake.commands[-1]
     search_menu = json.loads(search_cmd[3])
-    assert search_menu.get("on_search") == ["trsub", "uosc-search-cb"]
+    assert search_menu.get("on_search") == "callback" and search_menu.get("callback") == ["trsub", "uosc-search-cb"]
     assert search_menu.get("search_debounce") == "submit" and not search_menu.get("search_submit"), "Elle arama büyüteci Enter olayına bağlı değil veya açılışta erken submit ediyor"
     fake.messages["uosc-search-cb"](json.dumps({"type": "close"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Elle arama iptal edilince ana menüye dönmedi"
 
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
     setting_menu = json.loads(fake.commands[-1][3])
-    assert setting_menu.get("on_search") == ["trsub", "uosc-setting-cb"]
+    assert setting_menu.get("on_search") == "callback" and setting_menu.get("callback") == ["trsub", "uosc-setting-cb"]
     assert setting_menu.get("search_debounce") == "submit" and not setting_menu.get("search_submit"), "API anahtarı büyüteci submit olayına bağlı değil veya açılışta kaydediliyor"
     fake.messages["uosc-setting-cb"](json.dumps({"type": "close"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Ayar girişi iptal edilince ana menüye dönmedi"

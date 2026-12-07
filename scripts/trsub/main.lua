@@ -345,9 +345,17 @@ local function prompt_setting(name, prompt, label)
             search_style = "palette",
             search_debounce = "submit",
             search_suggestion = tostring(o[name] or ""),
-            on_search = { SCRIPT_NAME, "uosc-setting-cb" },
+            on_search = "callback",
             callback = { SCRIPT_NAME, "uosc-setting-cb" },
-            items = {},
+            items = {
+                {
+                    title = "Yukarıya değeri yapıştırıp (Ctrl+V) Enter'a bas",
+                    hint = "Esc: iptal ve menüye dön",
+                    icon = "info_outline",
+                    muted = true,
+                    selectable = false,
+                },
+            },
         }
         local json = utils.format_json(menu)
         if json then
@@ -1128,9 +1136,17 @@ local function uosc_open_manual_search()
         search_style = "palette",
         search_debounce = "submit",
         search_suggestion = default,
-        on_search = { SCRIPT_NAME, "uosc-search-cb" },
+        on_search = "callback",
         callback = { SCRIPT_NAME, "uosc-search-cb" },
-        items = {},
+        items = {
+            {
+                title = "Yukarıya film / dizi / anime adını yazıp Enter'a bas",
+                hint = "ör. Ballerina 2025 · Severance S02E07",
+                icon = "info_outline",
+                muted = true,
+                selectable = false,
+            },
+        },
     }
     local json = utils.format_json(menu)
     if json then
@@ -1553,6 +1569,7 @@ local function start_search(force, title_override, verify_only, manual_search_on
         for k, v in pairs(S.media) do media[k] = v end
         if title_override and title_override ~= "" then media.title_override = title_override end
         S.running = #provs
+        local has_file = (media.path or "") ~= ""
         for _, p in ipairs(provs) do
             S.pending[p] = true
             local h = run_backend({ cmd = "search", provider = p, media = media }, function(data, err)
@@ -1573,7 +1590,7 @@ local function start_search(force, title_override, verify_only, manual_search_on
                     if S.timeout_timer then S.timeout_timer:kill() S.timeout_timer = nil end
                     on_search_done()
                 end
-            end, true)
+            end, has_file)
             S.handles[#S.handles + 1] = h
         end
         S.timeout_timer = mp.add_timeout(tonumber(o.search_timeout) or 45, function()

@@ -41,6 +41,7 @@ class FakeMpv:
         self.overlay_data = []
         self.commands = []
         self.subprocess_log = []
+        self.playback_only_log = []
         self.input_requests = []
 
     # ---- kuyruk / zamanlayıcı ----
@@ -153,6 +154,7 @@ def build_runtime(fake):
     def command_native_async(t, cb):
         a = lua_to_py(L, t)
         if a.get("name") == "subprocess":
+            fake.playback_only_log.append(a.get("playback_only"))
             fake.subprocess(a["args"], a.get("stdin_data"), lambda ok, res, err: cb(ok, py_to_lua(L, res) if res else None, err))
             return {"id": fake.seq}
         fake.later(0, cb, True, None, None)
@@ -373,14 +375,16 @@ def main():
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual"}))
     search_cmd = fake.commands[-1]
     search_menu = json.loads(search_cmd[3])
-    assert search_menu.get("on_search") == ["trsub", "uosc-search-cb"]
+    assert search_menu.get("on_search") == "callback" and search_menu.get("callback") == ["trsub", "uosc-search-cb"]
+    assert any(row.get("selectable") is False for row in search_menu["items"]), "Arama paletinde Empty yerine kullanım ipucu görünmüyor"
     assert search_menu.get("search_debounce") == "submit" and not search_menu.get("search_submit"), "Elle arama büyüteci Enter olayına bağlı değil veya açılışta erken submit ediyor"
     fake.messages["uosc-search-cb"](json.dumps({"type": "close"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Elle arama iptal edilince ana menüye dönmedi"
 
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "cfg_subdl"}))
     setting_menu = json.loads(fake.commands[-1][3])
-    assert setting_menu.get("on_search") == ["trsub", "uosc-setting-cb"]
+    assert setting_menu.get("on_search") == "callback" and setting_menu.get("callback") == ["trsub", "uosc-setting-cb"]
+    assert any(row.get("selectable") is False for row in setting_menu["items"]), "API anahtarı giriş ekranında yönerge satırı görünmüyor"
     assert setting_menu.get("search_debounce") == "submit" and not setting_menu.get("search_submit"), "API anahtarı büyüteci submit olayına bağlı değil veya açılışta kaydediliyor"
     fake.messages["uosc-setting-cb"](json.dumps({"type": "close"}))
     assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Ayar girişi iptal edilince ana menüye dönmedi"
@@ -396,8 +400,11 @@ def main():
     for fn in fake.events.get("file-loaded", []):
         fn()
     before_manual_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
+    before_idle_subprocesses = len(fake.playback_only_log)
     fake.messages["trsub-search"]("Big Hero 6 2014")
     fake.run()
+    idle_playback_flags = fake.playback_only_log[before_idle_subprocesses:]
+    assert idle_playback_flags and all(flag is False for flag in idle_playback_flags), "Videosuz Windows alt süreçleri playback_only=true ile iptal edilebilir"
     assert "Elle başlık araması tamamlandı" in fake.osd_log[-1], "Dosya açık değilken bağımsız başlık araması başlamadı"
     assert sum(1 for c in fake.commands if c[0] == "sub-add") == before_manual_downloads, "Elle arama otomatik olarak altyazı indirdi"
 

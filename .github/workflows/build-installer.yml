@@ -23,12 +23,17 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Installer version
+        description: Installer version (three numeric components)
         required: false
         default: "1.0.0"
+      publish_release:
+        description: Publish a GitHub release after all Windows checks pass
+        type: boolean
+        required: false
+        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -143,3 +148,15 @@ jobs:
             mpv-trsub.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ inputs.version || '1.0.0' }}
+          TARGET_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:APP_VERSION"
+          gh release create $tag dist\\mpv-trsub-setup.exe mpv-trsub.zip --target $env:TARGET_SHA --title "mpv-trsub $tag" --notes-file RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release publish failed (exit $LASTEXITCODE)" }

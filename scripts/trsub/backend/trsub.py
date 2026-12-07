@@ -136,7 +136,7 @@ def cmd_download(req):
         # Paket önbelleği: birden çok bölüm varsa hepsini sakla
         cached = 0
         if cache_dir and len(subs) > 1:
-            eps = [episode_in_name(n)[1] for n, _ in subs]
+            eps = [episode_in_name(n, allow_bare=True)[1] for n, _ in subs]
             if sum(1 for e in eps if e is not None) >= 2:
                 pid = safe_name("%s_%s" % (pname, str(item.get("id") or fname)), 60)
                 pdir = os.path.join(cache_dir, "packs", pid)
@@ -191,6 +191,7 @@ def cmd_set_option(req):
     if name == "proxy" and value and not value.lower().startswith(("http://", "https://")):
         return {"ok": False, "error": "proxy adresi http:// veya https:// ile başlamalı"}
 
+    temp = None
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         try:
@@ -213,14 +214,17 @@ def cmd_set_option(req):
                 output.append("")
             output.append(name + "=" + value)
         fd, temp = tempfile.mkstemp(prefix=".trsub-", suffix=".tmp", dir=os.path.dirname(path))
-        os.chmod(temp, 0o600)
+        try:
+            os.chmod(temp, 0o600)
+        except OSError:
+            pass
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(output) + "\n")
         os.replace(temp, path)
         return {"ok": True, "option": name, "path": path}
     except Exception as e:
         try:
-            if "temp" in locals() and os.path.exists(temp):
+            if temp and os.path.exists(temp):
                 os.remove(temp)
         except OSError:
             pass

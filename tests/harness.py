@@ -351,6 +351,24 @@ def main():
     saved_config = open(os.path.join(conf_home, "script-opts", "trsub.conf"), encoding="utf-8").read()
     assert "subdl_api_key=" in saved_config, "API anahtarı ayarı mpv config dosyasına yazılmadı"
 
+    # uosc entegrasyonunu da koştur: payload fareyle tıklanabilir ayar/arama öğeleri
+    # ve API anahtarı için sağ ikon eylemini içeriyor; Esc geri ana menüye dönüyor.
+    fake.forced["trsub-m-esc"][1]()  # legacy test menu'yu kapat
+    fake.messages["uosc-version"]("test")
+    fake.bindings["menu"][1]()
+    menu_cmd = fake.commands[-1]
+    assert menu_cmd[:2] == ["script-message-to", "uosc"] and menu_cmd[2] in ("open-menu", "update-menu")
+    uosc_menu = json.loads(menu_cmd[3])
+    assert uosc_menu["type"] == "trsub-menu"
+    assert any(item.get("value") == "manual" for item in uosc_menu["items"])
+    settings = next(item for item in uosc_menu["items"] if item.get("title") == "Ağ & API Ayarları")
+    subdl = next(item for item in settings["items"] if item.get("value") == "cfg_subdl")
+    assert subdl.get("actions", [{}])[0].get("name") == "open_site"
+    fake.messages["uosc-setting-cb"](json.dumps({"type": "close"}))
+    assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Ayar girişi iptal edilince ana menüye dönmedi"
+    fake.messages["uosc-search-cb"](json.dumps({"type": "close"}))
+    assert fake.commands[-1][:2] == ["script-message-to", "uosc"] and fake.commands[-1][2] in ("open-menu", "update-menu"), "Elle arama iptal edilince ana menüye dönmedi"
+
     log = open(os.path.join(conf_home, "trsub.log"), encoding="utf-8").read()
     print("\n== trsub.log (son 12 satır) ==")
     print("\n".join(log.strip().splitlines()[-12:]))

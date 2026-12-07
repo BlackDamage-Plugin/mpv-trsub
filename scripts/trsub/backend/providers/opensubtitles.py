@@ -115,6 +115,7 @@ def _search_stremio(http, q, cfg):
             "id": sid_item,
             "release": rel,
             "releases": rels,
+            "filename": fname or (rel + ".srt"),
             "title": q.title,
             "year": q.year,
             "author": "",

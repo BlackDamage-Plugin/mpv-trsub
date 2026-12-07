@@ -3,6 +3,8 @@
 AltyaziDB (altyazidb.online) — API anahtarı gerektirmeyen Stremio uyumlu Türkçe altyazı kaynağı.
 Film, dizi ve anime (sezon paketinden sunucu tarafında doğru bölümü çıkarma dahil) destekler.
 """
+import base64
+import json
 import re
 import urllib.parse
 
@@ -21,6 +23,16 @@ def _is_tr(lang):
 
 def _encode_seg(s):
     return urllib.parse.quote(str(s), safe="")
+
+
+def _filename_from_url(url):
+    try:
+        seg = url.rstrip("/").split("/")[-1].split(".")[0]
+        pad = "=" * (-len(seg) % 4)
+        obj = json.loads(base64.urlsafe_b64decode((seg + pad).encode("ascii")).decode("utf-8", "ignore"))
+        return (obj.get("filename") or "").strip()
+    except Exception:
+        return ""
 
 
 def search(http, q, cfg):
@@ -74,22 +86,23 @@ def search(http, q, cfg):
                 continue
             if re.fullmatch(r"\d+(\.\d+)?", p):
                 continue
-            if re.search(r"(?i)(web-?dl|webrip|bluray|bdrip|remux|hdtv|1080p|2160p|720p|480p|4k|x264|x265|hevc|amzn|atvp|nf|dsnp)", p):
+            if re.search(r"(?i)(web-?dl|webrip|bluray|bdrip|remux|hdtv|dvd-?rip|1080p|2160p|720p|480p|4k|x264|x265|hevc|amzn|atvp|nf|dsnp|\bweb\b)", p):
                 continue
-            if not author and len(p) <= 28:
+            if len(parts) >= 2 and not author and len(p) <= 24:
                 author = p
-                break
 
         if fps is None:
             fm = re.search(r"\b(23\.976|23\.98|24\.000|25\.000|29\.97|24|25)\s*fps\b", label, re.I)
             if fm:
                 fps = to_float(fm.group(1))
 
+        fname = (sub.get("subtitleFileName") or _filename_from_url(url) or "").strip()
         items.append({
             "provider": NAME,
             "id": sid_item,
             "release": label,
-            "releases": [sub.get("subtitleFileName")] if sub.get("subtitleFileName") else [],
+            "releases": [fname] if fname else [],
+            "filename": fname,
             "title": q.title,
             "year": q.year,
             "author": author,

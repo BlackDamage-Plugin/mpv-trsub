@@ -96,10 +96,16 @@ jobs:
           $compileExit = $LASTEXITCODE
           if ($compileExit -ne 0) {
             foreach ($line in $compileOutput) { Write-Output "::error::$line" }
+            Write-Output "::error::ISCC process exit code: $compileExit"
             throw "ISCC failed with exit code $compileExit"
           }
           $compileOutput | ForEach-Object { Write-Output $_ }
-          if (-not (Test-Path dist\mpv-trsub-setup.exe)) { Write-Output '::error::Installer output missing'; throw 'Installer output missing' }
+          if (-not (Test-Path dist\mpv-trsub-setup.exe)) {
+            Get-ChildItem -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::workspace item: $($_.Name)" }
+            Get-ChildItem -Path $env:RUNNER_TEMP -Filter 'mpv-trsub-setup.exe' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::found output elsewhere: $($_.FullName)" }
+            Write-Output '::error::ISCC returned success but installer output was not found at dist/mpv-trsub-setup.exe'
+            throw 'Installer output missing'
+          }
 
       - name: Smoke-test EXE install and uninstall
         shell: pwsh

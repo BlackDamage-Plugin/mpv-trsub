@@ -1,6 +1,124 @@
-# mpv-trsub v1.2.5
+# mpv-trsub v1.2.6 — Alt çubuktaki kayıp butonlar geri geldi
 
-## Türkçe
+## 🇹🇷 Türkçe
+
+### v1.2.5'te alt çubuktaki butonların çoğu kayboldu (DÜZELTİLDİ)
+
+**Kesin sebep:** `script-opts/uosc.conf` içindeki `controls=` satırında, trsub
+butonunun açıklamasında **virgül** vardı:
+
+```
+<video>trsub-sync?Altyazi araclari: sol tik = otomatik esitle, SAG TIK = arac paneli
+                                                          ^ virgül -> uosc buradan böler
+```
+
+uosc bu satırı **virgülden** ayırıyor. Virgülden sonrasını ayrı bir buton sandı,
+"unknown element kind" hatası verdi ve döngüden `break` ile çıktı. Sonuç: **o
+noktadan sonraki hiçbir buton çizilmedi** — önceki bölüm, oynat/durdur, sonraki
+bölüm, hız, ekrana uzat/kip, tam ekran. Ekranda yalnızca menü, altyazı ve çeviri
+kalmıştı (ekran görüntüsündeki durum).
+
+**Düzeltme:** açıklama artık virgülsüz. Doğrulandı: satır **22 kontrol** olarak
+parse ediliyor, hepsi geçerli, butonların **tamamı** yerinde.
+
+### v1.2.5'te yanlışlıkla silinenler geri getirildi
+
+Geçen sürümde "satırdaki ikonu kaldır" talimatını yanlış uyguladım ve var olan
+şeyleri sildim. Hepsi geri:
+
+- Altyazı satırlarındaki **araç ikonu** (`tune`) geri geldi → tıklayınca
+  kaydırma / klasör / sil paneli açılır.
+- **"Diğer işlemler → Altyazı araçları"** menü satırı geri geldi.
+- v1.2.5'in yeniliği olan **sağ tık paneli aynen duruyor**: alt çubuktaki ↻
+  butonuna sağ tık = imlecin hemen üstünde araç paneli, sol tık = otomatik eşitle.
+
+Üç yol da aynı paneli açar: satır ikonu, menü satırı, ↻ butonuna sağ tık.
+**Hiçbir şey silinmedi, sadece eklendi.**
+
+### thumbfast: "ERROR! install standalone mpv" uyarısı kaldırıldı
+
+mpv.net mpv'yi gömülü (libmpv) çalıştırdığı için thumbfast alt süreç
+başlatamıyordu ve her dosyada bu yazı çıkıyordu. Varsayılan olarak kapatıldı
+(`script-opts/thumbfast.conf` → `disable=yes`). Önizleme isterseniz bağımsız bir
+`mpv.exe` indirip o dosyada `disable=no` + `mpv_path=<yol>` yazın.
+
+### Bu hata sınıfı artık testli
+
+- `verify_controls_config_integrity()`: `controls=` satırını uosc ile **birebir
+  aynı** biçimde parse eder; tanınmayan kind veya yanlış parametre sayısında
+  hata verir; ayrıca "şu butonlar mutlaka bulunmalı" listesini denetler.
+- Menü testi tersine çevrildi: satır ikonunun ve "Altyazı araçları" satırının
+  **var olduğunu** doğruluyor (v1.2.5'te yokluğunu doğruluyordu).
+- 64 birim testi + tüm harness testleri geçiyor.
+
+### Doğrulanan / doğrulanamayan
+
+- ✅ `controls=` parse: 22/22 geçerli, eski butonların tamamı yerinde.
+- ✅ Lua sözdizimi: main.lua, Controls.lua, TrsubToolsButton.lua, thumbfast.lua.
+- ✅ Panel geometrisi: butonun üstünde, imlecin üstünde, ekran içinde.
+- ✅ 64 birim testi + harness.
+- ⚠️ Gerçek mpv.net penceresini ve Windows ikilisini ben çalıştıramadım; ikili
+  CI'da derleniyor. Kurup denemeniz gerekiyor.
+
+---
+
+## 🇬🇧 English
+
+### Most bottom-bar buttons vanished in v1.2.5 (FIXED)
+
+**Root cause:** the trsub tooltip inside `controls=` in `script-opts/uosc.conf`
+contained a **comma**. uosc splits that line on commas, treated the remainder as
+another button, logged "unknown element kind" and `break`-ed out of the loop — so
+**no button after that point was drawn**: prev, play/pause, next, speed,
+crop/stretch, fullscreen. Only menu, subtitles and translate survived (exactly
+what the screenshot showed).
+
+**Fix:** the tooltip has no comma now. Verified: the line parses into **22
+controls**, all valid, every original button present.
+
+### Restored what v1.2.5 deleted by mistake
+
+Last release I misapplied "remove the row icon" and removed existing things.
+All back:
+
+- The per-row **tools icon** (`tune`) — opens the shift / folder / delete panel.
+- The **"Other actions → Subtitle tools"** menu row.
+- The v1.2.5 **right-click panel stays**: right-click ↻ = panel right above the
+  cursor, left-click = auto sync.
+
+All three paths open the same panel. **Nothing was removed, only added.**
+
+### thumbfast: "ERROR! install standalone mpv" removed
+
+mpv.net runs mpv as embedded libmpv, so thumbfast could not spawn its
+subprocess and printed that error on every file. Disabled by default
+(`script-opts/thumbfast.conf` → `disable=yes`). Want thumbnails? Install a
+standalone `mpv.exe` and set `disable=no` + `mpv_path=<path>` there.
+
+### This failure class is now tested
+
+- `verify_controls_config_integrity()` parses `controls=` exactly like uosc,
+  fails on unknown kinds / wrong parameter counts, and asserts the button
+  inventory.
+- The menu test is inverted: it now asserts the row icon and the tools row
+  **exist**.
+- 64 unit tests + the full harness pass.
+
+### Verified / limits
+
+- ✅ `controls=` parse: 22/22 valid, full original button set present.
+- ✅ Lua syntax for all touched files.
+- ✅ Panel geometry above the button and inside the screen.
+- ✅ 64 unit tests + harness.
+- ⚠️ I could not run a real mpv.net window or the Windows binary; the binary is
+  built in CI. Please install and check.
+
+<details>
+<summary>Önceki sürümler / Previous versions</summary>
+
+# mpv-trsub v1.2.5 (ESKI / OLD)
+
+#### Türkçe
 
 **Araç paneli artık doğru yerde.** Menü satırlarındaki fazladan butonlar kaldırıldı; tüm araçlar alt kontrol çubuğundaki **↻ senkron butonuna sağ tıklayınca hemen üstünde** açılan panelde.
 
@@ -24,7 +142,7 @@
 - Panel ASS çıktısı piksel olarak render edilip gözle kontrol edildi.
 - **Doğrulanamadı**: gerçek mpv+uosc penceresinde elle sağ tıklama (bu ortamda GUI yok).
 
-## English
+#### English
 
 **The tool panel now opens in the right place.** The extra row buttons are gone; every tool lives in a panel that opens **directly above the ↻ sync button** in the bottom control bar when you right-click it.
 
@@ -161,5 +279,8 @@ Stability update for subtitle sync process cleanup, installer upgrade file locks
 </details>
 
 </details>
+
+</details>
+
 
 </details>

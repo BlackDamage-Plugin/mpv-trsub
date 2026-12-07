@@ -306,6 +306,90 @@ def verify_uosc_loader():
 
 
 
+def verify_controls_config_integrity():
+    """uosc.conf'daki controls= satiri AYNEN uosc gibi parse edilir.
+
+    uosc bu satiri virgulden boler ve tanimadigi bir kind gordugu anda
+    `break` ile donguden CIKAR -> o noktadan SONRAKI TUM butonlar kaybolur.
+    v1.2.5'te tooltip icine yazilan virgul yuzunden alt cubuktaki butonlarin
+    cogu (prev/play/next/hiz/crop/tam ekran) yok oldu. Bu test o hata sinifini
+    kalici olarak kilitler: her kontrol gecerli olmali VE beklenen butonlarin
+    hepsi yerinde olmali.
+    """
+    conf_path = os.path.join(ROOT, "script-opts", "uosc.conf")
+    assert os.path.isfile(conf_path), conf_path
+    with open(conf_path, encoding="utf-8-sig") as f:
+        raw = f.read()
+    line = [l for l in raw.splitlines() if l.strip().startswith("controls=")]
+    assert len(line) == 1, "uosc.conf icinde tam olarak 1 controls= satiri olmali"
+    controls = line[0].split("=", 1)[1].strip()
+    assert "," in controls, "controls satiri bos gorunuyor"
+
+    # uosc Controls.lua:init_options ile AYNI bolme mantigi
+    items, in_disp, cur = [], False, None
+    for ch in controls:
+        if cur is None:
+            cur = {"disposition": "", "config": ""}
+        if ch == "<" and len(cur["config"]) == 0:
+            in_disp = True
+        elif ch == ">" and len(cur["config"]) == 0:
+            in_disp = False
+        elif ch == "," and not in_disp:
+            items.append(cur)
+            cur = None
+        else:
+            cur["disposition" if in_disp else "config"] += ch
+    if cur is not None:
+        items.append(cur)
+
+    shorthands = {"trsub-sync": "toolbar:sync"}
+    expected_param_counts = {
+        "command": (2, 2), "cycle": (3, 3), "button": (1, 1), "toolbar": (1, 1),
+        "speed": (0, 1), "space": (0, 0), "gap": (0, 1),
+    }
+    known_kinds = set(expected_param_counts) | {
+        "toggle", "menu", "subtitles", "audio", "video", "stream-quality", "play-pause",
+        "prev", "next", "first", "last", "playlist-prev", "playlist-next", "fullscreen",
+    }
+
+    kinds, problems = [], []
+    for i, item in enumerate(items, 1):
+        # uosc sirasi birebir: once tooltip, sonra shorthand, sonra badge
+        cfg = item["config"].split("?")[0]  # tooltip at
+        cfg = shorthands.get(cfg, cfg)      # shorthand -> gercek kind:param
+        cfg = cfg.split("#")[0]             # badge at
+        parts = [p.strip() for p in cfg.split(":")]
+        kind, params = parts[0], [p for p in parts[1:]]
+        kinds.append(kind)
+        if kind not in known_kinds:
+            problems.append(
+                "satir %d: taninmayan kind %r -> uosc burada break eder ve "
+                "SONRAKI TUM BUTONLAR KAYBOLUR (tooltip icinde virgul var mi?)"
+                % (i, kind)
+            )
+            continue
+        if kind in expected_param_counts:
+            lo, hi = expected_param_counts[kind]
+            if not (lo <= len(params) <= hi):
+                problems.append("satir %d: %s icin %d parametre (beklenen %d..%d): %r"
+                                % (i, kind, len(params), lo, hi, params))
+    assert not problems, "uosc controls yapilandirmasi bozuk:\n  " + "\n  ".join(problems)
+
+    # hicbir buton kaybolmasin: eski surumlerde VAR OLAN her sey yerinde olmali
+    required = [
+        "menu", "subtitles", "command", "toolbar", "prev", "play-pause", "next",
+        "speed", "fullscreen",
+    ]
+    missing = [k for k in required if k not in kinds]
+    assert not missing, "alt cubuktan kaybolan buton(lar): %s" % missing
+    # crop_stretch komutlari da korunmali (3 adet)
+    crop_cmds = [c for c in controls.split(",") if "crop_stretch/" in c]
+    assert len(crop_cmds) == 3, "crop_stretch butonlari eksik: %d/3" % len(crop_cmds)
+    # trsub butonu da yerinde
+    assert "trsub-sync" in controls, "trsub-sync butonu controls satirindan silinmis"
+    print("  controls= %d kontrol, hepsi gecerli; eski butonlarin tamami yerinde" % len(items))
+
+
 def verify_tools_bar():
     """Araç şeridi imlecin ÜSTÜNDE mi, tek ikonla mı açılıyor, tıklama çalışıyor mu?"""
     import re as _re
@@ -612,18 +696,23 @@ def main():
             yield ch
             for sub in _walk(ch.get("items") or []):
                 yield sub
+    # VAR OLAN HİÇBİR ŞEY SİLİNMEZ: altyazı satırlarındaki tek araç ikonu
+    # (sub_tools) ve "Diğer işlemler > Altyazı araçları" satırı yerinde olmalı.
     _skip = {"open_subs_folder", "verify", "research", "extract_embedded",
-             "open_log", "toggle_mt", "manual", "best", "try_next"}
+             "open_log", "toggle_mt", "manual", "best", "try_next", "tools_bar"}
+    tool_rows = 0
     for ch in _walk(uosc_menu["items"]):
-        # yalnızca ALTYAZI SATIRLARI (işlem satırları hariç)
         if ch.get("value") in _skip:
             continue
         names = [a.get("name") for a in (ch.get("actions") or [])]
-        for bad in ("resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big",
-                    "open_folder", "delete_sub", "restore_backup", "sub_tools"):
-            assert bad not in names, ("Satırda dağınık/silinmiş eylem ikonu kaldı: %s (value=%s)"
+        if "sub_tools" in names:
+            tool_rows += 1
+        # eski sürümlerde VAR OLAN eylem ikonları da korunmalı
+        for bad in ("resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big"):
+            assert bad not in names, ("Satırda eski kaydırma ikonu kaldı: %s (value=%s)"
                                       % (bad, ch.get("value")))
-    assert "tools_bar" not in quick_children, "Diğer işlemler'de kaldırılmış araç satırı hâlâ var"
+    assert tool_rows >= 1, "Altyazı satırlarındaki 'sub_tools' araç ikonu kaybolmuş"
+    assert "tools_bar" in quick_children, "Diğer işlemler > 'Altyazı araçları' satırı silinmiş"
     assert others["open_subs_folder"].get("actions", [{}])[0].get("name") == "open_folder"
     assert others["open_log"].get("value") == "open_log"
     assert others["toggle_mt"].get("value") == "toggle_mt"
@@ -710,7 +799,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+    verify_controls_config_integrity()
     verify_tools_bar()
     verify_uosc_detection()
     verify_tools_alignment()
-    print("\n✓ araç şeridi testi geçti")
+    print("\n✓ araç şeridi + alt cubuk buton testleri geçti")

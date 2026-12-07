@@ -51,12 +51,25 @@ local options = {
     direct_io = false,
 
     -- Custom path to the mpv executable
-    mpv_path = "mpv"
+    mpv_path = "mpv",
+
+    -- mpv-trsub eki (yerel yama): mpv.net, mpv'yi gomulu libmpv olarak calistirir
+    -- ve ayri bir "mpv" calistirilabilir dosyasi olmadigi icin thumbfast alt
+    -- surec baslatamaz; her dosyada "thumbfast: ERROR! install standalone mpv"
+    -- uyarisi cikiyordu. Varsayilan olarak KAPALI. Bagimsiz mpv.exe varsa
+    -- script-opts/thumbfast.conf icinde disable=no + mpv_path=<yol> yapin.
+    disable = true
 }
 
 mp.utils = require "mp.utils"
 mp.options = require "mp.options"
 mp.options.read_options(options, "thumbfast")
+
+-- mpv-trsub: kullanici kapatmak istediyse hicbir sey yapma (hata iletisi yok)
+if options.disable then
+    mp.msg.info("thumbfast disabled (thumbfast.conf: disable=yes)")
+    return
+end
 
 local properties = {}
 local pre_0_30_0 = mp.command_native_async == nil

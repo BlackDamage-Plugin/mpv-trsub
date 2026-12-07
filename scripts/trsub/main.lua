@@ -1099,6 +1099,15 @@ local function build_uosc_menu()
                 },
             },
             {
+                title = "Altyazı araçları (kaydır · eşitle · klasör · sil)",
+                icon = "tune",
+                value = "tools_bar",
+                keep_open = true,
+                actions = {
+                    { name = "open_tools", icon = "tune", label = "İmlecin üstünde araç panelini aç" },
+                },
+            },
+            {
                 title = S.hide_mt and "Makine çevirileri: GİZLİ (göster)" or "Makine çevirilerini gizle",
                 icon = "translate",
                 value = "toggle_mt",
@@ -1260,8 +1269,11 @@ local function build_uosc_menu()
                 active = loc.active,
                 value = lkey,
                 keep_open = true,
-                -- Satırda eylem ikonu YOK: araçlar alt çubuktaki ↻ butonuna
-                -- SAĞ TIK ile imlecin üstünde açılan panelden kullanılır.
+                -- Tek ikon: tıklayınca kaydırma/klasör/sil paneli açılır
+                -- (alt çubuktaki ↻ butonuna sağ tık da aynı paneli açar)
+                actions = {
+                    { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" },
+                },
             }
         end
     end
@@ -1316,8 +1328,10 @@ local function build_uosc_menu()
                         value = key,
                         keep_open = not o.close_menu_after_download,
                     }
-                    -- Satırda eylem ikonu YOK; yalnızca sayfa bağlantısı kalsın.
                     local row_actions = {}
+                    if it.downloaded and it.downloaded_path and it.downloaded_path ~= "" then
+                        row_actions[#row_actions + 1] = { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" }
+                    end
                     if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
                         row_actions[#row_actions + 1] = { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" }
                     end
@@ -2044,6 +2058,17 @@ mp.register_script_message("uosc-cb", function(raw)
             elseif val == "tool_delete_sub" then
                 delete_subtitle_file(p, nil)
             end
+        elseif val == "tools_bar" then
+            -- satırın kendisine veya sağdaki "tune" ikonuna tıklama: aynı panel
+            local ap = S.tools_path or active_sub_path()
+            if not ap then ap = S.downloaded_files and S.downloaded_files[#S.downloaded_files] end
+            if not ap then
+                osd("Araçlar için önce bir altyazı gerekiyor (indir ya da dosya seç)", 4)
+            elseif S.tools_open then
+                close_tools()
+            else
+                open_tools(ap)
+            end
         elseif val == "resync_menu" then
             if ev.action == "resync_plus" then resync_active("plus")
             elseif ev.action == "resync_minus" then resync_active("minus")
@@ -2073,7 +2098,9 @@ mp.register_script_message("uosc-cb", function(raw)
             end
         elseif type(val) == "string" and S.uosc_locals[val] then
             local p = S.uosc_locals[val]
-            if ev.action == "delete_sub" then
+            if ev.action == "sub_tools" then
+                open_tools(p)
+            elseif ev.action == "delete_sub" then
                 delete_subtitle_file(p, nil)
             elseif ev.action == "restore_backup" then
                 restore_backup(p)
@@ -2092,7 +2119,9 @@ mp.register_script_message("uosc-cb", function(raw)
             end
         elseif type(val) == "string" and S.uosc_items[val] then
             local it = S.uosc_items[val]
-            if ev.action == "delete_sub" and it.downloaded_path then
+            if ev.action == "sub_tools" and it.downloaded_path then
+                open_tools(it.downloaded_path)
+            elseif ev.action == "delete_sub" and it.downloaded_path then
                 delete_subtitle_file(it.downloaded_path, it)
             elseif ev.action == "restore_backup" and it.downloaded_path then
                 restore_backup(it.downloaded_path)

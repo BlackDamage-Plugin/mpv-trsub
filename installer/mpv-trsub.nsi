@@ -60,6 +60,12 @@ trsub_config_exists:
 uosc_conf_install:
   File "..\script-opts\uosc.conf"
 
+  ; 2b) thumbfast: mpv.net gomulu mpv alt surec baslatamadigi icin hata
+  ;     iletisi cikiyordu; varsayilan olarak kapali gelir (thumbfast=no)
+  IfFileExists "$INSTDIR\script-opts\thumbfast.conf" thumbfast_config_exists
+  File "..\script-opts\thumbfast.conf"
+thumbfast_config_exists:
+
   ; 3) Oynatıcı yardımcı eklentileri (siyah bar kırpma/ekran uzatma, thumbfast, autoload vb.)
   SetOutPath "$INSTDIR\scripts"
   File "..\scripts\autoload.lua"

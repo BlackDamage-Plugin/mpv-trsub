@@ -1,4 +1,4 @@
-# mpv.net / mpv tam paket kurulum betiği (trsub + uosc + crop_stretch + tum eklentiler)
+﻿# mpv.net / mpv tam paket kurulum betiği (trsub + uosc + crop_stretch + tum eklentiler)
 # Kullanım:  KURULUM.bat dosyasına çift tıkla
 #            veya: powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 #            sadece trsub için: .\install-windows.ps1 -OnlyTrsub
@@ -59,7 +59,7 @@ try {
 } finally {
     if (Test-Path $trsubStage) { Remove-Item -Recurse -Force $trsubStage -ErrorAction SilentlyContinue }
 }
-Backup-And-Copy "$here\scripts\trsub.lua" "$Target\scripts\trsub.lua"
+Remove-Item -Force -ErrorAction SilentlyContinue "$Target\scripts\trsub.lua", "$Target\scripts\uosc.lua"
 Backup-And-Copy "$here\script-opts\trsub.conf" "$Target\script-opts\trsub.conf" -KeepExisting
 $docsTarget = Join-Path $Target "trsub-docs"
 $licensesTarget = Join-Path $docsTarget "licenses"

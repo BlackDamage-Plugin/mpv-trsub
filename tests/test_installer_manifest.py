@@ -22,7 +22,11 @@ class InstallerManifestTests(unittest.TestCase):
     def test_default_installer_preserves_user_config_on_uninstall(self):
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('InstallDir "$APPDATA\\mpv.net"', text)
-        self.assertIn('File "..\\scripts\\trsub.lua"', text)
+        self.assertIn('File /r "..\\scripts\\trsub\\*.*"', text)
+        self.assertNotIn('File "..\\scripts\\trsub.lua"', text)
+        self.assertNotIn('File "..\\scripts\\uosc.lua"', text)
+        self.assertFalse((ROOT / "scripts" / "trsub.lua").exists(), "scripts/trsub.lua crashes real mpv (mp.get_script_directory() is nil)")
+        self.assertFalse((ROOT / "scripts" / "uosc.lua").exists(), "scripts/uosc.lua crashes real mpv (mp.get_script_directory() is nil)")
         self.assertIn('IfFileExists "$INSTDIR\\script-opts\\trsub.conf" trsub_config_exists', text)
         self.assertNotIn('Delete "$INSTDIR\\script-opts\\trsub.conf"', text)
         self.assertIn('RMDir /r "$INSTDIR\\scripts\\trsub"', text)

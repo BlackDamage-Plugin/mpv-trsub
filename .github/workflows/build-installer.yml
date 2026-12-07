@@ -25,7 +25,7 @@ on:
       version:
         description: Installer version (three numeric components)
         required: false
-        default: "1.1.0"
+        default: "1.1.1"
       publish_release:
         description: Publish a GitHub release after all Windows checks pass
         type: boolean
@@ -72,7 +72,8 @@ jobs:
           Set-Content -Path (Join-Path $target 'script-opts/trsub.conf') -Value 'auto_search=no' -Encoding utf8
           & (Resolve-Path .\install-windows.ps1) -Target $target -OnlyTrsub
           if ($LASTEXITCODE -ne 0) { throw 'PowerShell installer failed on first install' }
-          if (-not (Test-Path (Join-Path $target 'scripts/trsub.lua'))) { throw 'mpv auto-load shim missing' }
+          if (-not (Test-Path (Join-Path $target 'scripts/trsub/main.lua'))) { throw 'trsub/main.lua missing' }
+          if (Test-Path (Join-Path $target 'scripts/trsub.lua')) { throw 'broken trsub.lua shim must not exist' }
           if (-not (Test-Path (Join-Path $target 'scripts/trsub/backend/trsub.py'))) { throw 'Python backend missing' }
           if (-not (Test-Path (Join-Path $target 'trsub-docs/licenses/uosc-LGPL.txt'))) { throw 'Third-party license missing' }
           & (Resolve-Path .\install-windows.ps1) -Target $target -OnlyTrsub
@@ -127,7 +128,7 @@ jobs:
           if ($installExit -ne 0) { Write-Output "::error::NSIS install failed with exit code $installExit"; throw 'NSIS install failed' }
           Write-Output '::notice::NSIS install command completed'
           foreach ($relative in @(
-            'scripts\trsub.lua',
+            'scripts\trsub\main.lua',
             'scripts\trsub\backend\trsub.py',
             'script-opts\trsub.conf',
             'scripts\uosc\main.lua',
@@ -140,12 +141,13 @@ jobs:
           )) {
             if (-not (Test-Path (Join-Path $target $relative))) { Write-Output "::error::Expected installed file missing: $relative"; throw 'Installed file verification failed' }
           }
+          if (Test-Path (Join-Path $target 'scripts\trsub.lua')) { Write-Output '::error::Broken trsub.lua shim was installed'; throw 'Broken trsub.lua shim present' }
           $uninstaller = Join-Path $target 'uninstall-mpv-trsub.exe'
           if (-not (Test-Path $uninstaller)) { Write-Output '::error::Uninstaller executable missing'; throw 'Uninstaller missing' }
           $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
           $uninstallExit = $uninstallProcess.ExitCode
           if ($uninstallExit -ne 0) { Write-Output "::error::NSIS uninstall failed with exit code $uninstallExit"; throw 'NSIS uninstall failed' }
-          if (Test-Path (Join-Path $target 'scripts\trsub.lua')) { Write-Output '::error::Uninstaller left plugin files behind'; throw 'Plugin files remain after uninstall' }
+          if (Test-Path (Join-Path $target 'scripts\trsub\main.lua')) { Write-Output '::error::Uninstaller left plugin files behind'; throw 'Plugin files remain after uninstall' }
           if (-not (Test-Path (Join-Path $target 'script-opts\trsub.conf'))) { Write-Output '::error::Uninstaller removed user settings'; throw 'User settings were removed' }
           Write-Output '::notice::NSIS install/uninstall smoke test passed'
           Remove-Item -Recurse -Force $target

@@ -62,7 +62,8 @@ Kullanıcı bu kuralları gerçek `libmpv-2.dll` + `uosc v5.13.0` üzerinde canl
   - `#menu:` eklemek `mpv.net`'i özel menü moduna geçirip normal fare tıklaması/ses kaydırması/tıklayarak duraklatma davranışlarını bozabilir.
 - `trsub` kısayolu yalnızca `Ctrl+t` (`input.conf`) ve `uosc.conf` alt çubuğundaki `translate` (`文A`) simgesi üzerinden bağlanır.
 
-### 3.3 Windows `libmpv-2.dll` Alt Süreç (Subprocess) Kuralları
+### 3.3 Windows `libmpv-2.dll` Alt Süreç ve Script Yükleme Kuralları
+- **ASLA `scripts/trsub.lua` veya `scripts/uosc.lua` loader shim dosyası ekleme!** Gerçek `mpv` / `mpv.net` zaten `scripts/<klasör>/main.lua` dosyalarını otomatik yükler. Tek dosyalı bir `scripts/trsub.lua` içinde `mp.get_script_directory()` çağrısı gerçek `mpv`'de `nil` döner, fatal Lua hatası verir ve `trsub` script adını kilitleyerek `文A` butonunun (`script-binding trsub/menu`) açılmasını engeller!
 - **Windows'ta `stdin_data` çalışmaz:** `libmpv` win32 `subprocess-win.c` uygulaması `stdin_data` parametresini desteklemez (Python boş girdi alır). İstek JSON'ı her zaman `%TEMP%\trsub_req_*.json` dosyasına yazılıp `argv[1]` ile geçirilir ve iki tarafta da temizlenir.
 - **Video açık değilken (idle mode) `playback_only = false`:** `mpv` boşta iken `playback_only = true` ile başlatılan alt süreçleri anında iptal eder. Başlıkla arama veya kaynak doğrulama gibi videosuz çalışabilen işlemlerde `(media.path or "") == ""` ise `playback_only = false` geçilmelidir.
 - **Konsol penceresi:** `mpv` alt süreçleri `CREATE_NO_WINDOW` ile başlatır; `python` konsol titremesi yapmadan çalışır.

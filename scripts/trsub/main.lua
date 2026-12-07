@@ -162,6 +162,8 @@ local S = {
     sel = 1,
     rows = {},
     uosc_items = {},
+    uosc_locals = {},
+    downloaded_files = {},
     downloading = false,
     timeout_timer = nil,
 }
@@ -320,6 +322,131 @@ local function collect_media()
     }
 end
 
+local all_items, render, close_menu
+
+local function norm_path(p)
+    p = tostring(p or ""):gsub("\\", "/")
+    if is_windows() then p = p:lower() end
+    return p
+end
+
+local function path_basename(p)
+    local _, fn = utils.split_path(tostring(p or ""))
+    return (fn and fn ~= "") and fn or tostring(p or "")
+end
+
+local function is_sub_ext(fn)
+    local low = tostring(fn or ""):lower()
+    return low:match("%.srt$") or low:match("%.ass$") or low:match("%.ssa$") or low:match("%.vtt$") or low:match("%.sub$")
+end
+
+local function local_tr_subs()
+    local out = {}
+    local seen = {}
+    local active_paths = {}
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "sub" and t.external and t["external-filename"] then
+            local np = norm_path(t["external-filename"])
+            if t.selected then active_paths[np] = true end
+        end
+    end
+
+    local function add(p)
+        if not p or p == "" then return end
+        local np = norm_path(p)
+        if seen[np] then return end
+        if utils.file_info and not utils.file_info(p) then return end
+        seen[np] = true
+        out[#out + 1] = { path = p, name = path_basename(p), active = active_paths[np] == true }
+    end
+
+    -- 1) Bu oturumda indirilenler
+    for _, p in ipairs(S.downloaded_files or {}) do add(p) end
+
+    -- 2) Oynatıcıda yüklü harici trsub / .tr. altyazıları
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "sub" and t.external and t["external-filename"] then
+            local fn = path_basename(t["external-filename"]):lower()
+            local ti = (t.title or ""):lower()
+            if ti:find("[trsub]", 1, true) or fn:find("%.tr%.") then
+                add(t["external-filename"])
+            end
+        end
+    end
+
+    -- 3) Video klasöründeki <video_adı>.tr*.srt/.ass dosyaları
+    local m = S.media
+    if m and not m.is_url and m.dir and m.dir ~= "" and m.filename and m.filename ~= "" and utils.readdir then
+        local base = m.filename:gsub("%.[^%.]+$", "")
+        local base_low = base:lower()
+        local files = utils.readdir(m.dir, "files") or {}
+        table.sort(files)
+        for _, fn in ipairs(files) do
+            local low = fn:lower()
+            if is_sub_ext(low) and low:sub(1, #base_low + 3) == (base_low .. ".tr") then
+                local nxt = low:sub(#base_low + 4, #base_low + 4)
+                if nxt == "." then
+                    add(utils.join_path(m.dir, fn))
+                end
+            end
+        end
+    end
+    return out
+end
+
+local function select_local_sub(path)
+    if not path or path == "" then return end
+    local np = norm_path(path)
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "sub" and t.external and t["external-filename"] and norm_path(t["external-filename"]) == np then
+            mp.set_property_number("sid", t.id)
+            osd("✓ Altyazı seçildi: " .. trunc(path_basename(path), 48), 3)
+            if o.close_menu_after_download then close_menu() else render() end
+            return
+        end
+    end
+    mp.commandv("sub-add", path, "select", "[trsub] " .. trunc(path_basename(path), 40), "tr")
+    osd("✓ Altyazı yüklendi: " .. trunc(path_basename(path), 48), 3)
+    if o.close_menu_after_download then close_menu() else render() end
+end
+
+local function delete_subtitle_file(path, it)
+    if not path or path == "" then return end
+    local np = norm_path(path)
+    -- 1) Oynatıcıda yüklüyse izi kaldır
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "sub" and t.external and t["external-filename"] and norm_path(t["external-filename"]) == np then
+            pcall(mp.commandv, "sub-remove", tostring(t.id))
+        end
+    end
+    -- 2) Diskten sil
+    local ok, err = os.remove(path)
+    if not ok then
+        log("silinemedi: " .. path .. " (" .. tostring(err) .. ")")
+        osd("Altyazı silinemedi: " .. trunc(tostring(err or path_basename(path)), 60), 5)
+        return
+    end
+    -- 3) Durumu temizle
+    if it then
+        it.downloaded = false
+        it.downloaded_path = nil
+    end
+    for _, x in ipairs(all_items()) do
+        if x.downloaded_path and norm_path(x.downloaded_path) == np then
+            x.downloaded = false
+            x.downloaded_path = nil
+        end
+    end
+    local kept = {}
+    for _, p in ipairs(S.downloaded_files or {}) do
+        if norm_path(p) ~= np then kept[#kept + 1] = p end
+    end
+    S.downloaded_files = kept
+    log("silindi: " .. path)
+    osd("🗑 Altyazı silindi: " .. trunc(path_basename(path), 48), 4)
+    render()
+end
+
 local function has_tr_sub()
     for _, t in ipairs(mp.get_property_native("track-list") or {}) do
         if t.type == "sub" then
@@ -337,7 +464,7 @@ end
 -- ---------------------------------------------------------------------------
 -- sonuçlar
 -- ---------------------------------------------------------------------------
-local function all_items()
+all_items = function()
     local out = {}
     for _, p in ipairs(enabled_providers()) do
         local r = S.results[p]
@@ -526,6 +653,7 @@ end
 
 local function build_uosc_menu()
     S.uosc_items = {}
+    S.uosc_locals = {}
     local best, total = best_item()
     local title = S.display ~= "" and S.display or (S.media and S.media.filename or "")
     local footnote
@@ -571,6 +699,45 @@ local function build_uosc_menu()
         value = "research",
         keep_open = true,
     }
+
+    -- İndirilen / videonun yanındaki yerel Türkçe altyazılar (üzerine gelince 🗑️ sil butonu çıkar)
+    local locals = local_tr_subs()
+    if #locals > 0 then
+        local lhead = string.format("▸ İndirilen Türkçe Altyazılar (%d)", #locals)
+        items[#items + 1] = {
+            title = lhead,
+            ass_safe_title = string.format("{\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(lhead)),
+            hint = "üzerine gel: sil",
+            ass_safe_hint = "{\\1a&H35&\\1c&H70EE80&}tıkla: seç · sağ ikon: sil",
+            icon = "folder_open",
+            bold = true,
+            selectable = false,
+            separator = true,
+        }
+        for li, loc in ipairs(locals) do
+            local lkey = "local_" .. li
+            S.uosc_locals[lkey] = loc.path
+            local lcol = loc.active and "70EE80" or "E6ECF5"
+            local lhint = loc.active and "✓ AKTİF" or "hazır"
+            local lhint_ass = loc.active and "{\\1a&H00&\\b1\\1c&H70EE80&}✓ AKTİF{\\b0}" or "{\\1a&H30&\\1c&HB0C0D0&}hazır"
+            items[#items + 1] = {
+                title = trunc(loc.name, 62),
+                ass_safe_title = string.format(
+                    "{\\fscx92\\fscy86\\1c&H%s&}%s\\N{\\fscx76\\fscy72\\1a&H55&\\1c&HBBBBCC&}↳ %s",
+                    lcol, uosc_escape(trunc(loc.name, 62)), uosc_escape(trunc(loc.path, 68))
+                ),
+                hint = lhint,
+                ass_safe_hint = lhint_ass,
+                icon = loc.active and "check_circle" or "description",
+                active = loc.active,
+                value = lkey,
+                keep_open = true,
+                actions = {
+                    { name = "delete_sub", icon = "delete", label = "İndirilen altyazıyı diskten sil" },
+                },
+            }
+        end
+    end
 
     local idx = 0
     local others = {}
@@ -621,9 +788,14 @@ local function build_uosc_menu()
                         value = key,
                         keep_open = not o.close_menu_after_download,
                     }
-                    if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
-                        row.actions = { { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" } }
+                    local row_actions = {}
+                    if it.downloaded and it.downloaded_path and it.downloaded_path ~= "" then
+                        row_actions[#row_actions + 1] = { name = "delete_sub", icon = "delete", label = "İndirilen altyazıyı diskten sil" }
                     end
+                    if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
+                        row_actions[#row_actions + 1] = { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" }
+                    end
+                    if #row_actions > 0 then row.actions = row_actions end
                     items[#items + 1] = row
                 end
             else
@@ -726,7 +898,7 @@ local function uosc_open_manual_search()
     end
 end
 
-local function render()
+render = function()
     if not S.menu_open then return end
     if UOSC_ACTIVE then
         uosc_push_menu(false)
@@ -825,7 +997,7 @@ local function unbind_menu_keys()
     KEYS = {}
 end
 
-local function close_menu()
+close_menu = function()
     if not S.menu_open then return end
     S.menu_open = false
     if UOSC_ACTIVE then
@@ -866,9 +1038,18 @@ mp.register_script_message("uosc-cb", function(raw)
             _G.trsub_start_search(true)
         elseif val == "manual" then
             uosc_open_manual_search()
+        elseif type(val) == "string" and S.uosc_locals[val] then
+            local p = S.uosc_locals[val]
+            if ev.action == "delete_sub" then
+                delete_subtitle_file(p, nil)
+            else
+                select_local_sub(p)
+            end
         elseif type(val) == "string" and S.uosc_items[val] then
             local it = S.uosc_items[val]
-            if ev.action == "open_page" then
+            if ev.action == "delete_sub" and it.downloaded_path then
+                delete_subtitle_file(it.downloaded_path, it)
+            elseif ev.action == "open_page" then
                 open_url(it.page or it.url)
             else
                 _G.trsub_download_item(it, false)
@@ -915,6 +1096,8 @@ local function download_item(it, auto)
         local title = string.format("[trsub] %s · %s", label, trunc(it.release or "", 40))
         mp.commandv("sub-add", data.path, "select", title, "tr")
         it.downloaded = true
+        it.downloaded_path = data.path
+        S.downloaded_files[#S.downloaded_files + 1] = data.path
         local extra = ""
         if (data.pack_cached or 0) > 1 then extra = string.format("  (+%d bölüm önbelleğe alındı)", data.pack_cached) end
         if data.created == false then extra = extra .. "  (zaten vardı)" end
@@ -1094,6 +1277,7 @@ local function reset_for_new_file()
     S.downloading = false
     S.sel = 1
     S.sel_item = nil
+    S.downloaded_files = {}
     S.media = collect_media()
 end
 

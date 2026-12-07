@@ -1,4 +1,4 @@
-﻿# mpv.net / mpv tam paket kurulum betiği (trsub + uosc + crop_stretch + tum eklentiler)
+# mpv.net / mpv tam paket kurulum betiği (trsub + uosc + crop_stretch + tum eklentiler)
 # Kullanım:  KURULUM.bat dosyasına çift tıkla
 #            veya: powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 #            sadece trsub için: .\install-windows.ps1 -OnlyTrsub
@@ -39,10 +39,36 @@ function Backup-And-Copy($src, $dst, [switch]$KeepExisting) {
 
 # 1) trsub (her zaman güncellenir)
 Write-Host "`n[1/4] trsub (Türkçe altyazı eklentisi) kuruluyor..." -ForegroundColor White
-if (Test-Path "$Target\scripts\trsub") { Remove-Item -Recurse -Force "$Target\scripts\trsub" }
-Copy-Item -Recurse -Force "$here\scripts\trsub" "$Target\scripts\trsub"
-Get-ChildItem -Recurse "$Target\scripts\trsub" -Include "__pycache__" -Directory | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+$trsubDest = Join-Path $Target "scripts\trsub"
+$trsubStage = Join-Path $Target "scripts\.trsub-stage-$PID"
+$trsubBackup = Join-Path $Target "scripts\.trsub-backup-$PID"
+try {
+    New-Item -ItemType Directory -Force -Path $trsubStage | Out-Null
+    Copy-Item -Path "$here\scripts\trsub\*" -Destination $trsubStage -Recurse -Force
+    Get-ChildItem -Recurse $trsubStage -Include "__pycache__" -Directory | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path $trsubDest) { Move-Item -Path $trsubDest -Destination $trsubBackup }
+    try {
+        Move-Item -Path $trsubStage -Destination $trsubDest
+    } catch {
+        if ((Test-Path $trsubBackup) -and -not (Test-Path $trsubDest)) {
+            Move-Item -Path $trsubBackup -Destination $trsubDest
+        }
+        throw
+    }
+    if (Test-Path $trsubBackup) { Remove-Item -Recurse -Force $trsubBackup -ErrorAction SilentlyContinue }
+} finally {
+    if (Test-Path $trsubStage) { Remove-Item -Recurse -Force $trsubStage -ErrorAction SilentlyContinue }
+}
+Backup-And-Copy "$here\scripts\trsub.lua" "$Target\scripts\trsub.lua"
 Backup-And-Copy "$here\script-opts\trsub.conf" "$Target\script-opts\trsub.conf" -KeepExisting
+$docsTarget = Join-Path $Target "trsub-docs"
+$licensesTarget = Join-Path $docsTarget "licenses"
+New-Item -ItemType Directory -Force -Path $licensesTarget | Out-Null
+Backup-And-Copy "$here\README.md" (Join-Path $docsTarget "README.md")
+Backup-And-Copy "$here\THIRD_PARTY_NOTICES.md" (Join-Path $docsTarget "THIRD_PARTY_NOTICES.md")
+Get-ChildItem -Path "$here\licenses" -File | ForEach-Object {
+    Backup-And-Copy $_.FullName (Join-Path $licensesTarget $_.Name)
+}
 
 if (-not $OnlyTrsub) {
     # 2) uosc arayüzü + ikon fontları + uosc.conf

@@ -1,0 +1,173 @@
+name: Windows installer and package
+
+on:
+  push:
+    paths:
+      - "installer/**"
+      - "scripts/trsub.lua"
+      - "scripts/trsub/**"
+      - "scripts/uosc/**"
+      - "scripts/*.lua"
+      - "script-opts/**"
+      - "fonts/**"
+      - "mpv.conf"
+      - "input.conf"
+      - "**.md"
+      - "licenses/**"
+      - "install-windows.ps1"
+      - "KURULUM.bat"
+      - ".gitignore"
+      - "tools/package.py"
+      - "tests/**"
+      - ".github/workflows/build-installer.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Installer version (three numeric components)
+        required: false
+        default: "1.0.1"
+      publish_release:
+        description: Publish a GitHub release after all Windows checks pass
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Run Python tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Install Lua test runtime
+        run: python -m pip install --disable-pip-version-check lupa
+
+      - name: Run Lua integration harness
+        shell: pwsh
+        run: |
+          $output = & python tests\harness.py 2>&1
+          $result = $LASTEXITCODE
+          if ($result -ne 0) {
+            foreach ($line in $output) { Write-Output "::error::$line" }
+            throw "Lua integration harness failed with exit code $result"
+          }
+          $output | ForEach-Object { Write-Output $_ }
+
+      - name: Smoke-test PowerShell install and upgrade
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'trsub-powershell-smoke'
+          New-Item -ItemType Directory -Force -Path (Join-Path $target 'script-opts') | Out-Null
+          Set-Content -Path (Join-Path $target 'script-opts/trsub.conf') -Value 'auto_search=no' -Encoding utf8
+          & (Resolve-Path .\install-windows.ps1) -Target $target -OnlyTrsub
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell installer failed on first install' }
+          if (-not (Test-Path (Join-Path $target 'scripts/trsub.lua'))) { throw 'mpv auto-load shim missing' }
+          if (-not (Test-Path (Join-Path $target 'scripts/trsub/backend/trsub.py'))) { throw 'Python backend missing' }
+          if (-not (Test-Path (Join-Path $target 'trsub-docs/licenses/uosc-LGPL.txt'))) { throw 'Third-party license missing' }
+          & (Resolve-Path .\install-windows.ps1) -Target $target -OnlyTrsub
+          if ($LASTEXITCODE -ne 0) { throw 'PowerShell installer failed on upgrade' }
+          $config = Get-Content (Join-Path $target 'script-opts/trsub.conf') -Raw
+          if ($config -notmatch 'auto_search=no') { throw 'Installer overwrote user configuration' }
+          if (Get-ChildItem (Join-Path $target 'scripts') -Force | Where-Object { $_.Name -like '.trsub-stage-*' -or $_.Name -like '.trsub-backup-*' }) { throw 'Installer left staging directories behind' }
+
+      - name: Build and verify source package
+        run: python tools/package.py
+
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --yes --no-progress
+
+      - name: Compile installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ inputs.version }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '1.0.0' }
+          if ($env:APP_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be three numeric dot-separated components' }
+          $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
+          if (-not $makensis) {
+            $candidates = @((Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'), (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'), (Join-Path $env:ChocolateyInstall 'lib\nsis\tools\makensis.exe'))
+            $makensisPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          } else { $makensisPath = $makensis.Source }
+          if (-not $makensisPath) { Write-Output "::error::NSIS makensis.exe not found; candidates: $($candidates -join ', ')"; throw 'NSIS compiler not found' }
+          Write-Output "::notice::Using NSIS compiler: $makensisPath"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $PSNativeCommandUseErrorActionPreference = $false
+          $compilerOutput = & $makensisPath "/DVERSION=$env:APP_VERSION" installer\mpv-trsub.nsi 2>&1
+          $compilerExit = $LASTEXITCODE
+          $compilerOutput | ForEach-Object { Write-Output $_ }
+          Write-Output "::notice::makensis exit code=$compilerExit"
+          if ($compilerExit -ne 0) {
+            foreach ($line in $compilerOutput) { Write-Output "::error::$line" }
+            throw "makensis failed with exit code $compilerExit"
+          }
+          if (-not (Test-Path dist\mpv-trsub-setup.exe)) { Write-Output '::error::NSIS completed but installer output is missing'; throw 'Installer output missing' }
+
+      - name: Smoke-test EXE install and uninstall
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $installer = (Resolve-Path dist\mpv-trsub-setup.exe).Path
+          $target = Join-Path $env:RUNNER_TEMP 'trsub-nsis-smoke'
+          Write-Output "::notice::Smoke-test install path: $target"
+          if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+          $installProcess = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$target") -Wait -PassThru
+          $installExit = $installProcess.ExitCode
+          if ($installExit -ne 0) { Write-Output "::error::NSIS install failed with exit code $installExit"; throw 'NSIS install failed' }
+          Write-Output '::notice::NSIS install command completed'
+          foreach ($relative in @(
+            'scripts\trsub.lua',
+            'scripts\trsub\backend\trsub.py',
+            'script-opts\trsub.conf',
+            'scripts\uosc\main.lua',
+            'fonts\uosc_icons.otf',
+            'script-opts\uosc.conf',
+            'scripts\crop_stretch.lua',
+            'mpv.conf',
+            'input.conf',
+            'trsub-docs\licenses\uosc-LGPL.txt'
+          )) {
+            if (-not (Test-Path (Join-Path $target $relative))) { Write-Output "::error::Expected installed file missing: $relative"; throw 'Installed file verification failed' }
+          }
+          $uninstaller = Join-Path $target 'uninstall-mpv-trsub.exe'
+          if (-not (Test-Path $uninstaller)) { Write-Output '::error::Uninstaller executable missing'; throw 'Uninstaller missing' }
+          $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          $uninstallExit = $uninstallProcess.ExitCode
+          if ($uninstallExit -ne 0) { Write-Output "::error::NSIS uninstall failed with exit code $uninstallExit"; throw 'NSIS uninstall failed' }
+          if (Test-Path (Join-Path $target 'scripts\trsub.lua')) { Write-Output '::error::Uninstaller left plugin files behind'; throw 'Plugin files remain after uninstall' }
+          if (-not (Test-Path (Join-Path $target 'script-opts\trsub.conf'))) { Write-Output '::error::Uninstaller removed user settings'; throw 'User settings were removed' }
+          Write-Output '::notice::NSIS install/uninstall smoke test passed'
+          Remove-Item -Recurse -Force $target
+
+      - name: Upload verified artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: mpv-trsub-${{ inputs.version || '1.0.0' }}
+          path: |
+            dist/mpv-trsub-setup.exe
+            mpv-trsub.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ inputs.version || '1.0.0' }}
+          TARGET_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:APP_VERSION"
+          gh release create $tag dist\\mpv-trsub-setup.exe mpv-trsub.zip --target $env:TARGET_SHA --title "mpv-trsub $tag" --notes-file RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release publish failed (exit $LASTEXITCODE)" }

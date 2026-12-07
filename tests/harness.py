@@ -17,8 +17,15 @@ import tempfile
 import time
 import shutil
 
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT_DIR = os.path.join(ROOT, "scripts", "trsub")
+MPV_SCRIPT_DIR = os.path.join(ROOT, "scripts")
 
 try:
     from lupa.luajit21 import LuaRuntime
@@ -230,7 +237,7 @@ def build_runtime(fake):
         remove_key_binding=remove_key_binding, osd_message=osd_message, add_timeout=add_timeout,
         add_periodic_timer=add_periodic_timer, create_osd_overlay=create_osd_overlay,
         register_script_message=register_script_message, abort_async_command=lambda h: None,
-        get_script_directory=lambda: SCRIPT_DIR,
+        get_script_directory=lambda: MPV_SCRIPT_DIR,
         # v2: main.lua istek dosyası adını mp.get_time() ile türetiyor (write_req_file)
         get_time=lambda: time.monotonic(),
     )
@@ -271,7 +278,26 @@ def strip_ass(s):
     return re.sub(r"\{[^}]*\}", "", s or "").replace("\\N", "\n")
 
 
+def verify_uosc_loader():
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    utils = lua.table(join_path=lambda left, right: os.path.join(left, right))
+    mp = lua.table(get_script_directory=lambda: MPV_SCRIPT_DIR)
+    register = lua.eval("function(name, mod) package.preload[name] = function() return mod end end")
+    register("mp", mp)
+    register("mp.utils", utils)
+    lua.execute("dofile = function(path) _G.loaded_uosc_main = path end")
+    with open(os.path.join(MPV_SCRIPT_DIR, "uosc.lua"), encoding="utf-8") as f:
+        lua.execute(f.read())
+    expected = os.path.join(MPV_SCRIPT_DIR, "uosc", "main.lua")
+    actual = lua.globals().loaded_uosc_main
+    assert os.path.normcase(os.path.normpath(actual)) == os.path.normcase(os.path.normpath(expected)), (actual, expected)
+    module_prefix = os.path.join(MPV_SCRIPT_DIR, "uosc")
+    assert module_prefix in str(lua.eval("package.path")), "uosc module search path missing"
+
+
 def main():
+    verify_uosc_loader()
+    print("✓ scripts/uosc.lua loads the bundled uosc main and sets its Lua module path")
     tmp = tempfile.mkdtemp(prefix="trsub_h_")
     conf_home = os.path.join(tmp, "mpv.net")
     os.makedirs(os.path.join(conf_home, "script-opts"))
@@ -300,9 +326,9 @@ def main():
     }
     fake = FakeMpv(conf_home, props)
     L = build_runtime(fake)
-    src = open(os.path.join(SCRIPT_DIR, "main.lua"), encoding="utf-8").read()
+    src = open(os.path.join(MPV_SCRIPT_DIR, "trsub.lua"), encoding="utf-8").read()
     L.execute(src)
-    print("✓ main.lua yüklendi; kısayollar:", sorted(fake.bindings.keys()))
+    print("✓ scripts/trsub.lua loader'ı main.lua'yı yükledi; kısayollar:", sorted(fake.bindings.keys()))
 
     print("\n== file-loaded ==")
     for fn in fake.events.get("file-loaded", []):

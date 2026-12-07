@@ -78,6 +78,25 @@ class NetworkSetupTests(unittest.TestCase):
             self.assertIn("proxy=http://127.0.0.1:8080", contents)
             self.assertNotIn("#subdl_api_key=", contents)
 
+    def test_subsource_key_is_allowed_and_persisted_without_touching_other_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config_dir = os.path.join(temp, "script-opts")
+            os.makedirs(config_dir)
+            config_path = os.path.join(config_dir, "trsub.conf")
+            with open(config_path, "w", encoding="utf-8") as f:
+                f.write("auto_search=no\nsubdl_api_key=existing\n")
+
+            result = cmd_set_option({
+                "option": "subsource_api_key", "value": "personal-key", "config_path": config_path,
+            })
+
+            self.assertTrue(result["ok"], result)
+            with open(config_path, encoding="utf-8") as f:
+                contents = f.read()
+            self.assertIn("auto_search=no", contents)
+            self.assertIn("subdl_api_key=existing", contents)
+            self.assertIn("subsource_api_key=personal-key", contents)
+
     def test_proxy_and_doh_values_are_validated(self):
         with tempfile.TemporaryDirectory() as temp:
             config_path = os.path.join(temp, "script-opts", "trsub.conf")

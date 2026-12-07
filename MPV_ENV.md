@@ -70,7 +70,7 @@ Kullanıcı bu kuralları gerçek `libmpv-2.dll` + `uosc v5.13.0` üzerinde canl
 ### 3.4 Dil, Bağımlılık ve Sağlayıcı Sözleşmeleri
 - `scripts/trsub/main.lua`: **Lua 5.1 / LuaJIT uyumlu** kalmalı (`goto`, `//`, `for` döngü değişkenine atama yok).
 - `scripts/trsub/backend/*.py`: **Yalnızca Python 3.7+ standart kütüphanesi** (harici pip paketi ekleme; `lupa` yalnızca `tests/harness.py` içindir).
-- **Dış servis hatalarını gizleme:** Bakımda/kapalı/bot korumasında olan sağlayıcılar (`anisub`, `planetdp`, `onsraman`, `podnapisi`) menüde gerçek sebep satırıyla görünür kalmalıdır. CAPTCHA veya anti-bot PoW korumalarını (ör. WordPress Hashcash 403) atlatmaya çalışmayın.
+- **Etkin sağlayıcı filtresi (2026-12-07):** Kullanıcının isteğiyle kapanmış veya tekrarlanabilir biçimde erişilemeyen `anisub`, `planetdp`, `onsraman`, `podnapisi` sağlayıcıları aktif listeden ve kayıt defterinden çıkarıldı. Geçerli hata alan etkin sağlayıcılarda gerçek hatayı göster; CAPTCHA/anti-bot PoW korumalarını (ör. WordPress Hashcash 403) atlatmaya çalışma. Aktif set: `cache`, `altyazidb`, `opensubtitles`, `turkcealtyazi`, `subdl`, `subsource`, `subtitlecat`.
 - **Test komutu:**
   ```powershell
   python -m unittest discover -s tests -p 'test_*.py' -v

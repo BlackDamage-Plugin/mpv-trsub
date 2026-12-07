@@ -1747,6 +1747,14 @@ close_tools = function()
     pcall(function() tov:remove() end)
 end
 
+-- İLERİ BİLDİRİM (forward declaration):
+-- Bu fonksiyonlar dosyanın ilerisinde (satır ~2600) tanımlanıyor ama araç şeridi
+-- ve ↻ butonu onları DAHA ÖNCE çağırıyor. `local function` ile tanımlandıkları
+-- için o noktada nil oluyorlardı -> sol tık/eşitle butonu Lua hatası veriyordu.
+local sync_active_subtitle, undo_sync_subtitle
+-- resync_subtitle (satır 718) ve restore_backup (satır 2230) global tanımlı,
+-- ileri bildirim gerekmiyor.
+
 local function run_tool(t)
     local p = S.tools_path or active_sub_path()
     local step = tonumber(o.resync_step) or 0.5
@@ -2597,7 +2605,7 @@ local function find_active_tracks()
     return active_sub, audio_ordinal
 end
 
-local function sync_active_subtitle()
+function sync_active_subtitle()
     if S.syncing then
         if S.sync_handle then pcall(mp.abort_async_command, S.sync_handle) S.sync_handle = nil end
         S.syncing = false
@@ -2697,7 +2705,7 @@ local function sync_active_subtitle()
     end)
 end
 
-local function undo_sync_subtitle()
+function undo_sync_subtitle()
     local st = S.sync_state
     if not st then
         osd("Geri alınacak altyazı eşitlemesi yok", 3)

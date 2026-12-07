@@ -32,14 +32,19 @@ function TrsubToolsButton:handle_cursor_right_click()
 end
 
 function TrsubToolsButton:render()
-	Button.render(self)
+	-- KRİTİK: uosc'nin ana render döngüsü `local result = element:render()`
+	-- deyip yalnızca DÖNEN ass nesnesini ekrana basıyor. Bu değer
+	-- döndürülmezse buton hiç çizilmez (v1.2.6'ya kadar olan durum buydu).
+	local ass = Button.render(self)
 
-	if self:get_visibility() <= 0 then return end
+	if self:get_visibility() <= 0 then return ass end
 
 	-- Sağ tık bölgesi: butonun tamamı. primary_click ile aynı hitbox.
 	cursor:zone('secondary_click', self, function()
 		self:handle_cursor_right_click()
 	end)
+
+	return ass
 end
 
 return TrsubToolsButton

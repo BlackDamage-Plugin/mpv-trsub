@@ -1,3 +1,136 @@
+# mpv-trsub v1.2.7 — ↻ butonu artık görünüyor ve tıklamalar çalışıyor
+
+## 🇹🇷 Türkçe
+
+### Gördüğünüz şey: ↻ butonu HİÇ ÇİZİLMİYORDU
+
+Ekran görüntünüzde alt çubukta şu sıra var: menü, altyazı, **çeviri**, boşluk,
+geri al, ses, film. `undo` (geri al) ile `çeviri` arasında **bir buton eksik**:
+trsub'un ↻ butonu. Görünmüyor çünkü **hiç çizilmiyordu**.
+
+**Kesin sebep (kanıtla):** uosc'nin ana çizim döngüsü şöyle:
+
+```lua
+local result = element:maybe('render')
+if result then ass:merge(result) end   -- SADECE dönen değeri ekrana basar
+```
+
+`TrsubToolsButton:render()` içinde `Button.render(self)` çağırıyordum ama
+**sonucu `return` etmiyordum**. Yani çizim üretiliyor, sonra çöpe atılıyordu.
+Butonun tıklama alanı (hitbox) vardı, ikonu yoktu → "buton yok, basilmiyor"
+hissi. Düzeltildi: `return ass`.
+
+Bunu uosc'yi gerçekten çalıştıran bir testle kanıtladım:
+
+| | eski (v1.2.6) | yeni (v1.2.7) |
+|---|---|---|
+| `render()` dönüşü | `nil` | 131 karakter ASS çizimi |
+| ikon | çizilmiyor | `\fnMaterialIconsRound-Regular…}sync` |
+| konum | yok | `\pos(157,856)` |
+
+### İkinci hata: ↻ butonuna sol tık Lua hatası veriyordu
+
+`sync_active_subtitle` fonksiyonu dosyanın 2606. satırında tanımlıydı ama butonun
+sol tık işleyicisi 1848. satırdaydı. Lua'da `local function` tanımından önce o isim
+**nil**'dir → tıklayınca `attempt to call global 'sync_active_subtitle' (a nil value)`
+hatası, yani hiçbir şey olmuyordu. İleri bildirim (forward declaration) eklendi.
+
+### Çeviri butonu
+
+Menü açma/kapama artık testli: basınca `open-menu` gidiyor (6 öğeli menü
+açılıyor), ikinci basışta `close-menu`. Ölü buton yok.
+
+### Yeni testler
+
+- `tests/uosc_render_check.py` — **gerçek uosc'yi** (main.lua + Controls +
+  Button + TrsubToolsButton) sahte mpv ortamında ayağa kaldırır, gerçek
+  `uosc.conf`'u okur, `controls=` satırını uosc gibi parse eder ve şunları
+  doğrular: buton yerleşimde var mı, kutusu sıfır mı, `render()` ASS döndürüyor
+  mu, ikon `sync` mi, konum ekran içinde mi, sol/sağ tık doğru `script-message`
+  gönderiyor mu, çeviri butonu menüyü açıyor mu.
+- `tests/test_ui_clicks.py` — 5 test: çeviri menüsü açılıyor, ikinci basışta
+  kapanıyor, sağ tık paneli çiziliyor, panel donmuyor, sol tık sessiz kalmıyor.
+- Toplam: **69 birim testi** + harness + uosc render testi, hepsi geçiyor.
+
+### Doğrulanan / doğrulanamayan
+
+- ✅ uosc gerçekten çalıştırıldı: 20 kontrol yerleşiyor, `sync` ikonu çiziliyor.
+- ✅ `render()` çıktısı: 131 karakter, doğru ikon ve konum.
+- ✅ Sol tık → `trsub-sync-toggle`, sağ tık → `trsub-tools-open`, çeviri →
+  `trsub-menu` → `open-menu`.
+- ✅ Panel 1568×882 / 1280×720 / 1920×1080'de butonun tam üstünde.
+- ✅ 69 birim testi + harness.
+- ⚠️ Gerçek mpv.net penceresini ve Windows EXE'sini ben çalıştıramadım; EXE
+  CI'da derleniyor. Kurup denemeniz gerekiyor.
+
+---
+
+## 🇬🇧 English
+
+### What you saw: the ↻ button was NEVER DRAWN
+
+Your screenshot shows the order: menu, subtitles, **translate**, gap, undo,
+audio, video. Between `undo` and `translate` **one button is missing**: trsub's
+↻ button. It is invisible because it **was never rendered**.
+
+**Root cause (with proof):** uosc's render loop is:
+
+```lua
+local result = element:maybe('render')
+if result then ass:merge(result) end   -- only the RETURNED value is drawn
+```
+
+My `TrsubToolsButton:render()` called `Button.render(self)` but **did not
+`return` the result**. The drawing was produced and then thrown away. The
+button had a click hitbox but no icon → "no button, doesn't respond". Fixed:
+`return ass`.
+
+Proven by a test that actually boots uosc:
+
+| | before (v1.2.6) | after (v1.2.7) |
+|---|---|---|
+| `render()` returns | `nil` | 131-char ASS drawing |
+| icon | not drawn | `\fnMaterialIconsRound-Regular…}sync` |
+| position | none | `\pos(157,856)` |
+
+### Second bug: left-clicking ↻ threw a Lua error
+
+`sync_active_subtitle` was defined at line 2606 but the button's left-click
+handler lived at line 1848. With `local function`, the name is **nil** at that
+point → `attempt to call global 'sync_active_subtitle' (a nil value)` on every
+click, i.e. nothing happened. Added a forward declaration.
+
+### Translate button
+
+Open/close is now tested: clicking sends `open-menu` (a 6-item menu opens),
+clicking again sends `close-menu`. No dead buttons.
+
+### New tests
+
+- `tests/uosc_render_check.py` — boots **real uosc** (main.lua + Controls +
+  Button + TrsubToolsButton) against a fake mpv, reads the real `uosc.conf`,
+  parses `controls=` exactly like uosc, and asserts: the button is in the
+  layout, its box isn't zero, `render()` returns ASS, the icon is `sync`, the
+  position is on screen, left/right click send the right `script-message`, and
+  the translate button opens the menu.
+- `tests/test_ui_clicks.py` — 5 tests: menu opens, toggles closed, right-click
+  panel renders, panel doesn't freeze, left click isn't silent.
+- Total: **69 unit tests** + harness + the uosc render check, all passing.
+
+### Verified / limits
+
+- ✅ Real uosc executed: 20 controls lay out, the `sync` icon renders.
+- ✅ `render()` output: 131 characters, correct icon and position.
+- ✅ Left click → `trsub-sync-toggle`, right click → `trsub-tools-open`,
+  translate → `trsub-menu` → `open-menu`.
+- ✅ Panel sits right above the button at 1568×882 / 1280×720 / 1920×1080.
+- ✅ 69 unit tests + harness.
+- ⚠️ I could not run a real mpv.net window or the Windows EXE; the EXE is built
+  in CI. Please install and check.
+
+<details>
+<summary>Önceki sürümler / Previous versions</summary>
+
 # mpv-trsub v1.2.6 — Alt çubuktaki kayıp butonlar geri geldi
 
 ## 🇹🇷 Türkçe
@@ -279,6 +412,9 @@ Stability update for subtitle sync process cleanup, installer upgrade file locks
 </details>
 
 </details>
+
+</details>
+
 
 </details>
 

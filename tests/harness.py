@@ -17,6 +17,12 @@ import tempfile
 import time
 import shutil
 
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT_DIR = os.path.join(ROOT, "scripts", "trsub")
 MPV_SCRIPT_DIR = os.path.join(ROOT, "scripts")

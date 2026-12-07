@@ -425,25 +425,99 @@ local function clamp_sel()
 end
 
 -- ---------------------------------------------------------------------------
--- uosc yerel tıklanabilir menü (uosc kuruluysa otomatik kullanılır)
+-- uosc yerel tıklanabilir menü (renkli başlık/buton + alt satırda dosya adı)
 -- ---------------------------------------------------------------------------
-local function uosc_item_hint(it)
+-- ASS BGR renk kodları (&HBBGGRR&)
+local PROV_COLORS = {
+    cache = "70E890",          -- nane yeşili
+    altyazidb = "40B8FF",      -- altın turuncu
+    anisub = "FF88D0",         -- mor/lila
+    opensubtitles = "FFBA55",  -- gök mavisi
+    turkcealtyazi = "6B7BFF",  -- mercan kırmızı
+    subdl = "D8E248",          -- turkuaz
+    podnapisi = "A8C8FF",      -- açık mavi
+    onsraman = "80D8FF",       -- sıcak sarı
+    subtitlecat = "B0B0C0",    -- gri-gümüş
+    planetdp = "888888",
+}
+
+local function uosc_escape(s)
+    s = tostring(s or "")
+    s = s:gsub("\\", "\\\\"):gsub("{", "\\{"):gsub("}", "\\}"):gsub("[\r\n]+", " ")
+    return s
+end
+
+local function uosc_item_subline(it)
     local parts = {}
-    parts[#parts + 1] = string.format("%dp", tonumber(it.score) or 0)
-    if it.fps then parts[#parts + 1] = tostring(it.fps) .. "fps" end
-    if it.author and it.author ~= "" then parts[#parts + 1] = trunc(it.author, 16) end
-    if it.season or it.episode then
-        parts[#parts + 1] = string.format("S%02dE%02d", tonumber(it.season) or 0, tonumber(it.episode) or 0)
+    local fn = it.filename
+    if (not fn or fn == "") and type(it.releases) == "table" and it.releases[1] and it.releases[1] ~= "" then
+        fn = it.releases[1]
     end
-    local flags = {}
-    if it.pack then flags[#flags + 1] = "PAKET" end
-    if it.hi then flags[#flags + 1] = "HI" end
-    if it.machine then flags[#flags + 1] = "MT" end
-    if it.hash_match then flags[#flags + 1] = "HASH" end
-    if it.browser_only then flags[#flags + 1] = "TARAYICI" end
-    if it.downloaded then flags[#flags + 1] = "✓" end
-    if #flags > 0 then parts[#parts + 1] = "[" .. table.concat(flags, ",") .. "]" end
-    return table.concat(parts, " · ")
+    local rel = it.release or ""
+    if fn and fn ~= "" and fn ~= rel then
+        parts[#parts + 1] = trunc(fn, 62)
+    elseif #rel > 52 then
+        parts[#parts + 1] = trunc(rel, 68)
+    else
+        local ext = it.pack and ".zip/.rar (paket)" or ".srt"
+        local base = (S.media and S.media.filename) and S.media.filename:gsub("%.[^%.]+$", "") or (it.title or "altyazi")
+        parts[#parts + 1] = trunc(base, 44) .. ".tr" .. ext
+    end
+    if it.note and it.note ~= "" then
+        parts[#parts + 1] = trunc(it.note, 26)
+    end
+    return table.concat(parts, "  ·  ")
+end
+
+local function uosc_item_hint(it)
+    local plain = {}
+    local ass = {}
+    local sc = tonumber(it.score) or 0
+    local sc_col = (sc >= 45) and "66EE77" or ((sc >= 15) and "55CCFF" or "9999BB")
+    local sc_txt = string.format("%dp", sc)
+    plain[#plain + 1] = sc_txt
+    ass[#ass + 1] = string.format("{\\1a&H00&\\b1\\1c&H%s&}%s{\\b0}", sc_col, sc_txt)
+
+    if it.fps then
+        local t = tostring(it.fps) .. "fps"
+        plain[#plain + 1] = t
+        ass[#ass + 1] = "{\\1a&H28&\\1c&HE0E0E0&}" .. uosc_escape(t)
+    end
+    if it.author and it.author ~= "" then
+        local t = trunc(it.author, 15)
+        plain[#plain + 1] = t
+        ass[#ass + 1] = "{\\1a&H20&\\1c&H80D8FF&}" .. uosc_escape(t)
+    end
+    if it.season or it.episode then
+        local t = string.format("S%02dE%02d", tonumber(it.season) or 0, tonumber(it.episode) or 0)
+        plain[#plain + 1] = t
+        ass[#ass + 1] = "{\\1a&H10&\\1c&HFFB870&}" .. t
+    end
+    if it.pack then
+        plain[#plain + 1] = "[PAKET]"
+        ass[#ass + 1] = "{\\1a&H00&\\b1\\1c&HFF99DD&}[PAKET]{\\b0}"
+    end
+    if it.hash_match then
+        plain[#plain + 1] = "[HASH]"
+        ass[#ass + 1] = "{\\1a&H00&\\b1\\1c&H66EE77&}[HASH]{\\b0}"
+    end
+    if it.machine then
+        plain[#plain + 1] = "[MT]"
+        ass[#ass + 1] = "{\\1a&H10&\\1c&H50B8FF&}[MT]"
+    end
+    if it.hi then
+        plain[#plain + 1] = "[HI]"
+        ass[#ass + 1] = "{\\1a&H30&\\1c&HBBBBBB&}[HI]"
+    end
+    if it.browser_only then
+        plain[#plain + 1] = "[WEB]"
+        ass[#ass + 1] = "{\\1a&H10&\\1c&H70A0FF&}[WEB]"
+    end
+    if it.downloaded then
+        plain[#plain + 1] = "✓"
+        ass[#ass + 1] = "{\\1a&H00&\\b1\\1c&H66EE77&}✓ YÜKLENDİ{\\b0}"
+    end
+    return table.concat(plain, " · "), table.concat(ass, "{\\1a&H60&\\1c&H888888&} · ")
 end
 
 local function build_uosc_menu()
@@ -461,9 +535,14 @@ local function build_uosc_menu()
 
     local items = {}
     if best then
+        local blabel = best.label or LABELS[best.provider] or best.provider or "?"
+        local bsc = tonumber(best.score) or 0
+        local bhint = string.format("[%s] %dp", blabel, bsc)
         items[#items + 1] = {
             title = "En iyi eşleşmeyi indir & yükle",
-            hint = string.format("[%s] %dp", best.label or LABELS[best.provider] or best.provider or "?", tonumber(best.score) or 0),
+            ass_safe_title = "{\\b1\\1c&H70EE80&}⚡ En iyi eşleşmeyi indir & yükle{\\b0}",
+            hint = bhint,
+            ass_safe_hint = string.format("{\\1a&H00&\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(bhint)),
             icon = "bolt",
             bold = true,
             value = "best",
@@ -472,14 +551,18 @@ local function build_uosc_menu()
     end
     items[#items + 1] = {
         title = "Elle başlık ara…",
+        ass_safe_title = "{\\b1\\1c&HFFD466&}Elle başlık ara…{\\b0}",
         hint = "Film / Dizi / Anime adı yaz",
+        ass_safe_hint = "{\\1a&H28&\\1c&HFFD466&}Film / Dizi / Anime adı yaz",
         icon = "search",
         value = "manual",
         keep_open = true,
     }
     items[#items + 1] = {
         title = "Yeniden ara",
+        ass_safe_title = "{\\b1\\1c&H60C8FF&}Yeniden ara{\\b0}",
         hint = S.running > 0 and "aranıyor…" or "Tüm siteleri tekrar tara",
+        ass_safe_hint = "{\\1a&H28&\\1c&H60C8FF&}" .. (S.running > 0 and "aranıyor…" or "Tüm siteleri tekrar tara"),
         icon = "refresh",
         value = "research",
         keep_open = true,
@@ -487,22 +570,25 @@ local function build_uosc_menu()
 
     local idx = 0
     local others = {}
-    local first_section = true
     for _, p in ipairs(enabled_providers()) do
         local r = S.results[p]
         local label = LABELS[p] or p
+        local pcol = PROV_COLORS[p] or "40B8FF"
         if r then
             label = r.label or label
             local list = r.results or {}
             if #list > 0 then
+                local head_plain = string.format("▸ %s (%d)", label, r.total or #list)
                 items[#items + 1] = {
-                    title = string.format("%s (%d)", label, r.total or #list),
+                    title = head_plain,
+                    ass_safe_title = string.format("{\\b1\\1c&H%s&}%s{\\b0}", pcol, uosc_escape(head_plain)),
+                    hint = "kaynak",
+                    ass_safe_hint = string.format("{\\1a&H45&\\1c&H%s&}%d sonuç", pcol, #list),
                     icon = "subtitles",
                     bold = true,
                     selectable = false,
-                    separator = first_section,
+                    separator = true,
                 }
-                first_section = false
                 for _, it in ipairs(list) do
                     idx = idx + 1
                     local key = "item_" .. idx
@@ -511,9 +597,21 @@ local function build_uosc_menu()
                     if it.downloaded then ico = "check_circle"
                     elseif it.browser_only then ico = "open_in_browser"
                     elseif it.pack then ico = "inventory_2" end
+
+                    local main_txt = trunc(it.release or it.title or "?", 62)
+                    local sub_txt = uosc_item_subline(it)
+                    local main_col = it.downloaded and "70EE80" or (it.machine and "C0C8D4" or "F4F6FA")
+                    local ass_title = string.format(
+                        "{\\fscx92\\fscy86\\1c&H%s&}%s\\N{\\fscx76\\fscy72\\1a&H55&\\1c&HBBBBCC&}↳ %s",
+                        main_col, uosc_escape(main_txt), uosc_escape(sub_txt)
+                    )
+                    local hint_plain, hint_ass = uosc_item_hint(it)
+
                     local row = {
-                        title = trunc(it.release or it.title or "?", 70),
-                        hint = uosc_item_hint(it),
+                        title = main_txt,
+                        ass_safe_title = ass_title,
+                        hint = hint_plain,
+                        ass_safe_hint = hint_ass,
                         icon = ico,
                         active = it.downloaded == true,
                         value = key,
@@ -527,16 +625,21 @@ local function build_uosc_menu()
             else
                 local st = "sonuç yok"
                 local ico = "remove_circle_outline"
+                local scol = "9999AA"
                 if r.status == "error" then
                     st = trunc(r.error or "hata", 55)
                     ico = "error_outline"
+                    scol = "6666FF"
                 elseif r.status == "skipped" then
                     st = trunc(r.note or "atlandı", 55)
                     ico = "info_outline"
+                    scol = "60C0EE"
                 end
                 others[#others + 1] = {
                     title = label,
+                    ass_safe_title = string.format("{\\1c&H%s&}%s", pcol, uosc_escape(label)),
                     hint = st,
+                    ass_safe_hint = string.format("{\\1a&H20&\\1c&H%s&}%s", scol, uosc_escape(st)),
                     icon = ico,
                     muted = true,
                     selectable = false,
@@ -545,19 +648,21 @@ local function build_uosc_menu()
         elseif S.pending[p] then
             items[#items + 1] = {
                 title = label,
+                ass_safe_title = string.format("{\\b1\\1c&H%s&}▸ %s{\\b0}", pcol, uosc_escape(label)),
                 hint = "aranıyor…",
-                icon = "hourglass_top",
+                ass_safe_hint = "{\\1a&H20&\\1c&H60C8FF&}aranıyor…",
+                icon = "spinner",
                 muted = true,
                 selectable = false,
-                separator = first_section,
+                separator = true,
             }
-            first_section = false
         end
     end
 
     if total == 0 and S.running == 0 then
         items[#items + 1] = {
             title = "Sonuç bulunamadı — 'Elle başlık ara' ile farklı ad dene",
+            ass_safe_title = "{\\1c&H7088FF&}Sonuç bulunamadı — 'Elle başlık ara' ile farklı ad dene",
             icon = "sentiment_dissatisfied",
             muted = true,
             selectable = false,
@@ -565,9 +670,12 @@ local function build_uosc_menu()
         }
     end
     if #others > 0 then
+        local otxt = string.format("Diğer kaynaklar (%d)", #others)
         items[#items + 1] = {
-            title = string.format("Diğer kaynaklar (%d)", #others),
+            title = otxt,
+            ass_safe_title = "{\\1c&H9AA4B4&}" .. otxt,
             hint = "durum / atlananlar",
+            ass_safe_hint = "{\\1a&H35&\\1c&H9AA4B4&}durum / atlananlar",
             icon = "more_horiz",
             muted = true,
             separator = true,

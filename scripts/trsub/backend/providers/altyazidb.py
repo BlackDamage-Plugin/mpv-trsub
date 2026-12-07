@@ -3,6 +3,8 @@
 AltyaziDB (altyazidb.online) — API anahtarı gerektirmeyen Stremio uyumlu Türkçe altyazı kaynağı.
 Film, dizi ve anime (sezon paketinden sunucu tarafında doğru bölümü çıkarma dahil) destekler.
 """
+import base64
+import json
 import re
 import urllib.parse
 
@@ -21,6 +23,16 @@ def _is_tr(lang):
 
 def _encode_seg(s):
     return urllib.parse.quote(str(s), safe="")
+
+
+def _filename_from_url(url):
+    try:
+        seg = url.rstrip("/").split("/")[-1].split(".")[0]
+        pad = "=" * (-len(seg) % 4)
+        obj = json.loads(base64.urlsafe_b64decode((seg + pad).encode("ascii")).decode("utf-8", "ignore"))
+        return (obj.get("filename") or "").strip()
+    except Exception:
+        return ""
 
 
 def search(http, q, cfg):
@@ -84,11 +96,13 @@ def search(http, q, cfg):
             if fm:
                 fps = to_float(fm.group(1))
 
+        fname = (sub.get("subtitleFileName") or _filename_from_url(url) or "").strip()
         items.append({
             "provider": NAME,
             "id": sid_item,
             "release": label,
-            "releases": [sub.get("subtitleFileName")] if sub.get("subtitleFileName") else [],
+            "releases": [fname] if fname else [],
+            "filename": fname,
             "title": q.title,
             "year": q.year,
             "author": author,

@@ -857,8 +857,8 @@ local function build_uosc_menu()
         local bsc = tonumber(best.score) or 0
         local bhint = string.format("[%s] %dp", blabel, bsc)
         items[#items + 1] = {
-            title = "En iyi eşleşmeyi indir & yükle",
-            ass_safe_title = "{\\b1\\1c&H70EE80&}⚡ En iyi eşleşmeyi indir & yükle{\\b0}",
+            title = "En iyi eşleşme",
+            ass_safe_title = "{\\b1\\1c&H70EE80&}⚡ En iyi eşleşme{\\b0}",
             hint = bhint,
             ass_safe_hint = string.format("{\\1a&H00&\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(bhint)),
             icon = "bolt",
@@ -868,32 +868,39 @@ local function build_uosc_menu()
         }
     end
     items[#items + 1] = {
-        title = "Başlıkla ara (film / dizi / anime)…",
-        ass_safe_title = "{\\b1\\1c&HFFD466&}Başlıkla ara (film / dizi / anime)…{\\b0}",
-        hint = "Açık videodan bağımsız başlık ara",
-        ass_safe_hint = "{\\1a&H10&\\1c&HFFD466&}Açık videodan bağımsız başlık ara",
+        title = "Film / dizi ara…",
+        ass_safe_title = "{\\b1\\1c&HFFD466&}Film / dizi ara…{\\b0}",
         icon = "search",
         value = "manual",
         keep_open = true,
+        actions = {
+            { name = "open_search", icon = "search", label = "Film, dizi veya anime adıyla altyazı ara" },
+        },
     }
     items[#items + 1] = {
-        title = "Kaynakları doğrula (arama yap, indirme yapma)",
-        ass_safe_title = "{\\b1\\1c&H70EE80&}Kaynakları doğrula (arama yap, indirme yapma){\\b0}",
-        hint = "Açık video / son elle aranan başlık · sağlayıcı hata ve anahtar durumları",
-        ass_safe_hint = "{\\1a&H10&\\1c&H70EE80&}Açık video / son aranan başlık · indirme yapmaz",
-        icon = "network_check",
-        value = "verify",
-        keep_open = true,
-        separator = true,
-    }
-    items[#items + 1] = {
-        title = S.running > 0 and "Aramayı yeniden başlat" or "Yeniden ara",
-        ass_safe_title = "{\\b1\\1c&H60C8FF&}" .. (S.running > 0 and "Aramayı yeniden başlat" or "Yeniden ara") .. "{\\b0}",
-        hint = S.running > 0 and "Mevcut istekleri iptal edip baştan tara" or "Tüm siteleri tekrar tara",
-        ass_safe_hint = "{\\1a&H28&\\1c&H60C8FF&}" .. (S.running > 0 and "Mevcut istekleri iptal edip baştan tara" or "Tüm siteleri tekrar tara"),
-        icon = "refresh",
-        value = "research",
-        keep_open = true,
+        title = "Diğer işlemler",
+        ass_safe_title = "{\\b1\\1c&H70EE80&}Diğer işlemler{\\b0}",
+        icon = "more_horiz",
+        items = {
+            {
+                title = "Kaynakları kontrol et",
+                icon = "network_check",
+                value = "verify",
+                keep_open = true,
+                actions = {
+                    { name = "run", icon = "network_check", label = "Kaynakları ara ve durumlarını göster; indirme yapma" },
+                },
+            },
+            {
+                title = S.running > 0 and "Aramayı baştan başlat" or "Yeniden ara",
+                icon = "refresh",
+                value = "research",
+                keep_open = true,
+                actions = {
+                    { name = "run", icon = "refresh", label = S.running > 0 and "Devam eden aramayı iptal edip tüm kaynakları tara" or "Tüm etkin kaynaklarda yeniden ara" },
+                },
+            },
+        },
     }
     local doh_cur = tostring(o.dns_over_https or "cloudflare"):lower()
     local subdl_ok = tostring(o.subdl_api_key or ""):match("%S") ~= nil
@@ -901,10 +908,8 @@ local function build_uosc_menu()
     local os_ok = tostring(o.opensubtitles_api_key or ""):match("%S") ~= nil
     local proxy_cur = tostring(o.proxy or "")
     items[#items + 1] = {
-        title = "Ağ & API Ayarları",
-        ass_safe_title = "{\\b1\\1c&HFF99DD&}Ağ & API Ayarları{\\b0}",
-        hint = "DoH: " .. doh_cur,
-        ass_safe_hint = "{\\1a&H20&\\1c&HFF99DD&}DoH: " .. uosc_escape(doh_cur),
+        title = "Ağ / API ayarları",
+        ass_safe_title = "{\\b1\\1c&HFF99DD&}Ağ / API ayarları{\\b0}",
         icon = "tune",
         footnote = "Tıkla: API anahtarını gir · sağ ikon: anahtar sayfası · Esc / ←: ana menüye dön. DoH çözümü, ağın resolver erişimine bağlıdır; garanti değildir.",
         items = {
@@ -985,8 +990,6 @@ local function build_uosc_menu()
         items[#items + 1] = {
             title = lhead,
             ass_safe_title = string.format("{\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(lhead)),
-            hint = "üzerine gel: sil",
-            ass_safe_hint = "{\\1a&H35&\\1c&H70EE80&}tıkla: seç · sağ ikon: sil",
             icon = "folder_open",
             bold = true,
             selectable = false,
@@ -1176,8 +1179,8 @@ local function uosc_open_manual_search()
     end
     local menu = {
         type = "trsub-search",
-        title = "Başlıkla ara — film / dizi / anime (ör. Big Hero 6 2014)",
-        footnote = "Başlığı yazıp ‘Başlığı ara’ düğmesine tıkla · Enter/büyüteç de çalışır · Esc: geri",
+        title = "Altyazı ara",
+        footnote = "Film, dizi veya anime adını yaz · Enter / büyüteç ile ara · Esc: geri",
         search_style = "palette",
         search_debounce = 0,
         search_suggestion = default,
@@ -1185,23 +1188,20 @@ local function uosc_open_manual_search()
         callback = { SCRIPT_NAME, "uosc-search-cb" },
         items = {
             {
-                title = "Başlığı ara",
-                hint = "Tıkla veya Enter/büyüteç · ör. Ballerina 2025",
+                title = "Ara",
                 icon = "search",
                 value = "manual-search-submit",
+                actions = {
+                    { name = "submit_search", icon = "search", label = "Yazdığın başlığa göre altyazı ara" },
+                },
             },
             {
-                title = "İptal — ana menüye dön",
-                hint = "Tıkla veya Esc",
+                title = "Geri",
                 icon = "arrow_back",
                 value = "manual-search-cancel",
-            },
-            {
-                title = "Başlıkta sezon/bölüm de belirtebilirsin",
-                hint = "Ör. Severance S02E07",
-                icon = "info_outline",
-                muted = true,
-                selectable = false,
+                actions = {
+                    { name = "cancel_search", icon = "arrow_back", label = "Aramayı kapat ve sonuçlara dön" },
+                },
             },
         },
     }

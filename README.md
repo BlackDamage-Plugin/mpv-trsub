@@ -46,7 +46,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 3. **Tek tık EXE:** Başarılı Windows CI çalışması `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` artifact'larını üretir. EXE yalnız trsub'ı kurar, mevcut mpv/uosc dosyalarına dokunmaz; Actions artifact'ı ancak derleme ve install/uninstall smoke testleri geçince indir. Şimdilik elle kurulum için `install-windows.ps1`'e sağ tık → **Run with PowerShell**.
    Manuel kopyada hem `scripts\trsub.lua` hem `scripts\trsub` klasörünü `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
-4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; hata veren kaynak satırını tıkla veya oklarla seçip Enter'a bas. SubDL anahtarı `h`, OpenSubtitles anahtarı `v`, SubSource anahtarı Ağ & API Ayarları menüsünden; DNS-over-HTTPS `d`, HTTP proxy `p` ile girilebilir. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir ve kaynaklar otomatik yeniden denenir.
+4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
 5. mpv.net'i yeniden başlatıp bir film aç. Hata/servis durumları menüde görünür kalır; çözülebilir ayarlar aynı menüden yapılır.
 
 Linux/macOS (mpv): `scripts/trsub.lua` ve `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. RAR için `unrar` veya `7z`.
@@ -61,11 +61,12 @@ Linux/macOS (mpv): `scripts/trsub.lua` ve `scripts/trsub/` → `~/.config/mpv/sc
 | Menüde `↑ ↓` / `PgUp PgDn` | Gezin |
 | `Enter` | Seçili altyazıyı indir + yükle; hata satırında ilgili ayarı aç |
 | Fare ile hata satırına tıkla | API anahtarı / DNS / proxy düzeltme akışını aç |
-| Fareyle **Başlıkla ara (film / dizi / anime)** | Dosya açık olmasa da ad/yıl/bölüm ara; büyüteç veya Enter ile gönder. Elle arama sonuçları indirilmeyi bekler, otomatik indirmez |
-| Fareyle **Kaynakları doğrula** | Açık video / son elle aranan adla tekrar sorgula; altyazı indirmeden her sağlayıcının yanıtını/hatasını göster |
-| Fareyle **Ağ & API Ayarları** | API anahtarı gir, DNS-over-HTTPS veya HTTP proxy seç; API satırının yanındaki bağlantı simgesi anahtar sayfasını açar |
+| Fareyle **Film / dizi ara…** | Ayrı arama ekranında ad/yıl/bölüm ara; elle arama otomatik indirme yapmaz |
+| **Diğer işlemler → Kaynakları kontrol et** | Arama yapıp kaynak durumlarını gösterir; indirme yapmaz. İkon üzerindeki kısa açıklama fareyle görünür |
+| **Diğer işlemler → Yeniden ara** | Tüm etkin kaynakları yeniden tarar; açıklama ikon üzerine gelince görünür |
+| Fareyle **Ağ / API ayarları** | API anahtarlarını, DNS-over-HTTPS ve HTTP proxy'yi düzenle; site bağlantıları alt menüdeki ikonlardadır |
 | `h` / `v` | SubDL / OpenSubtitles API anahtarını gir ve kaydet |
-| **Ağ & API Ayarları → SubSource** | Kişisel SubSource API anahtarını gir; test et |
+| **Ağ / API ayarları → SubSource** | Kişisel SubSource API anahtarını gir; test et |
 | `o` | Altyazının sayfasını tarayıcıda aç (site otomatik indirmeye izin vermezse) |
 | `a` | En yüksek puanlıyı indir |
 | `r` | Yeniden ara |

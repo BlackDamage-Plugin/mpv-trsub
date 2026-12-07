@@ -1,8 +1,8 @@
-# mpv-trsub v1.0.0
+# mpv-trsub v1.0.1
 
 ## Türkçe
 
-mpv.net için Türkçe altyazı arama ve indirme eklentisinin ilk yayın sürümü.
+mpv.net için Türkçe altyazı arama ve indirme eklentisi. Bu sürüm menüyü sadeleştirir: başlık araması tek satırdan ayrı arama ekranını açar, daha az kullanılan kontroller alt menüde gruplanır ve ikon açıklamaları fareyle üzerine gelince görünür.
 
 ### İndirilebilir dosyalar
 
@@ -17,7 +17,7 @@ Yayın dosyaları Windows CI'da derlendi; Python/Lua testleri, PowerShell kurulu
 
 ## English
 
-The first release of the Turkish subtitle search and download plugin for mpv.net.
+The Turkish subtitle search and download plugin for mpv.net. This release streamlines the menu: title search opens a focused search screen, secondary controls are grouped in a submenu, and icon explanations appear on hover.
 
 ### Downloads
 

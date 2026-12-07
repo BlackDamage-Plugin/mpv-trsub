@@ -389,21 +389,29 @@ def main():
     assert menu_cmd[:2] == ["script-message-to", "uosc"] and menu_cmd[2] in ("open-menu", "update-menu")
     uosc_menu = json.loads(menu_cmd[3])
     assert uosc_menu["type"] == "trsub-menu"
-    assert any(item.get("value") == "manual" for item in uosc_menu["items"])
-    assert any(item.get("value") == "verify" for item in uosc_menu["items"]), "Kaynak doğrulama düğmesi eksik"
+    manual_row = next(item for item in uosc_menu["items"] if item.get("value") == "manual")
+    assert manual_row.get("title") == "Film / dizi ara…" and not manual_row.get("hint"), "Ana arama satırı kısa ve sade olmalı"
+    assert manual_row.get("actions", [{}])[0].get("label") == "Film, dizi veya anime adıyla altyazı ara", "Arama açıklaması ikon üstü eylem etiketinde olmalı"
+    quick_actions = next(item for item in uosc_menu["items"] if item.get("title") == "Diğer işlemler")
+    quick_children = {item.get("value"): item for item in quick_actions.get("items", [])}
+    assert set(quick_children) == {"verify", "research"}, "Kaynak kontrolü ve yeniden ara alt menüsü eksik"
+    assert all(item.get("actions", [{}])[0].get("label") for item in quick_children.values()), "İşlem ikonlarının hover açıklaması eksik"
+    assert all(not item.get("hint") for item in quick_children.values()), "İşlem açıklamaları sürekli görünür olmamalı"
     before_verify_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
-    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "verify"}))
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "verify", "action": "run"}))
     fake.run()
     assert "Kaynak testi bitti" in fake.osd_log[-1], "Kaynak doğrulama testi sonucu gösterilmedi"
     assert sum(1 for c in fake.commands if c[0] == "sub-add") == before_verify_downloads, "Kaynak doğrulama test modunda altyazı indirdi"
-    settings = next(item for item in uosc_menu["items"] if item.get("title") == "Ağ & API Ayarları")
+    settings = next(item for item in uosc_menu["items"] if item.get("title") == "Ağ / API ayarları")
     subdl = next(item for item in settings["items"] if item.get("value") == "cfg_subdl")
     assert subdl.get("actions", [{}])[0].get("name") == "open_site"
-    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual"}))
+    fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "manual", "action": "open_search"}))
     search_cmd = fake.commands[-1]
     search_menu = json.loads(search_cmd[3])
     assert search_menu.get("on_search") == "callback" and search_menu.get("callback") == ["trsub", "uosc-search-cb"]
-    assert any(row.get("selectable") is False for row in search_menu["items"]), "Arama paletinde Empty yerine kullanım ipucu görünmüyor"
+    assert search_menu.get("title") == "Altyazı ara" and len(search_menu["items"]) == 2, "Arama ekranı sade başlık ve iki net eylem içermeli"
+    assert all(not row.get("hint") for row in search_menu["items"]), "Arama eylemlerinin açıklamaları sürekli görünmemeli"
+    assert search_menu["items"][0].get("actions", [{}])[0].get("label"), "Ara ikonunda hover açıklaması eksik"
     assert search_menu.get("search_debounce") == 0 and not search_menu.get("search_submit"), "Elle arama alanı query değişimini yakalayıp açılışta submit etmemeli"
     assert any(row.get("value") == "manual-search-submit" for row in search_menu["items"]), "Fareyle tıklanabilir ‘Başlığı ara’ düğmesi eksik"
     assert any(row.get("value") == "manual-search-cancel" for row in search_menu["items"]), "Elle aramada görünür iptal/geri düğmesi eksik"

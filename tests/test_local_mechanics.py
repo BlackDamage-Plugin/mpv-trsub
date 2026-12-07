@@ -116,6 +116,8 @@ class LocalSubtitleMechanics(unittest.TestCase):
         self.assertIn("ffmpeg", out["error"])
 
     def test_probe_without_ffprobe_does_not_crash(self):
+        if trsub.find_ffprobe({}):
+            self.skipTest("bu makinede ffprobe kurulu — 'araç yok' yolu test edilemez")
         p = self.write("movie.mkv", "x")
         out = trsub.cmd_probe_subs({"cmd": "probe_subs", "path": p})
         self.assertTrue(out["ok"])
@@ -131,6 +133,8 @@ class LocalSubtitleMechanics(unittest.TestCase):
         self.assertIn("Türkçe", out["verdict"])
 
     # ---------------- sahte ffmpeg ile uçtan uca çıkarma ----------------
+    # Sahte araçlar POSIX shell script'i; Windows'ta çalıştırılamaz (CI'da atlanır).
+    @unittest.skipIf(os.name == "nt", "sahte ffmpeg POSIX shell script — Windows'ta atlanır")
     def test_extract_with_fake_ffmpeg_writes_srt(self):
         import stat
         fake = os.path.join(self.dir, "ffmpeg")
@@ -151,6 +155,7 @@ class LocalSubtitleMechanics(unittest.TestCase):
         with open(out["path"], encoding="utf-8-sig") as f:
             self.assertIn("Merhaba", f.read())
 
+    @unittest.skipIf(os.name == "nt", "sahte ffprobe POSIX shell script — Windows'ta atlanır")
     def test_probe_parses_fake_ffprobe_json(self):
         import stat
         fake = os.path.join(self.dir, "ffprobe")

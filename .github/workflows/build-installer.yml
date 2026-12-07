@@ -25,7 +25,7 @@ on:
       version:
         description: Installer version (three numeric components)
         required: false
-        default: "1.0.0"
+        default: "1.0.1"
       publish_release:
         description: Publish a GitHub release after all Windows checks pass
         type: boolean
@@ -126,7 +126,18 @@ jobs:
           $installExit = $installProcess.ExitCode
           if ($installExit -ne 0) { Write-Output "::error::NSIS install failed with exit code $installExit"; throw 'NSIS install failed' }
           Write-Output '::notice::NSIS install command completed'
-          foreach ($relative in @('scripts\trsub.lua', 'scripts\trsub\backend\trsub.py', 'script-opts\trsub.conf', 'trsub-docs\licenses\uosc-LGPL.txt')) {
+          foreach ($relative in @(
+            'scripts\trsub.lua',
+            'scripts\trsub\backend\trsub.py',
+            'script-opts\trsub.conf',
+            'scripts\uosc\main.lua',
+            'fonts\uosc_icons.otf',
+            'script-opts\uosc.conf',
+            'scripts\crop_stretch.lua',
+            'mpv.conf',
+            'input.conf',
+            'trsub-docs\licenses\uosc-LGPL.txt'
+          )) {
             if (-not (Test-Path (Join-Path $target $relative))) { Write-Output "::error::Expected installed file missing: $relative"; throw 'Installed file verification failed' }
           }
           $uninstaller = Join-Path $target 'uninstall-mpv-trsub.exe'

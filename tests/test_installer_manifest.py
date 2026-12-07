@@ -27,6 +27,23 @@ class InstallerManifestTests(unittest.TestCase):
         self.assertNotIn('Delete "$INSTDIR\\script-opts\\trsub.conf"', text)
         self.assertIn('RMDir /r "$INSTDIR\\scripts\\trsub"', text)
 
+    def test_installer_bundles_full_mpv_net_setup(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        for required in (
+            'File /r "..\\scripts\\uosc\\*.*"',
+            'File "..\\fonts\\uosc_icons.otf"',
+            'File "..\\fonts\\uosc_textures.ttf"',
+            'File "..\\script-opts\\uosc.conf"',
+            'File "..\\scripts\\crop_stretch.lua"',
+            'File "..\\scripts\\autoload.lua"',
+            'File "..\\scripts\\quality-menu.lua"',
+            'File "..\\scripts\\sponsorblock.lua"',
+            'File "..\\scripts\\thumbfast.lua"',
+            'File "..\\mpv.conf"',
+            'File "..\\input.conf"',
+        ):
+            self.assertIn(required, text)
+
 
 if __name__ == "__main__":
     unittest.main()

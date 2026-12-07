@@ -360,16 +360,17 @@ local function prompt_setting(name, prompt, label)
         local menu = {
             type = "trsub-setting",
             title = prompt,
-            footnote = "Yaz/yapıştır · ‘Kaydet ve doğrula’ düğmesine tıkla · Enter/büyüteç de kaydeder · Esc: iptal",
+            footnote = "Yaz/yapıştır · ‘Kaydet ve kaynakları doğrula’ya tıkla veya Enter’a bas · Esc: iptal",
             search_style = "palette",
             search_suggestion = "",
             search_debounce = 0,
+            selected_index = 1,
             on_search = "callback",
             callback = { SCRIPT_NAME, "uosc-setting-cb" },
             items = {
                 {
                     title = "Kaydet ve kaynakları doğrula",
-                    hint = "Tıkla · girilen anahtar ekranda düz metin görünür",
+                    hint = "Tıkla veya Enter · girilen anahtar ekranda düz metin görünür",
                     icon = "save",
                     value = "setting-save",
                     keep_open = true,
@@ -1184,6 +1185,7 @@ local function uosc_open_manual_search()
         search_style = "palette",
         search_debounce = 0,
         search_suggestion = default,
+        selected_index = 1,
         on_search = "callback",
         callback = { SCRIPT_NAME, "uosc-search-cb" },
         items = {
@@ -1191,6 +1193,7 @@ local function uosc_open_manual_search()
                 title = "Ara",
                 icon = "search",
                 value = "manual-search-submit",
+                keep_open = true,
                 actions = {
                     { name = "submit_search", icon = "search", label = "Yazdığın başlığa göre altyazı ara" },
                 },
@@ -1440,20 +1443,9 @@ mp.register_script_message("uosc-search-cb", function(raw)
     local ev = utils.parse_json(raw or "")
     if type(ev) ~= "table" then return end
     if ev.type == "search" then
-        local q = tostring(ev.query or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        local previous = S.uosc_search_query
-        S.uosc_search_query = q
-        -- Debounce=0 reports edits immediately; a repeated query means Enter/magnifier.
-        if q ~= previous then return end
-        if q ~= "" then
-            S.display = ""
-            S.notice = "Elle arama başlatıldı: " .. trunc(q, 48)
-            _G.trsub_start_search(true, q, false, true)
-            open_menu()
-        else
-            S.notice = "Arama başlığı boş; önce bir ad yazın."
-            osd(S.notice, 4)
-        end
+        -- search_debounce=0 sends every keystroke (including trailing spaces).
+        -- Never auto-submit on query equality; Enter activates selected item #1.
+        S.uosc_search_query = tostring(ev.query or "")
     elseif ev.type == "activate" and ev.value == "manual-search-submit" then
         local q = tostring(S.uosc_search_query or ""):gsub("^%s+", ""):gsub("%s+$", "")
         if q == "" then
@@ -1476,14 +1468,8 @@ mp.register_script_message("uosc-setting-cb", function(raw)
     local pr = S.uosc_prompt
     if not pr then return end
     if ev.type == "search" then
-        local q = tostring(ev.query or "")
-        local previous = pr.query
-        pr.query = q
-        -- Captures typed text without persisting until the user explicitly submits.
-        if q ~= previous then return end
-        S.uosc_prompt = nil
-        validate_and_save(pr.name, q, pr.label)
-        open_menu()
+        -- Captures typed/pasted text without persisting until explicit button click or Enter.
+        pr.query = tostring(ev.query or "")
     elseif ev.type == "activate" and ev.value == "setting-save" then
         S.uosc_prompt = nil
         validate_and_save(pr.name, pr.query or "", pr.label)

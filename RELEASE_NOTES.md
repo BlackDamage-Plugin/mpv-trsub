@@ -24,9 +24,39 @@ Resmî **AltyaziDB API** sağlayıcısı (`altyazidb_api`) ve **turkcealtyazi.or
 - **`mpv-trsub-setup.exe`** — Tam Windows kurulum paketi.
 - **`mpv-trsub.zip`** — Elle kurulum ve kaynak paketi.
 
+## English
+
+Official **AltyaziDB API** provider (`altyazidb_api`) and point-blank IMDb search plus a `/filtre.php` fallback for **turkcealtyazi.org**. Also, the **video duration** a subtitle belongs to now feeds the scoring — a subtitle whose runtime matches ranks higher.
+
+### What's new
+
+- **Official AltyaziDB API (`altyazidb_api`)**: search and download over `https://altyazidb.com/api/v1` with `X-API-Key`. Sign-up: altyazidb.com → register → profile → API key → `trsub.conf: altyazidb_api_key=`. Without a key the provider is silently skipped, so the existing keyless `altyazidb` adapter keeps working exactly as before.
+- Extra fields from the official API: `fps`, the **duration** of the release the subtitle was made for, `PAKET` season packs (`is_package`, `episode_range`), `ai_ceviri` (machine translation → score penalty), `forced`, `foreign_parts`, `hearing_impaired`, translator/uploader and `translator_note`.
+- **Duration matching signal**: when mpv's `duration` and the subtitle's runtime agree within ±2 s the result is strongly boosted; drift over 30 s is penalised. Only affects providers that report durations.
+- **turkcealtyazi.org search hardened**: ① direct IMDb lookup (`find.php?cat=sub&find=tt…`), ② title + year search, ③ new `/filtre.php` advanced search fallback (year and movie/series type filters). The wrong-title redirect guard is preserved.
+- "AltyaziDB official API key" row added to the Network / API settings menu, with one-click key entry from the error row.
+- `altyazidb_api` added to the default provider list (skipped when no key is set, so default behaviour is unchanged).
+- Offline contract tests: new `tests/test_altyazidb_api_provider.py` (7 tests) covering keyless skip, IMDb/title search, non-Turkish filtering, wrong-episode filtering, season-pack retention, 401/429 messages and the download header.
+
+### Verification
+
+- Unit tests: 45/45 passing (`python3 -m unittest discover -s tests`); Lua harness: **all tests passed**.
+- A live API call could not be made from the build sandbox (outbound TLS is closed). The AltyaziDB contract was implemented against the official v1.7.0 docs and mocked; on a real key, 401/429 messages point at the fix.
+
+### Downloads
+
+- **`mpv-trsub-setup.exe`** — full Windows installer.
+- **`mpv-trsub.zip`** — manual-install/source package.
+
 ---
 
-# mpv-trsub v1.1.4 (önceki sürüm)
+## Önceki sürümler / Previous releases
+
+<details>
+<summary>v1.1.4 — TSDB, SubF2M, TVsubtitles.net, AnimeKalesi</summary>
+
+# mpv-trsub v1.1.4
+
 ## Türkçe
 
 Film, dizi ve IMDb eşleşmesi bulunan animeler için anahtarsız The Subtitle DB (TSDB) API sağlayıcısı; ayrıca anahtarsız SubF2M, TVsubtitles.net ve AnimeKalesi scraper'ları eklendi. SubF2M film/dizi, TVsubtitles dizi/bölüm, AnimeKalesi anime altyazılarına yöneliktir. `PROVIDER_RESEARCH.md` kanıt seviyelerini ve kaynak/limit değerlendirmesini içerir; üç yeni HTML kaynağının canlı indirme akışı henüz her biri için doğrulanmış değildir.
@@ -74,3 +104,5 @@ ID-based TSDB lookups do not need a key; title search and downloads have usage l
 
 - **`mpv-trsub-setup.exe`** — Full Windows installer.
 - **`mpv-trsub.zip`** — Manual-install/source package.
+
+</details>

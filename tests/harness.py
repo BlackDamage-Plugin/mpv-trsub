@@ -50,6 +50,7 @@ class FakeMpv:
         self.subprocess_log = []
         self.playback_only_log = []
         self.input_requests = []
+        self.route_messages = False   # script-message-to mesajlarini kayitli isleyicilere ilet
 
     # ---- kuyruk / zamanlayıcı ----
     def later(self, delay, fn, *args):
@@ -179,6 +180,13 @@ def build_runtime(fake):
 
     def commandv(*args):
         fake.commands.append(list(args))
+        if fake.route_messages and len(args) >= 3 and args[0] == "script-message-to":
+            fn = fake.messages.get(args[2])
+            if callable(fn):
+                try:
+                    fn(*args[3:])
+                except Exception as exc:      # ok: testte gercek mpv yok
+                    print("  [MSG-ERR]", args[2], exc)
         if args and args[0] == "sub-add":
             tl = fake.props.setdefault("track-list", [])
             tl.append({"type": "sub", "lang": args[4] if len(args) > 4 else "", "title": args[3] if len(args) > 3 else "", "external": True})
@@ -240,6 +248,21 @@ def build_runtime(fake):
     def register_script_message(name, fn):
         fake.messages[name] = fn
 
+    def set_property(name, value):
+        fake.props[name] = value
+
+    def set_property_number(name, value):
+        fake.props[name] = float(value)
+
+    def set_property_bool(name, value):
+        fake.props[name] = "yes" if value else "no"
+
+    def set_property_native(name, value):
+        fake.props[name] = value
+
+    def del_property(name):
+        fake.props.pop(name, None)
+
     def get_property_number(name, default=None):
         try:
             return float(fake.props.get(name, default))
@@ -253,6 +276,9 @@ def build_runtime(fake):
         return bool(v)
 
     mp = L.table(
+        set_property=set_property, set_property_number=set_property_number,
+        set_property_bool=set_property_bool, set_property_native=set_property_native,
+        del_property=del_property,
         get_property_bool=get_property_bool, get_property_number=get_property_number,
         get_property=get_property, get_property_native=get_property_native, command_native=command_native,
         command_native_async=command_native_async, commandv=commandv, register_event=register_event,
@@ -693,7 +719,29 @@ def main():
         assert extra in quick_children, ("Diğer işlemler alt menüsünde %s eksik (mevcut: %s)"
                                          % (extra, sorted(quick_children)))
     assert all(item.get("actions", [{}])[0].get("label") for item in quick_children.values()), "İşlem ikonlarının hover açıklaması eksik"
-    assert all(not item.get("hint") for item in quick_children.values()), "İşlem açıklamaları sürekli görünür olmamalı"
+    # Durum satırları (eşitleme durumu / sistem kontrolü / sahne işaretleri)
+    # BİLEREK sağda kısa durum metni gösterir ("✓ lapse · +1.20 sn" gibi).
+    # Diğer işlem satırlarında ipucu sürekli görünmemeli.
+    _status_rows = {"syncstatus", "syscheck", "bookmarks", "syncstatus2", "history",
+                        "nextepisode", "subappearance", "nightsound", "dualsub", "intro",
+                        "viewprofiles"}
+    assert all(not item.get("hint") for k, item in quick_children.items() if k not in _status_rows), \
+        "İşlem açıklamaları sürekli görünür olmamalı"
+    for k in ("syncstatus", "syscheck", "bookmarks"):
+        assert k in quick_children, "Diğer işlemler'de %s satırı eksik" % k
+    # Yeni araç satırları (senkron durumu, görüntü, altyazı görünümü, gece sesi,
+    # iki altyazı, intro, sonraki bölüm, geçmiş) menüde olmalı ve her biri
+    # en az bir tıklanabilir alt eylem taşımalı.
+    expanded = {"syncstatus", "viewprofiles", "subappearance", "nightsound",
+                "dualsub", "intro", "nextepisode", "history"}
+    for k in sorted(expanded):
+        assert k in quick_children, "Diğer işlemler'de %s satırı eksik (mevcut: %s)" % (k, sorted(quick_children))
+        kids = quick_children[k].get("items") or []
+        assert kids, "%s satırı alt eylem içermiyor" % k
+        clickable = [c for c in kids if c.get("value") and c.get("selectable") is not False]
+        assert clickable, "%s satırında tıklanabilir eylem yok" % k
+        for c in clickable:
+            assert c.get("actions", [{}])[0].get("label"), "%s/%s için eylem etiketi yok" % (k, c.get("value"))
     before_verify_downloads = sum(1 for c in fake.commands if c[0] == "sub-add")
     fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "verify", "action": "run"}))
     fake.run()

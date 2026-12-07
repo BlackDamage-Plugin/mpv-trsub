@@ -65,6 +65,9 @@ local o = {
     key_best = "ctrl+alt+t",
     key_sync = "alt+s",
     key_sync_undo = "alt+z",
+    key_mark = "alt+b",
+    sponsorblock_categories = "intro,sponsor,outro",
+    auto_next_episode = "no",
     debug = false,
 }
 options.read_options(o, "trsub")
@@ -222,6 +225,18 @@ local S = {
     sync_handle = nil,
     sync_gen = 0,
     sync_state = nil,
+    sys_report = nil,    -- son sistem kontrolu sonucu (cmd=diagnose)
+    sys_running = false,
+    marks = {},          -- sahne isaretleri (cmd=bookmarks)
+    marks_running = false,
+    sync_stage = nil,    -- "hazırlanıyor" | "eşitleniyor" | "bitti" | "hata"
+    sync_started = nil,  -- eşitlemenin başladığı an (mp.get_time)
+    sync_audio_label = nil,  -- seçili ses izi (dil + sıra)
+    sync_last = nil,     -- son eşitleme sonucu (panelde gösterilir)
+    history_list = {},   -- izleme geçmişi (cmd=history)
+    history_total = 0,
+    history_running = false,
+    favorites = {},
 }
 local PY = nil
 local LABELS = {
@@ -372,7 +387,7 @@ local function get_input_module()
     return input
 end
 
-local function save_setting(name, value, label)
+function save_setting(name, value, label, no_research)
     local config_path = utils.join_path(utils.join_path(CONF_HOME, "script-opts"), "trsub.conf")
     run_backend({ cmd = "set_option", option = name, value = value, config_path = config_path }, function(data, err)
         if not data or not data.ok then
@@ -383,8 +398,13 @@ local function save_setting(name, value, label)
         S.notice = label .. " kaydedildi. Kaynaklar yeniden deneniyor…"
         log("ayar güncellendi: " .. name)
         osd(S.notice, 4)
-        if _G.trsub_start_search then _G.trsub_start_search(true, S.last_title_override, true) end
+        if not no_research and _G.trsub_start_search then
+            _G.trsub_start_search(true, S.last_title_override, true)
+        end
     end, false)
+end
+_G.trsub_save_option = function(name, value)
+    save_setting(name, value, name, true)   -- aramayı tetikleme: sadece ayarı yaz
 end
 
 local function validate_and_save(name, value, label)
@@ -952,6 +972,61 @@ local function uosc_item_subline(it)
     return table.concat(parts, "  ·  ")
 end
 
+-- Eşleşme uyumu: puanın YANINA okunur bir açıklama koyar.
+-- Amaç: "82p" tek başına bir şey anlatmıyor. Kullanıcı "bu benim bölümüm mü,
+-- aynı sürüm mü, yoksa sadece benzer mi?" sorusunu tek bakışta görsün.
+-- NOT: hiçbir kombinasyon SENKRON GARANTİSİ değildir; metin bunu açıkça söyler.
+local function match_note(it)
+    local sc = tonumber(it.score) or 0
+    local color, txt, plain
+
+    -- 1) Bölüm/sezon uyumu (dizi ise en belirleyici ölçüt)
+    local q_s, q_e = nil, nil
+    if S.query then
+        q_s = tonumber(S.query.season)
+        q_e = tonumber(S.query.episode)
+    end
+    local i_s = tonumber(it.season)
+    local i_e = tonumber(it.episode)
+    if q_e and i_e then
+        if q_e ~= i_e then
+            return "FF9A6B", "farklı bölüm (S%02dE%02d)", string.format("farklı bölüm (S%02dE%02d)", i_s or 0, i_e)
+        elseif q_s and i_s and q_s ~= i_s then
+            return "FFCC66", "farklı sezon (S%02d)", string.format("farklı sezon (S%02d)", i_s)
+        else
+            -- bölüm tutuyor; fps de tutuyorsa tam uyum, tutmuyorsa uyarı
+            local mfps = tonumber(S.media and S.media.fps) or 0
+            local ifps = tonumber(it.fps) or 0
+            if mfps > 1 and ifps > 1 and math.abs(mfps - ifps) > 0.2 then
+                return "FFCC66", "bölüm uyumlu · fps farklı (%.3g/%.3g)",
+                    string.format("bölüm uyumlu · fps farklı (%.3g/%.3g)", mfps, ifps)
+            end
+            return "70EE80", "✓ bölüm uyumlu", "✓ bölüm uyumlu"
+        end
+    end
+
+    -- 2) Film: yıl uyumu
+    local q_y = S.query and tonumber(S.query.year) or nil
+    local i_y = tonumber(it.year)
+    if q_y and i_y then
+        if q_y == i_y then return "70EE80", "✓ yıl uyumlu (%d)", string.format("✓ yıl uyumlu (%d)", i_y) end
+        return "FF9A6B", "farklı yıl (%d)", string.format("farklı yıl (%d)", i_y)
+    end
+
+    -- 3) fps uyumu: en sık eşitleme kayması sebebi
+    local mfps = tonumber(S.media and S.media.fps) or 0
+    local ifps = tonumber(it.fps) or 0
+    if mfps > 1 and ifps > 1 and math.abs(mfps - ifps) > 0.2 then
+        return "FFCC66", "fps farklı (%.3g/%.3g)", string.format("fps farklı (%.3g/%.3g)", mfps, ifps)
+    end
+
+    -- 4) Yalnızca puan var
+    if sc >= 45 then return "70EE80", "güçlü eşleşme", "güçlü eşleşme" end
+    if sc >= 15 then return "FFCC66", "benzer başlık", "benzer başlık" end
+    return "9AA4B4", "zayıf eşleşme", "zayıf eşleşme"
+end
+_G.trsub_match_note = match_note
+
 local function uosc_item_hint(it)
     local plain = {}
     local ass = {}
@@ -960,6 +1035,11 @@ local function uosc_item_hint(it)
     local sc_txt = string.format("%dp", sc)
     plain[#plain + 1] = sc_txt
     ass[#ass + 1] = string.format("{\\1a&H00&\\b1\\1c&H%s&}%s{\\b0}", sc_col, sc_txt)
+
+    -- uyum açıklaması (bölüm/yıl/fps) — senkron garantisi DEĞİL
+    local mc, mf, mp = match_note(it)
+    plain[#plain + 1] = mp
+    ass[#ass + 1] = string.format("{\\1a&H08&\\1c&H%s&}%s", mc, uosc_escape(string.format(mf, mp)))
 
     if it.fps then
         local t = tostring(it.fps) .. "fps"
@@ -1003,6 +1083,719 @@ local function uosc_item_hint(it)
     return table.concat(plain, " · "), table.concat(ass, "{\\1a&H60&\\1c&H888888&} · ")
 end
 
+-- Sistem kontrolü satırı (alt menü) --------------------------------------
+-- cmd=diagnose çıktısını okunur bir listeye çevirir.
+local SYS_STATE_ICON = { ok = "check_circle", warn = "warning", fail = "error" }
+local SYS_STATE_COLOR = { ok = "70EE80", warn = "FFCC66", fail = "FF6B6B" }
+local SYS_STATE_LABEL = { ok = "sorun yok", warn = "uyarı", fail = "HATA" }
+
+-- Sahne işaretleri (bookmark) satırı -------------------------------------
+-- Backend'e <video>.trsub-bookmarks.json olarak yazılır; video taşınırsa
+-- işaretler de birlikte gider. Bölüm işareti/intro aralığı için temel.
+-- Eşitleme durum paneli ---------------------------------------------------
+-- Eşitleme şu ana kadar "kara kutu"ydu: OSD "Eşitleniyor…" diyor, sonra sonuç
+-- geliyordu. Bu panel seçili ses izini, aşamayı, geçen süreyi, motoru ve
+-- yapılan kaydırmayı gösterir.
+local function fmt_dur(sec)
+    sec = math.max(0, tonumber(sec) or 0)
+    local m = math.floor(sec / 60)
+    local s = math.floor(sec % 60)
+    return string.format("%d:%02d", m, s)
+end
+
+-- Görüntü profilleri (#5) --------------------------------------------------
+-- crop_stretch.lua zaten kurulu; mevcut 3 buton AYNEN duruyor. Bu menü onların
+-- üstüne tek geçişli anlaşılır profiller koyar.
+-- Altyazı görünüm paneli (#6) --------------------------------------------
+-- mpv'nin yerleşik sub-* özellikleri kullanılır. ASS/SSA altyazılarda gömülü
+-- stil korunur (sub-ass-override=no), kullanıcı isterse zorla bastırılır.
+local SUB_SIZES = { "36", "42", "48", "56", "64" }
+local function sub_size_idx()
+    local cur = tonumber(mp.get_property_number("sub-font-size")) or 42
+    local best, bestd = 3, math.huge
+    for i, v in ipairs(SUB_SIZES) do
+        local d = math.abs(tonumber(v) - cur)
+        if d < bestd then best, bestd = i, d end
+    end
+    return best
+end
+
+-- Akıllı sonraki bölüm (#8) ----------------------------------------------
+-- Dosya adından/klasörden SxxExx çıkarıp aynı klasörde bir sonraki bölümü
+-- arar. Görünür bildirim verir; otomatik geçiş varsayılan KAPALI.
+local function guess_episode(path)
+    local base = tostring(path or ""):match("([^/\\]+)$") or ""
+    base = base:gsub("%%20", " ")
+    local s, e = base:match("[Ss](%d%d?)[Ee](%d%d?)")
+    if not s then
+        s, e = base:match("[Ss](%d%d?)%s*[Ee](%d%d?)")
+    end
+    if s and e then return tonumber(s), tonumber(e) end
+    return nil, nil
+end
+
+local function list_dir(dir)
+    -- mp.utils.readdir her platformda var (mpv 0.32+); yoksa sessizce vazgeç.
+    local rd = utils and utils.readdir
+    if not rd then return nil end
+    local ok, files = pcall(rd, dir, "files")
+    if ok and type(files) == "table" then return files end
+    return nil
+end
+
+local function find_next_episode()
+    local path = mp.get_property("path") or ""
+    if path == "" or path:match("^%a[%w+.-]*://") then return nil end
+    local dir = path:match("^(.*)[/\\][^/\\]+$")
+    if not dir then return nil end
+    local listing = list_dir(dir)
+    if not listing then return nil end
+
+    local exts = { mkv = true, mp4 = true, avi = true, m4v = true, mov = true, webm = true, ts = true, wmv = true }
+    local s, e = guess_episode(path)
+    local cands = {}
+    for _, name in ipairs(listing) do
+        local ext = tostring(name):lower():match("%.(%w+)$")
+        if ext and exts[ext] then
+            local ns, ne = guess_episode(name)
+            if ns and ne then
+                cands[#cands + 1] = { name = name, s = ns, e = ne }
+            end
+        end
+    end
+    if #cands == 0 or not e then return nil end
+    table.sort(cands, function(a, b)
+        if a.s ~= b.s then return a.s < b.s end
+        return a.e < b.e
+    end)
+    for _, c in ipairs(cands) do
+        if (not s or c.s == s) and c.e > e then
+            return dir .. "/" .. c.name, c.s, c.e
+        end
+    end
+    return nil
+end
+
+local function play_next_episode(force)
+    local next_path, ns, ne = find_next_episode()
+    if not next_path then
+        osd("Sonraki bölüm bulunamadı (aynı klasörde daha yüksek bölüm yok)", 4)
+        return false
+    end
+    local auto = tostring(o.auto_next_episode or "no") == "yes"
+    if not auto and not force then
+        osd(string.format("Sonraki bölüm: S%02dE%02d — oynatmak için tekrar tıkla / Alt+N", ns or 0, ne or 0), 5)
+        _G.trsub_next_pending = next_path
+        return true
+    end
+    _G.trsub_next_pending = nil
+    osd(string.format("▶ Sonraki bölüm: S%02dE%02d", ns or 0, ne or 0), 3)
+    mp.commandv("loadfile", next_path, "replace")
+    return true
+end
+
+_G.trsub_play_next = play_next_episode
+
+-- İzleme geçmişi ve favoriler (#12) --------------------------------------
+-- mpv'nin watch-later kayıtları backend'de okunur; burada listelenir.
+-- Devam et = dosyayı açar, favori = video yolunu kaydeder.
+function build_history_row(items)
+    local running = S.history_running
+    local hist = S.history_list or {}
+    local favs = S.favorites or {}
+    local fav_set = {}
+    for _, f in ipairs(favs) do fav_set[f.path] = true end
+
+    local children = {}
+    -- en çok işe yarayan: bu videoyu favorile
+    local cur = mp.get_property("path") or ""
+    local cur_is_fav = cur ~= "" and fav_set[cur] == true
+    children[#children + 1] = {
+        title = cur_is_fav and "Favorilerden çıkar" or "Bu videoyu favorilere ekle",
+        icon = cur_is_fav and "star" or "star_border",
+        value = cur_is_fav and "fav_remove" or "fav_add",
+        keep_open = true,
+        actions = { { name = "run", icon = "star", label = cur_is_fav and "Favorilerden çıkar" or "Favorilere ekle" } },
+    }
+
+    if #hist == 0 then
+        children[#children + 1] = {
+            title = running and "Geçmiş okunuyor…" or "Geçmiş boş (henüz yarım kalan video yok)",
+            icon = "history", value = "history_info", keep_open = true, selectable = false,
+        }
+    end
+    local shown = 0
+    for _, h in ipairs(hist) do
+        if shown >= 8 then break end
+        shown = shown + 1
+        local label = tostring(h.title or "?")
+        if #label > 34 then label = label:sub(1, 33) .. "…" end
+        local pos = tostring(h.display_pos or "")
+        local is_fav = fav_set[h.video or ""] == true
+        children[#children + 1] = {
+            title = (is_fav and "★ " or "") .. label,
+            ass_safe_title = string.format("{\\1c&H%s&}%s%s",
+                is_fav and "FFD166" or "E6ECF5", is_fav and "★ " or "", uosc_escape(label)),
+            hint = pos,
+            ass_safe_hint = string.format("{\\1a&H30&\\1c&HB0C0D0&}%s", uosc_escape(pos)),
+            icon = is_fav and "star" or "history",
+            value = "resume_" .. tostring(shown),
+            keep_open = true,
+            actions = { { name = "run", icon = "play_arrow", label = "Bu videoyu kaldığı yerden aç" } },
+        }
+    end
+
+    local row = {
+        title = "Devam et / favoriler",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Devam et / favoriler{\\b0}",
+        hint = string.format("%d geçmiş · %d favori", tonumber(S.history_total) or #hist, #favs),
+        ass_safe_hint = "{\\1a&H25&\\1c&HB0C0D0&}geçmiş · favori",
+        icon = "history",
+        value = "history",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "history", label = "Yarım kalan videolar ve favoriler" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+-- Geçmişi backend'den tazele
+function refresh_history(cb)
+    if S.history_running then return end
+    S.history_running = true
+    run_backend({ cmd = "history", action = "list" }, function(data, err)
+        S.history_running = false
+        if not data or not data.ok then
+            log("geçmiş okunamadı: " .. tostring(err or (data and data.error)))
+            refresh_open_menu()
+            if cb then cb() end
+            return
+        end
+        S.history_list = data.history or {}
+        S.history_total = tonumber(data.history_total) or #S.history_list
+        S.favorites = data.favorites or {}
+        refresh_open_menu()
+        if cb then cb() end
+    end, true)
+end
+
+_G.trsub_refresh_history = refresh_history
+
+function build_nextepisode_row(items)
+    local next_path, ns, ne = find_next_episode()
+    local auto = tostring(o.auto_next_episode or "no") == "yes"
+    local label = next_path and string.format("S%02dE%02d hazır", ns or 0, ne or 0) or "bulunamadı"
+    local children = {
+        {
+            title = next_path and ("Sonraki bölümü oynat (" .. label .. ")") or "Sonraki bölüm bulunamadı",
+            icon = "skip_next",
+            value = "next_episode",
+            keep_open = true,
+            selectable = false,
+            actions = { { name = "run", icon = "skip_next", label = "Aynı klasördeki bir sonraki bölümü aç" } },
+        },
+        {
+            title = (auto and "✓ " or "") .. "Otomatik geçiş: " .. (auto and "açık" or "kapalı"),
+            ass_safe_title = string.format("{\\1c&H%s&}%sOtomatik geçiş: %s",
+                auto and "70EE80" or "FFFFFF", auto and "✓ " or "", auto and "açık" or "kapalı"),
+            icon = "autoplay",
+            value = "auto_next_toggle",
+            keep_open = true,
+            actions = { { name = "run", icon = "autoplay", label = "Bölüm bitince sonrakine otomatik geç" } },
+        },
+    }
+    local row = {
+        title = "Sonraki bölüm",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Sonraki bölüm{\\b0}",
+        hint = label .. (auto and " · otomatik" or ""),
+        ass_safe_hint = string.format("{\\1a&H25&\\1c&H%s&}%s", next_path and "70EE80" or "9AA4B4", uosc_escape(label)),
+        icon = "skip_next",
+        value = "nextepisode",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "skip_next", label = "Sonraki bölüme geç (Alt+N)" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+function build_subappearance_row(items)
+    local size = mp.get_property_number("sub-font-size") or 42
+    local pos_y = mp.get_property_number("sub-pos") or 95
+    local border = mp.get_property_number("sub-border-size") or 2.0
+    local override = tostring(mp.get_property("sub-ass-override") or "yes")
+    local ass_kept = (override == "no" or override == "scale")
+    local children = {
+        {
+            title = string.format("Yazı boyutu: %d", math.floor(size + 0.5)),
+            icon = "format_size",
+            value = "sub_size",
+            keep_open = true,
+            actions = {
+                { name = "inc", icon = "add", label = "Yazıyı büyüt" },
+                { name = "dec", icon = "remove", label = "Yazıyı küçült" },
+            },
+        },
+        {
+            title = string.format("Konum (dikey): %d%%", math.floor(pos_y + 0.5)),
+            icon = "vertical_align_bottom",
+            value = "sub_pos",
+            keep_open = true,
+            actions = {
+                { name = "up", icon = "arrow_upward", label = "Altyazıyı yukarı taşı" },
+                { name = "down", icon = "arrow_downward", label = "Altyazıyı aşağı taşı" },
+            },
+        },
+        {
+            title = string.format("Kenarlık kalınlığı: %.1f", border),
+            icon = "border_outer",
+            value = "sub_border",
+            keep_open = true,
+            actions = {
+                { name = "inc", icon = "add", label = "Kenarlığı kalınlaştır" },
+                { name = "dec", icon = "remove", label = "Kenarlığı incelt" },
+            },
+        },
+        {
+            title = "Renk: beyaz (varsayılan)",
+            icon = "palette",
+            value = "sub_color_white",
+            keep_open = true,
+            actions = { { name = "run", icon = "palette", label = "Altyazı rengini beyaz yap" } },
+        },
+        {
+            title = "Renk: sarı (yüksek okunurluk)",
+            icon = "palette",
+            value = "sub_color_yellow",
+            keep_open = true,
+            actions = { { name = "run", icon = "palette", label = "Altyazı rengini sarı yap" } },
+        },
+        {
+            title = (ass_kept and "✓ " or "") .. "Anime ASS stillerini koru",
+            ass_safe_title = string.format("{\\1c&H%s&}%sAnime ASS stillerini koru",
+                ass_kept and "70EE80" or "FFFFFF", ass_kept and "✓ " or ""),
+            icon = "style",
+            value = "sub_ass_keep",
+            keep_open = true,
+            actions = { { name = "run", icon = "style", label = "ASS/SSA dosyasının kendi stilini koru (sub-ass-override=no)" } },
+        },
+    }
+    local row = {
+        title = "Altyazı görünümü",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Altyazı görünümü{\\b0}",
+        hint = string.format("%d px · %d%% · ASS %s", math.floor(size + 0.5), math.floor(pos_y + 0.5), ass_kept and "korunur" or "ezilir"),
+        ass_safe_hint = "{\\1a&H25&\\1c&HB0C0D0&}boyut · konum · kenarlık",
+        icon = "subtitles",
+        value = "subappearance",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "subtitles", label = "Altyazı boyutu/konumu/kenarlığı" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+-- Gece sesi / diyalog netliği (#7) ---------------------------------------
+-- mpv'nin af (audio filter) zincirini kullanır; orijinal sese dönüş var.
+local NIGHT_CHAIN = "acompressor=threshold=-18dB:ratio=3:attack=20:release=300,dynaudnorm=f=200:g=15"
+function build_nightsound_row(items)
+    local af = tostring(mp.get_property("af") or "")
+    local on = af:find("acompressor", 1, true) ~= nil
+    local children = {
+        {
+            title = (on and "✓ " or "") .. "Gece sesi (sesi sıkıştır, diyalogu yükselt)",
+            ass_safe_title = string.format("{\\1c&H%s&}%sGece sesi", on and "70EE80" or "FFFFFF", on and "✓ " or ""),
+            icon = on and "check_circle" or "nightlight",
+            value = "night_toggle",
+            keep_open = true,
+            actions = { { name = "run", icon = "nightlight", label = "Sessiz sahneleri yükselt, patlamaları kıs" } },
+        },
+        {
+            title = "Orijinal sese dön",
+            icon = "undo",
+            value = "night_off",
+            keep_open = true,
+            separator = true,
+            actions = { { name = "run", icon = "undo", label = "Ses filtresini kaldır" } },
+        },
+    }
+    local row = {
+        title = "Gece sesi / diyalog",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Gece sesi / diyalog{\\b0}",
+        hint = on and "açık" or "kapalı",
+        ass_safe_hint = string.format("{\\1a&H25&\\1c&H%s&}%s", on and "70EE80" or "9AA4B4", on and "açık" or "kapalı"),
+        icon = "nightlight",
+        value = "nightsound",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "nightlight", label = "Gece sesi / diyalog sıkıştırma" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+function build_viewprofiles_row(items)
+    local cur = "original"
+    local ok, v = pcall(function()
+        if _G.crop_stretch__profile then return _G.crop_stretch__profile() end
+        return "original"
+    end)
+    if ok and v then cur = tostring(v) end
+
+    local names = {
+        { "original", "Orijinal (kırpma yok)", "crop_free" },
+        { "fit", "Sığdır (siyah barlar)", "fit_screen" },
+        { "fill", "Doldur (orantılı zoom)", "crop" },
+        { "stretch", "Uzat (ekrana yapıştır)", "aspect_ratio" },
+    }
+    local children = {}
+    for _, n in ipairs(names) do
+        local active = (cur == n[1])
+        children[#children + 1] = {
+            title = (active and "✓ " or "") .. n[2],
+            ass_safe_title = string.format("{\\1c&H%s&}%s%s",
+                active and "70EE80" or "FFFFFF", active and "✓ " or "", uosc_escape(n[2])),
+            icon = n[3],
+            value = "view_" .. n[1],
+            keep_open = true,
+            actions = { { name = "run", icon = n[3], label = n[2] .. " profilini uygula" } },
+        }
+    end
+    local row = {
+        title = "Görüntü profili",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Görüntü profili{\\b0}",
+        hint = cur,
+        ass_safe_hint = string.format("{\\1a&H25&\\1c&HB0C0D0&}şu an: %s", uosc_escape(cur)),
+        icon = "aspect_ratio",
+        value = "viewprofiles",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "aspect_ratio", label = "Görüntü profilini seç (orijinal/sığdır/doldur/uzat)" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+-- İki altyazıyı birlikte gösterme (#9) ------------------------------------
+-- mpv'nin yerleşik secondary-sub özelliği kullanılır; şu an seçili olan
+-- altyazı birincil, seçilen diğeri ikincil olur.
+function build_dualsub_row(items)
+    local tracks, primary = {}, nil
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "sub" then
+            tracks[#tracks + 1] = t
+            if t.selected then primary = t end
+        end
+    end
+    local sec_id = mp.get_property_number("secondary-sid")
+    local sec_label = "kapalı"
+    if sec_id then
+        for _, t in ipairs(tracks) do
+            if t.id == sec_id then
+                sec_label = tostring(t.lang or "?") .. (t.external and " (harici)" or "")
+            end
+        end
+    end
+    local children = {}
+    for i, t in ipairs(tracks) do
+        local lab = string.format("%d. %s%s", i, tostring(t.lang or "?"),
+            t.external and " · harici" or " · gömülü")
+        if primary and t.id == primary.id then lab = lab .. "  (birincil)" end
+        if sec_id and t.id == sec_id then lab = lab .. "  (ikincil)" end
+        children[#children + 1] = {
+            title = lab,
+            ass_safe_title = "{\\1c&H" .. (t.id == sec_id and "70EE80" or "E6ECF5") .. "&}" .. uosc_escape(lab),
+            icon = (t.id == sec_id) and "check_circle" or "subtitles",
+            value = "dual_pick_" .. tostring(t.id),
+            keep_open = true,
+            actions = { { name = "run", icon = "subtitles", label = "Bu izi ikincil altyazı yap" } },
+        }
+    end
+    children[#children + 1] = {
+        title = "İkincil altyazıyı kapat",
+        icon = "close",
+        value = "dual_off",
+        keep_open = true,
+        separator = true,
+        actions = { { name = "run", icon = "close", label = "İki altyazı gösterimini kapat" } },
+    }
+    local row = {
+        title = "İki altyazıyı birlikte göster",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}İki altyazıyı birlikte göster{\\b0}",
+        hint = "ikincil: " .. sec_label,
+        ass_safe_hint = string.format("{\\1a&H25&\\1c&HB0C0D0&}ikincil: %s", uosc_escape(sec_label)),
+        icon = "subtitles",
+        value = "dualsub",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "subtitles", label = "Türkçe + İngilizce gibi iki altyazıyı birlikte göster" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+-- İntro / jenerik atlama (#11) -------------------------------------------
+-- SponsorBlock zaten kurulu ve çalışıyor (scripts/sponsorblock.lua).
+-- Buradan yalnızca "aç/kapat" ve "bu videoda kategori atlama" bilgisi verilir.
+function build_intro_row(items)
+    local sb = false
+    local ok = pcall(function()
+        sb = (mp.get_property_native("sponsorblock") ~= nil)
+    end)
+    -- sponsorblock script-message ile de yoklanamaz; varlığını script listesinden anlarız
+    local loaded = false
+    for _, name in ipairs(mp.get_property_native("script-list") or {}) do
+        if tostring(name):lower():find("sponsorblock") then loaded = true end
+    end
+    local cfg_sb = tostring(o.sponsorblock_categories or "intro,sponsor,outro")
+    local children = {
+        {
+            title = "Bu videoda atlanabilir bölümü atla",
+            icon = "skip_next",
+            value = "intro_skip_now",
+            keep_open = true,
+            actions = { { name = "run", icon = "skip_next", label = "Sıradaki sponsor/intro aralığına atla (SponsorBlock)" } },
+        },
+        {
+            title = loaded and "SponsorBlock: yüklü ✓" or "SponsorBlock: yüklü değil",
+            icon = loaded and "check_circle" or "warning",
+            value = "intro_info",
+            keep_open = true,
+            selectable = false,
+            hint = loaded and "hazır" or "scripts/sponsorblock.lua eksik",
+        },
+        {
+            title = "Kategoriler: " .. cfg_sb,
+            icon = "tune",
+            value = "intro_info",
+            keep_open = true,
+            selectable = false,
+            hint = "trsub.conf: sponsorblock_categories",
+        },
+    }
+    local row = {
+        title = "İntro / jenerik atlama",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}İntro / jenerik atlama{\\b0}",
+        hint = loaded and "SponsorBlock hazır" or "SponsorBlock yok",
+        ass_safe_hint = string.format("{\\1a&H25&\\1c&H%s&}%s",
+            loaded and "70EE80" or "FFCC66", loaded and "SponsorBlock hazır" or "SponsorBlock yok"),
+        icon = "skip_next",
+        value = "intro",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "skip_next", label = "SponsorBlock ile intro/jenerik atlama" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+function build_syncstatus_row(items)
+    local running = S.syncing
+    local last = S.sync_last
+    local elapsed = 0
+    if running and S.sync_started then elapsed = (mp.get_time() or 0) - S.sync_started end
+
+    local hint_plain, hint_col, icon
+    if running then
+        hint_plain = string.format("%s · %s", tostring(S.sync_stage or "eşitleniyor"), fmt_dur(elapsed))
+        hint_col, icon = "60C8FF", "spinner"
+    elseif last then
+        if last.ok then
+            local off = last.offset_ms
+            local off_txt = off and string.format("%+.2f sn", off / 1000.0) or "-"
+            hint_plain = string.format("✓ %s · %s", tostring(last.engine or ""), off_txt)
+            hint_col, icon = "70EE80", "check_circle"
+        else
+            hint_plain = "✗ " .. trunc(tostring(last.summary or "hata"), 40)
+            hint_col, icon = "FF6B6B", "error"
+        end
+    else
+        hint_plain, hint_col, icon = "henüz eşitlenmedi", "9AA4B4", "sync"
+    end
+
+    local children = {}
+    children[#children + 1] = {
+        title = "Otomatik eşitle",
+        icon = "sync",
+        value = "sync_start",
+        keep_open = true,
+        actions = { { name = "run", icon = "sync", label = "LAPSE/alass ile altyazıyı videoya hizala (Alt+S)" } },
+    }
+    if running then
+        children[#children + 1] = {
+            title = "İptal et",
+            icon = "cancel",
+            value = "sync_cancel",
+            keep_open = true,
+            actions = { { name = "run", icon = "cancel", label = "Süren eşitlemeyi iptal et" } },
+        }
+    elseif S.sync_state then
+        children[#children + 1] = {
+            title = "Eşitlemeyi geri al",
+            icon = "undo",
+            value = "sync_undo",
+            keep_open = true,
+            actions = { { name = "run", icon = "undo", label = "Orijinal altyazıya dön (Alt+Z)" } },
+        }
+    end
+
+    local function info(t, h)
+        children[#children + 1] = {
+            title = t, hint = h or "", icon = "chevron_right",
+            value = "sync_info", keep_open = true, selectable = false,
+        }
+    end
+    if running then
+        info("Aşama", tostring(S.sync_stage or "eşitleniyor"))
+        info("Geçen süre", fmt_dur(elapsed))
+        info("Seçili ses", tostring(S.sync_audio_label or "-"))
+        info("Motor", "LAPSE → alass (otomatik sıra)")
+    elseif last then
+        info("Motor", tostring(last.engine or "-") .. (last.verdict and (" · " .. tostring(last.verdict)) or ""))
+        info("Süre", (last.elapsed and string.format("%.1f sn", last.elapsed)) or "-")
+        if last.offset_ms ~= nil then
+            info("Kaydırma", string.format("%+.2f sn", last.offset_ms / 1000.0))
+        end
+        if last.cues_in or last.cues_out then
+            info("Satır", string.format("%s → %s", tostring(last.cues_in or "?"), tostring(last.cues_out or "?")))
+        end
+        info("Sonuç", trunc(tostring(last.summary or ""), 60))
+        for _, t in ipairs(last.engines_tried or {}) do
+            local mark = t.ok and "✓" or "✗"
+            info(string.format("%s %s", mark, tostring(t.engine or "?")),
+                 string.format("%s · %.1f sn", tostring(t.verdict or (t.ok and "ok" or "hata")), tonumber(t.elapsed) or 0))
+        end
+    end
+
+    local row = {
+        title = "Eşitleme durumu",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Eşitleme durumu{\\b0}",
+        hint = hint_plain,
+        ass_safe_hint = string.format("{\\1a&H15&\\1c&H%s&}%s", hint_col, uosc_escape(hint_plain)),
+        icon = icon,
+        value = "syncstatus",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "sync", label = "Eşitleme durumunu aç" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+function build_bookmarks_row(items)
+    local marks = S.marks or {}
+    local hint_plain = (#marks > 0) and string.format("%d işaret", #marks) or "henüz işaret yok"
+    local hint_col = (#marks > 0) and "8FD8FF" or "9AA4B4"
+    local children = {}
+    children[#children + 1] = {
+        title = "Şu anki konumu işaretle",
+        icon = "bookmark_add",
+        value = "mark_add",
+        keep_open = true,
+        actions = { { name = "run", icon = "bookmark_add", label = "Oynatıcının şu anki zamanını listeye kaydet" } },
+    }
+    for i, m in ipairs(marks) do
+        local t = tostring(m.display or "")
+        local lab = tostring(m.label or t)
+        children[#children + 1] = {
+            title = string.format("%s  %s", t, trunc(lab, 40)),
+            ass_safe_title = string.format("{\\1c&H8FD8FF&}%s{\\1c&HFFFFFF&}  %s",
+                uosc_escape(t), uosc_escape(trunc(lab, 40))),
+            hint = "tıkla: buraya atla",
+            ass_safe_hint = "{\\1a&H30&\\1c&HB0C0D0&}tıkla: buraya atla",
+            icon = "bookmark",
+            value = "mark_goto_" .. i,
+            keep_open = false,
+            actions = { { name = "delete", icon = "delete", label = "Bu işareti sil" } },
+        }
+    end
+    if #marks > 0 then
+        children[#children + 1] = {
+            title = "Tüm işaretleri sil",
+            icon = "delete_sweep",
+            value = "mark_clear",
+            keep_open = true,
+            separator = true,
+            actions = { { name = "run", icon = "delete_sweep", label = "Bu videonun tüm işaretlerini sil" } },
+        }
+    end
+    local row = {
+        title = "Sahne işaretleri",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Sahne işaretleri{\\b0}",
+        hint = hint_plain,
+        ass_safe_hint = string.format("{\\1a&H20&\\1c&H%s&}%s", hint_col, uosc_escape(hint_plain)),
+        icon = "bookmark",
+        value = "bookmarks",
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "bookmark_add", label = "Şu anki konumu işaretle (Alt+B)" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
+function build_syscheck_row(items)
+    local rep = S.sys_report
+    local hint_plain, hint_ass, icon
+    if S.sys_running then
+        hint_plain, hint_ass, icon = "taranıyor…", "{\\1a&H20&\\1c&H60C8FF&}taranıyor…", "spinner"
+    elseif not rep then
+        hint_plain, hint_ass, icon = "henüz taranmadı", "{\\1a&H30&\\1c&HB0C0D0&}henüz taranmadı", "tune"
+    else
+        local nfail, nwarn = 0, 0
+        for _, c in ipairs(rep.checks or {}) do
+            if c.state == "fail" then nfail = nfail + 1
+            elseif c.state == "warn" then nwarn = nwarn + 1 end
+        end
+        local col = nfail > 0 and "FF6B6B" or (nwarn > 0 and "FFCC66" or "70EE80")
+        hint_plain = tostring(rep.summary or "")
+        hint_ass = string.format("{\\1a&H00&\\b1\\1c&H%s&}%s{\\b0}", col, uosc_escape(hint_plain))
+        icon = nfail > 0 and "error" or (nwarn > 0 and "warning" or "check_circle")
+    end
+
+    local children = {}
+    children[#children + 1] = {
+        title = "Yeniden tara",
+        icon = "refresh",
+        value = "sys_rerun",
+        keep_open = true,
+        actions = { { name = "run", icon = "refresh", label = "Motorları, FFmpeg'i, diski ve biçimleri yeniden denetle" } },
+    }
+    for _, c in ipairs((rep and rep.checks) or {}) do
+        local st = tostring(c.state or "warn")
+        local col = SYS_STATE_COLOR[st] or "B0C0D0"
+        local det = tostring(c.detail or "")
+        local hint = tostring(c.hint or "")
+        children[#children + 1] = {
+            title = tostring(c.name or "?") .. " — " .. (SYS_STATE_LABEL[st] or st),
+            ass_safe_title = string.format("{\\1c&H%s&}%s{\\1c&HFFFFFF&} — %s",
+                col, uosc_escape(tostring(c.name or "?")), SYS_STATE_LABEL[st] or st),
+            hint = det,
+            ass_safe_hint = string.format("{\\1a&H10&\\1c&H%s&}%s", col, uosc_escape(det)),
+            icon = SYS_STATE_ICON[st] or "help",
+            value = "sys_info",
+            keep_open = true,
+            actions = (hint ~= "" and { { name = "sys_hint", icon = "info", label = hint } }) or nil,
+        }
+    end
+
+    local row = {
+        title = "Sistem kontrolü (motorlar · FFmpeg · disk)",
+        ass_safe_title = "{\\b1\\1c&H8FD8FF&}Sistem kontrolü{\\b0}",
+        hint = hint_plain,
+        ass_safe_hint = hint_ass,
+        icon = icon,
+        value = "syscheck",
+        separator = true,
+        keep_open = true,
+        items = children,
+        actions = { { name = "run", icon = "tune", label = "Sistem kontrolünü aç" } },
+    }
+    if items then items[#items + 1] = row end
+    return row
+end
+
 local function build_uosc_menu()
     S.uosc_items = {}
     S.uosc_locals = {}
@@ -1026,6 +1819,8 @@ local function build_uosc_menu()
             footnote = footnote .. " · API/DNS sorunu: satıra tıkla · bot/403/bakım dış servis/ağ kaynaklı olabilir"
         end
     end
+    -- puanın ne anlama geldiğini ve bunun senkron garantisi OLMADIĞINI açıkça yaz
+    footnote = footnote .. " · puan = başlık/bölüm benzerliği · senkron garantisi değildir"
     if S.notice and S.notice ~= "" then footnote = S.notice .. " · " .. footnote end
 
     local items = {}
@@ -1070,6 +1865,16 @@ local function build_uosc_menu()
         ass_safe_title = "{\\b1\\1c&H70EE80&}Diğer işlemler{\\b0}",
         icon = "more_horiz",
         items = {
+            build_syscheck_row(nil),
+            build_syncstatus_row(nil),
+            build_viewprofiles_row(nil),
+            build_subappearance_row(nil),
+            build_nextepisode_row(nil),
+            build_history_row(nil),
+            build_nightsound_row(nil),
+            build_dualsub_row(nil),
+            build_intro_row(nil),
+            build_bookmarks_row(nil),
             {
                 title = "Kaynakları kontrol et",
                 icon = "network_check",
@@ -1432,6 +2237,13 @@ local function uosc_push_menu(is_open)
     local json = utils.format_json(build_uosc_menu())
     if not json then return end
     mp.commandv("script-message-to", "uosc", is_open and "open-menu" or "update-menu", json)
+end
+
+-- test/erişim kancası: sistem kontrolü sonucu gelince menüyü tazelemek için
+_G.trsub_refresh_uosc_menu = function()
+    local json = utils.format_json(build_uosc_menu())
+    if not json then return end
+    mp.commandv("script-message-to", "uosc", "update-menu", json)
 end
 
 local function uosc_open_manual_search()
@@ -1990,6 +2802,118 @@ local function open_menu()
     render()
 end
 
+-- Açık menüyü yerinde tazele (uosc varsa update-menu, yoksa ASS yeniden çiz)
+function refresh_open_menu()
+    if not S.menu_open then return end
+    if UOSC_ACTIVE then
+        if _G.trsub_refresh_uosc_menu then _G.trsub_refresh_uosc_menu() end
+    else
+        render()
+    end
+end
+
+-- Sistem kontrolünü çalıştır (cmd=diagnose) -----------------------------
+-- Sahne işaretleri: yükle / ekle / sil / atla --------------------------
+local function refresh_marks(cb)
+    local vpath = mp.get_property("path") or ""
+    if vpath == "" or vpath:match("^%a[%w+.-]*://") then
+        S.marks = {}
+    S.history_list = {}
+    S.history_total = 0
+    S.favorites = {}
+    S.sync_stage = nil
+    S.sync_started = nil
+    S.sync_last = nil
+        if cb then cb(false) end
+        return
+    end
+    run_backend({ cmd = "bookmarks", action = "list", video_path = vpath }, function(data)
+        if data and data.ok then S.marks = data.marks or {} end
+        if cb then cb(true) end
+    end)
+end
+
+local function mark_add()
+    local vpath = mp.get_property("path") or ""
+    if vpath == "" or vpath:match("^%a[%w+.-]*://") then
+        osd("İşaret için yerel bir video dosyası açık olmalı", 4)
+        return
+    end
+    local t = mp.get_property_number("time-pos")
+    if not t or t <= 0 then osd("İşaretlemek için video oynuyor olmalı", 3) return end
+    run_backend({ cmd = "bookmarks", action = "add", time = t, video_path = vpath }, function(data, err)
+        if not data or not data.ok then
+            osd("İşaret eklenemedi: " .. trunc(tostring(err or (data and data.error) or "?"), 70), 5)
+            return
+        end
+        S.marks = data.marks or {}
+        if data.already then
+            osd("Bu saniyede zaten bir işaret var", 3)
+        else
+            osd(string.format("★ İşaret eklendi: %s", tostring((data.added or {}).label or "")), 3)
+        end
+        if S.menu_open and UOSC_ACTIVE and _G.trsub_refresh_uosc_menu then _G.trsub_refresh_uosc_menu() end
+    end)
+end
+
+local function mark_goto(sec)
+    sec = tonumber(sec)
+    if not sec then return end
+    mp.commandv("seek", tostring(sec), "absolute+exact")
+    osd(string.format("→ %s", os.date("!%H:%M:%S", math.floor(sec))), 2)
+end
+
+local function mark_remove(sec)
+    local vpath = mp.get_property("path") or ""
+    run_backend({ cmd = "bookmarks", action = "remove", time = sec, video_path = vpath }, function(data)
+        if data and data.ok then
+            S.marks = data.marks or {}
+            osd("İşaret silindi", 3)
+            if S.menu_open and UOSC_ACTIVE and _G.trsub_refresh_uosc_menu then _G.trsub_refresh_uosc_menu() end
+        end
+    end)
+end
+
+local function mark_clear()
+    local vpath = mp.get_property("path") or ""
+    run_backend({ cmd = "bookmarks", action = "clear", video_path = vpath }, function(data)
+        if data and data.ok then
+            S.marks = {}
+            osd("Tüm işaretler silindi", 3)
+            if S.menu_open and UOSC_ACTIVE and _G.trsub_refresh_uosc_menu then _G.trsub_refresh_uosc_menu() end
+        end
+    end)
+end
+
+_G.trsub_mark_add = mark_add
+_G.trsub_refresh_marks = refresh_marks
+
+local function run_syscheck(cb)
+    if S.sys_running then return end
+    S.sys_running = true
+    local gen = S.gen
+    run_backend({ cmd = "diagnose" }, function(data, err)
+        S.sys_running = false
+        if gen ~= S.gen then return end
+        if not data then
+            osd("Sistem kontrolü çalıştırılamadı: " .. trunc(tostring(err), 80), 6)
+            if cb then cb(false) end
+            return
+        end
+        S.sys_report = data
+        local n = 0
+        for _, c in ipairs(data.checks or {}) do
+            if c.state == "fail" then n = n + 1 end
+        end
+        osd(string.format("Sistem kontrolü: %s%s", tostring(data.summary or ""),
+            n > 0 and "  (satırlara tıkla: ayrıntı)" or ""), 6)
+        -- uosc menüsü açıksa İÇERİĞİ tazele, yoksa trsub'un kendi ASS menüsünü çiz
+        refresh_open_menu()
+        if cb then cb(true) end
+    end)
+end
+_G.trsub_run_syscheck = run_syscheck
+
 mp.register_script_message("uosc-cb", function(raw)
     local ev = utils.parse_json(raw or "")
     if type(ev) ~= "table" then return end
@@ -2037,6 +2961,188 @@ mp.register_script_message("uosc-cb", function(raw)
             S.notice = S.hide_mt and "Makine çevirileri gizlendi (MT)" or "Makine çevirileri gösteriliyor"
             osd(S.notice, 4)
             render()
+        elseif val == "syscheck" or val == "sys_rerun" then
+            -- menü açık kalsın: sonuç gelince içerik yerinde tazelenir
+            run_syscheck()
+        elseif type(val) == "string" and val:match("^mark_goto_%d+$") then
+            local i = tonumber(val:match("(%d+)$")) or 0
+            local m = (S.marks or {})[i]
+            if not m then
+                refresh_marks(function()
+                    m = (S.marks or {})[i]
+                    if m then mark_goto(m.time) end
+                end)
+            else
+                if ev.action == "delete" then
+                    mark_remove(m.time)
+                else
+                    mark_goto(m.time)
+                end
+            end
+        elseif val == "history" then
+            refresh_history()
+        elseif val == "fav_add" or val == "fav_remove" then
+            local cur = mp.get_property("path") or ""
+            if cur == "" then
+                osd("Favori için açık bir video yok", 3)
+            else
+                local act = (val == "fav_add") and "favorite_add" or "favorite_remove"
+                run_backend({ cmd = "history", action = act, video_path = cur,
+                              title = mp.get_property("media-title") or "" }, function(data, err)
+                    if not data or not data.ok then
+                        osd("Favori kaydedilemedi: " .. trunc(tostring((data and data.error) or err), 90), 6)
+                        return
+                    end
+                    if data.already then
+                        osd("Bu video zaten favorilerde", 3)
+                    else
+                        osd(act == "favorite_add" and "★ Favorilere eklendi" or "Favorilerden çıkarıldı", 3)
+                    end
+                    refresh_history()
+                end, true)
+            end
+        elseif type(val) == "string" and val:match("^resume_%d+$") then
+            local idx = tonumber(val:match("(%d+)$"))
+            local h = (S.history_list or {})[idx]
+            if not h or not h.video or h.video == "" then
+                osd("Bu kayıt için video yolu yok", 3)
+            else
+                osd("▶ " .. tostring(h.title or "") .. " — kaldığın yerden", 3)
+                mp.commandv("loadfile", h.video, "replace")
+            end
+        elseif val == "nextepisode" then
+            -- ilk tık: bildir, ikinci tık: oynat
+            play_next_episode(_G.trsub_next_pending ~= nil)
+        elseif val == "next_episode" then
+            play_next_episode(_G.trsub_next_pending ~= nil)
+        elseif val == "auto_next_toggle" then
+            local cur = tostring(o.auto_next_episode or "no")
+            local nxt = (cur == "yes") and "no" or "yes"
+            o.auto_next_episode = nxt
+            if _G.trsub_save_option then _G.trsub_save_option("auto_next_episode", nxt) end
+            osd("Otomatik sonraki bölüm: " .. (nxt == "yes" and "AÇIK" or "kapalı"), 3)
+            refresh_open_menu()
+        elseif val == "sub_size" then
+            local cur = mp.get_property_number("sub-font-size") or 42
+            local nxt = (ev.action == "dec") and math.max(20, cur - 4) or math.min(120, cur + 4)
+            mp.set_property_number("sub-font-size", nxt)
+            osd(string.format("Altyazı boyutu: %d", math.floor(nxt + 0.5)), 2)
+            refresh_open_menu()
+        elseif val == "sub_pos" then
+            local cur = mp.get_property_number("sub-pos") or 95
+            local nxt = (ev.action == "down") and math.min(100, cur + 5) or math.max(20, cur - 5)
+            mp.set_property_number("sub-pos", nxt)
+            osd(string.format("Altyazı konumu: %d%%", math.floor(nxt + 0.5)), 2)
+            refresh_open_menu()
+        elseif val == "sub_border" then
+            local cur = mp.get_property_number("sub-border-size") or 2.0
+            local nxt = (ev.action == "dec") and math.max(0, cur - 0.5) or math.min(8, cur + 0.5)
+            mp.set_property_number("sub-border-size", nxt)
+            mp.set_property_number("sub-shadow-offset", nxt)
+            osd(string.format("Kenarlık: %.1f", nxt), 2)
+            refresh_open_menu()
+        elseif val == "sub_color_white" then
+            mp.set_property("sub-color", "#FFFFFFFF")
+            mp.set_property("sub-border-color", "#FF000000")
+            osd("Altyazı rengi: beyaz", 2)
+        elseif val == "sub_color_yellow" then
+            mp.set_property("sub-color", "#FFFF00FF")
+            mp.set_property("sub-border-color", "#FF000000")
+            osd("Altyazı rengi: sarı", 2)
+        elseif val == "sub_ass_keep" then
+            local cur = tostring(mp.get_property("sub-ass-override") or "yes")
+            local nxt = (cur == "no" or cur == "scale") and "force" or "no"
+            mp.set_property("sub-ass-override", nxt)
+            osd(nxt == "no" and "ASS stilleri KORUNUYOR" or "ASS stilleri eziliyor (force)", 3)
+            refresh_open_menu()
+        elseif val == "subappearance" then
+            -- satıra tıklama: ASS korumasını çevir (en çok istenen ayar)
+            local cur = tostring(mp.get_property("sub-ass-override") or "yes")
+            mp.set_property("sub-ass-override", (cur == "no") and "force" or "no")
+            refresh_open_menu()
+        elseif val == "night_toggle" then
+            local af = tostring(mp.get_property("af") or "")
+            if af:find("acompressor", 1, true) then
+                mp.set_property("af", "")
+                osd("Gece sesi kapatıldı", 2)
+            else
+                mp.set_property("af", NIGHT_CHAIN)
+                osd("Gece sesi açıldı (diyalog yükseltildi)", 3)
+            end
+            refresh_open_menu()
+        elseif val == "night_off" then
+            mp.set_property("af", "")
+            osd("Ses filtresi kaldırıldı — orijinal ses", 2)
+            refresh_open_menu()
+        elseif val == "nightsound" then
+            local af = tostring(mp.get_property("af") or "")
+            if af:find("acompressor", 1, true) then
+                mp.set_property("af", "")
+                osd("Gece sesi kapatıldı", 2)
+            else
+                mp.set_property("af", NIGHT_CHAIN)
+                osd("Gece sesi açıldı", 3)
+            end
+            refresh_open_menu()
+        elseif type(val) == "string" and val:match("^view_") then
+            local prof = val:sub(6)
+            mp.commandv("script-message-to", "crop_stretch", "view_profile", prof)
+            osd("Görüntü profili: " .. prof, 2)
+            refresh_open_menu()
+        elseif val == "viewprofiles" then
+            mp.commandv("script-message-to", "crop_stretch", "view_profile_cycle")
+            refresh_open_menu()
+        elseif type(val) == "string" and val:match("^dual_pick_%d+$") then
+            local sid = tonumber(val:match("(%d+)$"))
+            if sid then
+                mp.set_property_number("secondary-sid", sid)
+                local lab = "-"
+                for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+                    if t.id == sid then lab = tostring(t.lang or "?") end
+                end
+                osd("İkincil altyazı: " .. lab, 3)
+            end
+            refresh_open_menu()
+        elseif val == "dual_off" then
+            mp.set_property_number("secondary-sid", 0)
+            mp.set_property("secondary-sub-visibility", "no")
+            osd("İki altyazı gösterimi kapatıldı", 3)
+            refresh_open_menu()
+        elseif val == "intro_skip_now" then
+            mp.commandv("script-message-to", "sponsorblock", "sb-skip-next")
+            osd("Sıradaki atlanabilir bölüme atlanıyor…", 3)
+        elseif val == "intro" then
+            mp.commandv("script-message-to", "sponsorblock", "sb-skip-next")
+            osd("Sıradaki atlanabilir bölüme atlanıyor…", 3)
+        elseif val == "syncstatus" or val == "sync_start" then
+            sync_active_subtitle()
+            -- menü açık kalsın: aşama/süre satırları tazelensin
+            if S.menu_open and UOSC_ACTIVE and _G.trsub_refresh_uosc_menu then _G.trsub_refresh_uosc_menu() end
+        elseif val == "sync_cancel" then
+            if S.syncing then sync_active_subtitle() end   -- ikinci basış = iptal
+        elseif val == "sync_undo" then
+            undo_sync_subtitle()
+        elseif val == "sync_info" then
+            -- bilgi satırı: tıklama bir şey yapmaz (kilitlenme yok)
+        elseif val == "mark_add" then
+            mark_add()
+        elseif val == "mark_clear" then
+            mark_clear()
+        elseif val == "bookmarks" then
+            -- satıra tıklama = hızlı işaretleme (klavyeden Alt+B ile aynı)
+            mark_add()
+        elseif val == "sys_info" then
+            -- ayrıntı satırına tıklama: yol/öneri bilgisini OSD'de göster
+            -- (uosc menü satırında yalnızca kısa durum metni sığıyor)
+            local idx = tonumber(ev.index) or 0
+            local checks = (S.sys_report and S.sys_report.checks) or {}
+            local picked = checks[idx + 1] or checks[idx]
+            if picked then
+                local msg = tostring(picked.name or "")
+                if picked.detail and picked.detail ~= "" then msg = msg .. ": " .. tostring(picked.detail) end
+                if picked.hint and picked.hint ~= "" then msg = msg .. " — " .. tostring(picked.hint) end
+                osd(trunc(msg, 180), 8)
+            end
         elseif val == "open_log" then
             if utils.file_info and utils.file_info(LOG_PATH) then
                 open_url(LOG_PATH)
@@ -2510,6 +3616,8 @@ local function reset_for_new_file()
     S.results = {}
     S.query = nil
     S.display = ""
+    S.marks = {}          -- video değişti: işaretler yeniden yüklenecek
+    S.sys_report = nil    -- sistem kontrolü de dosyaya bağlı değil ama tazelensin
     S.last_title_override = nil
     S.verify_only = false
     S.manual_search_only = false
@@ -2528,6 +3636,9 @@ end
 
 mp.register_event("file-loaded", function()
     reset_for_new_file()
+    -- sahne işaretlerini yükle (video değişince liste tazelenir)
+    pcall(refresh_marks)
+    pcall(refresh_history)
     if not o.auto_search then return end
     local m = S.media
     if m.path == "" then return end
@@ -2641,6 +3752,36 @@ function sync_active_subtitle()
             return
         end
         S.syncing = true
+        S.sync_stage = "hazırlanıyor"
+        S.sync_started = mp.get_time()
+        S.sync_last = nil
+        -- seçili ses izinin okunur adı (panelde gösterilir)
+        local alabel = "-"
+        do
+            local ord = 0
+            for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+                if t.type == "audio" then
+                    ord = ord + 1
+                    if audio_idx and audio_idx == t.id then
+                        alabel = string.format("%s (iz %d)", tostring(t.lang or "?"), ord)
+                    end
+                end
+            end
+        end
+        S.sync_audio_label = alabel
+        refresh_open_menu()
+        -- menü açıksa geçen süreyi canlı tut (1 sn'de bir tazele)
+        if S.menu_open and UOSC_ACTIVE and not S.sync_timer then
+            local tgen = S.sync_gen
+            S.sync_timer = mp.add_periodic_timer(1.0, function()
+                if not S.syncing or tgen ~= S.sync_gen then
+                    if S.sync_timer then S.sync_timer:kill() S.sync_timer = nil end
+                    refresh_open_menu()
+                    return
+                end
+                refresh_open_menu()
+            end)
+        end
         S.sync_gen = S.sync_gen + 1
         local sgen = S.sync_gen
         local fgen = S.gen
@@ -2668,13 +3809,32 @@ function sync_active_subtitle()
             S.sync_handle = nil
             if not data then
                 osd("Eşitleme hatası: " .. trunc(tostring(err), 90), 7)
+                S.sync_stage = "hata"
+                S.sync_last = { ok = false, elapsed = mp.get_time() - (S.sync_started or mp.get_time()),
+                                summary = tostring(data and data.error or err or "bilinmeyen hata"),
+                                engines_tried = (data and data.engines_tried) or {} }
+                refresh_open_menu()
                 return
             end
             if not data.ok then
                 osd("Eşitleme başarısız: " .. trunc(tostring(data.error or "bilinmeyen hata"), 100), 8)
+                S.sync_stage = "hata"
+                S.sync_last = { ok = false, elapsed = mp.get_time() - (S.sync_started or mp.get_time()),
+                                summary = tostring(data and data.error or err or "bilinmeyen hata"),
+                                engines_tried = (data and data.engines_tried) or {} }
+                refresh_open_menu()
                 return
             end
             if data.status == "already_synced" then
+                S.sync_stage = "bitti"
+                S.sync_last = {
+                    ok = true, engine = tostring(data.engine or ""), verdict = tostring(data.verdict or ""),
+                    offset_ms = tonumber(data.offset_ms), cues_in = tonumber(data.cues_in),
+                    cues_out = tonumber(data.cues_out), elapsed = tonumber(data.elapsed),
+                    summary = tostring(data.summary or ""), already = true,
+                    engines_tried = data.engines_tried or {},
+                }
+                refresh_open_menu()
                 osd("✓ " .. tostring(data.summary or "Altyazı zaten senkron"), 5)
                 return
             end
@@ -2700,6 +3860,15 @@ function sync_active_subtitle()
                 synced_sid = new_sid,
                 engine = eng,
             }
+            S.sync_stage = "bitti"
+            S.sync_last = {
+                ok = true, engine = tostring(data.engine or ""), verdict = tostring(data.verdict or ""),
+                offset_ms = tonumber(data.offset_ms), cues_in = tonumber(data.cues_in),
+                cues_out = tonumber(data.cues_out), elapsed = tonumber(data.elapsed),
+                summary = tostring(data.summary or ""), path = outp,
+                engines_tried = data.engines_tried or {},
+            }
+            refresh_open_menu()
             osd("✓ " .. tostring(data.summary or "Altyazı eşitlendi") .. " · Geri al: Alt+Z", 7)
         end, true)
     end)
@@ -2735,6 +3904,11 @@ end
 
 mp.add_key_binding(o.key_sync, "sync", sync_active_subtitle)
 mp.add_key_binding(o.key_sync_undo, "sync-undo", undo_sync_subtitle)
+-- sahne işareti: şu anki konumu kaydet (varsayılan Alt+B)
+mp.add_key_binding(o.key_mark, "mark-add", mark_add)
+mp.register_script_message("trsub-mark-add", mark_add)
+mp.register_script_message("trsub-marks-refresh", function() refresh_marks() end)
+
 mp.register_script_message("trsub-sync", sync_active_subtitle)
 mp.register_script_message("trsub-sync-undo", undo_sync_subtitle)
 
@@ -2768,7 +3942,10 @@ mp.register_script_message("trsub-search", function(text)
     start_search(true, text, false, true)
     open_menu()
 end)
-mp.register_script_message("trsub-menu", toggle_menu)
+mp.register_script_message("trsub-menu", function()
+    pcall(refresh_history)   -- geçmiş/favori satırı bayat kalmasın
+    toggle_menu()
+end)
 
 detect_python(function(ok)
     if ok then

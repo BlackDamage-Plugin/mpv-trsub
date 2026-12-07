@@ -557,6 +557,34 @@ function submit_segment(category)
     end
 end
 
+-- trsub köprüsü: sıradaki atlanabilir aralığa atla / durumu bildir
+-- (trsub/main.lua "İntro / jenerik atlama" menüsünden çağırır)
+mp.register_script_message("sb-skip-next", function()
+    local pos = mp.get_property_number("time-pos", 0) or 0
+    local best = nil
+    for _, r in pairs(ranges) do
+        if r.start_time and r.start_time > pos + 1 and (not best or r.start_time < best.start_time) then
+            best = r
+        end
+    end
+    if best then
+        mp.commandv("seek", tostring(best.start_time), "absolute+exact")
+        mp.osd_message(string.format("[sponsorblock] %s aralığına atlandı (%.0f sn)", tostring(best.category or "segment"), best.start_time), 3)
+    else
+        mp.osd_message("[sponsorblock] sıradaki atlanabilir aralık yok", 3)
+    end
+end)
+
+mp.register_script_message("sb-status", function()
+    local n = 0
+    for _ in pairs(ranges) do n = n + 1 end
+    if n > 0 then
+        mp.osd_message(string.format("[sponsorblock] %d aralık yüklü", n), 3)
+    else
+        mp.osd_message("[sponsorblock] yüklü aralık yok (video YouTube değilse normal)", 3)
+    end
+end)
+
 mp.register_event("file-loaded", file_loaded)
 mp.add_key_binding("g", "set_segment", set_segment)
 mp.add_key_binding("G", "submit_segment", submit_segment)

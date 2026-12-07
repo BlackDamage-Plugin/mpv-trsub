@@ -515,10 +515,340 @@ def _default_cache_dir():
     return os.path.expanduser("~/.config/mpv/trsub_cache")
 
 
+def cmd_diagnose(req):
+    """Sistem kontrolü: eşitleme motorları, FFmpeg, disk, Python, biçimler.
+
+    Hiçbir şeyi değiştirmez, ağ kullanmaz. Kullanıcı "neden eşitleme
+    çalışmıyor?" sorusunun cevabını tek ekranda görsün diye var.
+    """
+    import platform
+    import shutil as _shutil
+
+    out = {"ok": True, "checks": [], "summary": ""}
+    checks = out["checks"]
+
+    def add(name, state, detail, hint=""):
+        # state: "ok" | "warn" | "fail"
+        checks.append({"name": name, "state": state, "detail": detail, "hint": hint})
+
+    # --- Python ---
+    py = sys.version.split()[0]
+    add("Python", "ok" if sys.version_info >= (3, 8) else "fail",
+        "sürüm " + py, "" if sys.version_info >= (3, 8) else "Python 3.8+ gerekli")
+
+    # --- platform ---
+    add("Platform", "ok", platform.system() + " " + platform.release(), "")
+
+    # --- eşitleme motorları ---
+    try:
+        import sync as sync_mod
+        cfg = req.get("config") or {}
+        eng = sync_mod.locate_engines(cfg)
+    except Exception as exc:  # noqa: BLE001
+        eng = {}
+        add("Eşitleme modülü", "fail", "yüklenemedi: %s" % exc, "kurulum bozuk olabilir — yeniden kur")
+
+    for key, label, hint in (
+        ("lapse", "LAPSE (birincil motor)", "scripts/trsub/bin/lapse — kurulumda gelir"),
+        ("alass", "alass (yedek motor)", "scripts/trsub/bin/alass/bin/alass-cli"),
+        ("ffmpeg", "FFmpeg (gömülü altyazı çıkarma)", "scripts/trsub/bin/alass/ffmpeg/bin/ffmpeg"),
+        ("ffprobe", "FFprobe (süre/iz bilgisi)", "scripts/trsub/bin/alass/ffmpeg/bin/ffprobe"),
+    ):
+        path = (eng.get(key) or "").strip()
+        if path and os.path.isfile(path):
+            try:
+                size = os.path.getsize(path)
+                add(label, "ok", "bulundu · %d KB" % (size // 1024), path)
+            except OSError:
+                add(label, "ok", "bulundu", path)
+        else:
+            add(label, "warn", "bulunamadı", hint)
+
+    if not (eng.get("lapse") or eng.get("alass")):
+        out["ok"] = False
+        add("Eşitleme yapılabilir mi?", "fail",
+            "hayır — iki motor da yok",
+            "Kurulumu yeniden çalıştır (motorlar kurulum paketinde)")
+
+    # --- desteklenen altyazı biçimleri ---
+    add("Desteklenen biçimler", "ok", ".srt · .ass · .ssa · .vtt · .sub", "")
+
+    # --- disk ---
+    try:
+        probe = (req.get("cache_dir") or "").strip() or _default_cache_dir()
+        os.makedirs(probe, exist_ok=True)
+        usage = _shutil.disk_usage(probe)
+        free_gb = usage.free / (1024 ** 3)
+        state = "ok" if free_gb >= 2 else ("warn" if free_gb >= 0.5 else "fail")
+        add("Boş disk alanı", state, "%.1f GB boş" % free_gb,
+            "" if free_gb >= 2 else "Eşitleme geçici dosya yazar — yer açın")
+        out["disk_free_gb"] = round(free_gb, 2)
+    except Exception as exc:  # noqa: BLE001
+        add("Boş disk alanı", "warn", "ölçülemedi: %s" % exc, "")
+
+    # --- önbellek klasörü yazılabilir mi ---
+    try:
+        probe_dir = (req.get("cache_dir") or "").strip() or _default_cache_dir()
+        os.makedirs(probe_dir, exist_ok=True)
+        testfile = os.path.join(probe_dir, ".trsub_write_test")
+        with open(testfile, "w", encoding="utf-8") as f:
+            f.write("ok")
+        os.remove(testfile)
+        add("Önbellek klasörü", "ok", "yazılabilir", probe_dir)
+    except Exception as exc:  # noqa: BLE001
+        add("Önbellek klasörü", "fail", "yazılamıyor: %s" % exc, "Klasör izinlerini kontrol et")
+
+    # --- özet ---
+    fails = [c for c in checks if c["state"] == "fail"]
+    warns = [c for c in checks if c["state"] == "warn"]
+    if fails:
+        out["summary"] = "%d sorun, %d uyarı" % (len(fails), len(warns))
+    elif warns:
+        out["summary"] = "%d uyarı — temel işlevler çalışır" % len(warns)
+    else:
+        out["summary"] = "her şey yerinde"
+    out["ok"] = not fails
+    return out
+
+
+# --- Sahne işaretleri (bookmark) -------------------------------------------
+# Kullanıcının videoda işaretlediği zaman noktaları. Video dosyasının yanında
+# <video>.trsub-bookmarks.json olarak tutulur; video taşınırsa birlikte gider.
+
+def _bookmarks_path(video_path):
+    return video_path + ".trsub-bookmarks.json"
+
+
+def _load_bookmarks(video_path):
+    p = _bookmarks_path(video_path)
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        marks = data.get("marks") if isinstance(data, dict) else data
+        return [m for m in (marks or []) if isinstance(m, dict)]
+    except (OSError, ValueError):
+        return []
+
+
+def _save_bookmarks(video_path, marks):
+    p = _bookmarks_path(video_path)
+    try:
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "marks": marks}, f, ensure_ascii=False, indent=1)
+        return True
+    except OSError as exc:
+        log("işaretler yazılamadı:", exc)
+        return False
+
+
+def _fmt_ts(sec):
+    sec = max(0, int(round(float(sec or 0))))
+    return "%02d:%02d:%02d" % (sec // 3600, (sec % 3600) // 60, sec % 60)
+
+
+def cmd_bookmarks(req):
+    """Sahne işaretlerini listeler / ekler / siler.
+
+    action: list | add | remove | clear
+    """
+    action = (req.get("action") or "list").strip().lower()
+    video = (req.get("video_path") or "").strip()
+    out = {"ok": True, "action": action, "marks": []}
+    if not video or not os.path.isfile(video):
+        return {"ok": False, "error": "yerel bir video dosyası açık olmalı"}
+    marks = _load_bookmarks(video)
+    if action == "add":
+        try:
+            t = float(req.get("time") or 0)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "geçersiz zaman"}
+        if t <= 0:
+            return {"ok": False, "error": "işaret için 0'dan büyük bir zaman gerekli"}
+        label = (req.get("label") or "").strip() or _fmt_ts(t)
+        # aynı saniyeye ikinci işaret koyma (yanlışlıkla çift basmayı engeller)
+        for existing in marks:
+            if abs(float(existing.get("time", 0)) - t) < 1.0:
+                existing["display"] = _fmt_ts(existing.get("time", 0))
+                out.update({"marks": marks, "already": True,
+                            "path": _bookmarks_path(video)})
+                return out
+        marks.append({"time": round(t, 2), "label": label, "created": int(time.time())})
+        marks.sort(key=lambda m: m.get("time", 0))
+        if not _save_bookmarks(video, marks):
+            return {"ok": False, "error": "işaret dosyası yazılamadı"}
+        out["added"] = {"time": round(t, 2), "label": label}
+    elif action == "remove":
+        try:
+            t = float(req.get("time") or -1)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "geçersiz zaman"}
+        before = len(marks)
+        marks = [m for m in marks if abs(float(m.get("time", 0)) - t) > 0.5]
+        if len(marks) == before:
+            return {"ok": False, "error": "bu zamanda işaret yok"}
+        if not _save_bookmarks(video, marks):
+            return {"ok": False, "error": "işaret dosyası yazılamadı"}
+    elif action == "clear":
+        marks = []
+        if not _save_bookmarks(video, marks):
+            return {"ok": False, "error": "işaret dosyası yazılamadı"}
+    for m in marks:
+        m["display"] = _fmt_ts(m.get("time", 0))
+    out["marks"] = marks
+    out["path"] = _bookmarks_path(video)
+    return out
+
+
+# --- İzleme geçmişi ve favoriler (#12) -------------------------------------
+# mpv'nin watch-later dosyaları zaten "kaldığın yer"i tutuyor; burada onu
+# görünür bir listeye çeviriyoruz. Favoriler ayrı bir JSON'da tutulur.
+
+def _mpv_root(cfg):
+    """trsub.conf yolu .../script-opts/trsub.conf → mpv kök dizini."""
+    conf = (cfg.get("_conf_path") or "").strip()
+    if not conf:
+        return os.path.expanduser(os.path.join("~", ".config", "mpv"))
+    d = os.path.dirname(conf)
+    if os.path.basename(d).lower() == "script-opts":
+        return os.path.dirname(d)
+    return d
+
+
+def _history_dir(cfg):
+    # mpv watch-later klasörü: mpv.conf'ta watch-later-directory yoksa
+    # config dizinindeki watch_later klasörü kullanılır.
+    base = _mpv_root(cfg)
+    for cand in ("watch_later", os.path.join("cache", "watch_later")):
+        p = os.path.join(base, cand)
+        if os.path.isdir(p):
+            return p
+    return os.path.join(base, "watch_later")
+
+
+def _favorites_path(cfg):
+    return os.path.join(_mpv_root(cfg), "trsub-favorites.json")
+
+
+def _read_kv_file(path):
+    """watch-later dosyası: 'anahtar=değer' satırları (# ile yorum)."""
+    out = {}
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip()
+    except OSError:
+        return {}
+    return out
+
+
+def _load_favorites(cfg):
+    try:
+        with open(_favorites_path(cfg), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return [x for x in (data.get("items") or []) if isinstance(x, dict)]
+    except (OSError, ValueError):
+        return []
+
+
+def _save_favorites(cfg, items):
+    try:
+        with open(_favorites_path(cfg), "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "items": items}, f, ensure_ascii=False, indent=1)
+        return True
+    except OSError as exc:
+        log("favoriler yazılamadı:", exc)
+        return False
+
+
+def _fmt_pos(sec):
+    try:
+        sec = float(sec)
+    except (TypeError, ValueError):
+        return ""
+    if sec <= 1:
+        return ""
+    total = int(sec)
+    return "%d:%02d:%02d" % (total // 3600, (total % 3600) // 60, total % 60)
+
+
+def cmd_history(req):
+    """İzleme geçmişi (kaldığın yer) ve favoriler.
+
+    action: list | favorite_add | favorite_remove | resume
+    """
+    cfg = dict(req.get("config") or {})
+    action = (req.get("action") or "list").strip().lower()
+    out = {"ok": True, "action": action}
+
+    favorites = _load_favorites(cfg)
+    fav_paths = {os.path.normcase(os.path.normpath(x.get("path", ""))) for x in favorites}
+
+    history = []
+    if action in ("list", "favorite_add", "favorite_remove"):
+        hdir = _history_dir(cfg)
+        try:
+            names = os.listdir(hdir)
+        except OSError:
+            names = []
+        for name in names:
+            p = os.path.join(hdir, name)
+            if not os.path.isfile(p):
+                continue
+            kv = _read_kv_file(p)
+            title = kv.get("media-title") or kv.get("filename") or name
+            # watch-later dosyası izinli değilse (dosyanın kendisi videonun yolu)
+            video = kv.get("path") or ""
+            history.append({
+                "title": title,
+                "video": video,
+                "pos": kv.get("start") or "",
+                "display_pos": _fmt_pos(kv.get("start")),
+                "seen": kv.get("watch-later-version") or "",
+                "key": name,
+                "is_favorite": os.path.normcase(os.path.normpath(video)) in fav_paths if video else False,
+            })
+        history.sort(key=lambda x: x.get("title", "").lower())
+        out["history"] = history[:40]
+        out["history_total"] = len(history)
+
+    if action == "favorite_add":
+        video = (req.get("video_path") or "").strip()
+        if not video:
+            return {"ok": False, "error": "favori için açık bir video gerekli"}
+        norm = os.path.normcase(os.path.normpath(video))
+        if any(os.path.normcase(os.path.normpath(x.get("path", ""))) == norm for x in favorites):
+            out["already"] = True
+        else:
+            favorites.append({"path": video,
+                              "title": (req.get("title") or os.path.basename(video)).strip(),
+                              "added": int(time.time())})
+            if not _save_favorites(cfg, favorites):
+                return {"ok": False, "error": "favori dosyası yazılamadı"}
+    elif action == "favorite_remove":
+        video = (req.get("video_path") or "").strip()
+        norm = os.path.normcase(os.path.normpath(video)) if video else ""
+        before = len(favorites)
+        favorites = [x for x in favorites
+                     if os.path.normcase(os.path.normpath(x.get("path", ""))) != norm]
+        if len(favorites) == before:
+            return {"ok": False, "error": "bu video favorilerde yok"}
+        if not _save_favorites(cfg, favorites):
+            return {"ok": False, "error": "favori dosyası yazılamadı"}
+
+    out["favorites"] = favorites
+    out["favorites_path"] = _favorites_path(cfg)
+    return out
+
+
 HANDLERS = {"search": cmd_search, "download": cmd_download, "parse": cmd_parse,
             "providers": cmd_providers, "set_option": cmd_set_option, "sync": cmd_sync,
             "resync": cmd_resync, "probe_subs": cmd_probe_subs, "extract_subs": cmd_extract_subs,
-            "restore_backup": cmd_restore_backup, "check_language": cmd_set_machine}
+            "restore_backup": cmd_restore_backup, "check_language": cmd_set_machine,
+            "diagnose": cmd_diagnose, "bookmarks": cmd_bookmarks, "history": cmd_history}
 
 
 def cli(argv):

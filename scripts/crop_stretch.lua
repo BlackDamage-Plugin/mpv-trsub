@@ -116,6 +116,69 @@ mp.register_event("file-loaded", function()
     is_cropped = false
 end)
 
+-- 5. GÖRÜNTÜ PROFİLLERİ ------------------------------------------------
+-- Mevcut butonlar (uzat / kırp / otomatik kırp) AYNEN duruyor.
+-- Bu katman üstlerine "orijinal / sığdır / doldur / uzat" adında tek geçişli
+-- profiller ekler; trsub menüsünden çağrılır.
+local VIEW_PROFILES = { "original", "fit", "fill", "stretch" }
+local VIEW_LABELS = {
+    original = "Orijinal (kırpma yok)",
+    fit      = "Sığdır (siyah barlar)",
+    fill     = "Doldur (orantılı zoom)",
+    stretch  = "Uzat (ekrana yapıştır)",
+}
+
+local function apply_profile(name)
+    name = tostring(name or ""):lower()
+    if name == "" or name == "original" then
+        reset_all()
+        mp.osd_message("Goruntu: Orijinal", 2)
+        return "original"
+    elseif name == "fit" then
+        reset_all()
+        mp.osd_message("Goruntu: Sigdir (siyah barlar)", 2)
+        return "fit"
+    elseif name == "fill" then
+        reset_all()
+        mp.set_property_number("video-zoom", 0.34)
+        mp.set_property_number("panscan", 1.0)
+        is_cropped = true
+        mp.osd_message("Goruntu: Doldur", 2)
+        return "fill"
+    elseif name == "stretch" then
+        reset_all()
+        mp.set_property_number("video-scale-y", 1.34)
+        mp.set_property("video-aspect-override", "16:9")
+        mp.set_property("keepaspect", "no")
+        is_stretched = true
+        mp.osd_message("Goruntu: Uzat", 2)
+        return "stretch"
+    end
+    mp.osd_message("Bilinmeyen goruntu profili: " .. name, 3)
+    return "original"
+end
+
+local function current_profile()
+    if is_stretched then return "stretch" end
+    if is_cropped then return "fill" end
+    if (mp.get_property("video-crop", "") or "") ~= "" then return "auto-crop" end
+    return "original"
+end
+
+mp.register_script_message("view_profile", function(name) apply_profile(name) end)
+mp.register_script_message("view_profile_cycle", function()
+    local cur = current_profile()
+    local i = 1
+    for k, v in ipairs(VIEW_PROFILES) do if v == cur then i = k end end
+    apply_profile(VIEW_PROFILES[(i % #VIEW_PROFILES) + 1])
+end)
+mp.register_script_message("view_profile_status", function()
+    mp.osd_message("Goruntu: " .. (VIEW_LABELS[current_profile()] or current_profile()), 3)
+end)
+
+-- test kancası
+_G.crop_stretch__profile = function() return current_profile() end
+
 -- Baglantilar (script bindings)
 mp.add_key_binding(nil, "toggle_stretch", toggle_stretch)
 mp.add_key_binding(nil, "toggle_crop", toggle_crop)

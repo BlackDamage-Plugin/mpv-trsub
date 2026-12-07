@@ -179,3 +179,45 @@ class LocalSubtitleMechanics(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoOverwriteTest(unittest.TestCase):
+    """#4: İndirilen altyazı hiçbir zaman var olan dosyanın üstüne yazmamalı."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_same_content_is_not_duplicated(self):
+        import core
+        txt = "1\n00:00:01,000 --> 00:00:02,000\nMerhaba\n"
+        p1, created1 = core.write_subtitle(txt, self.dir, "Film.2010", tag="subdl")
+        p2, created2 = core.write_subtitle(txt, self.dir, "Film.2010", tag="subdl")
+        self.assertTrue(created1)
+        self.assertEqual(p1, p2)
+        self.assertFalse(created2, "aynı içerik ikinci kez yazıldı")
+
+    def test_different_content_gets_new_name(self):
+        import core
+        txt = "1\n00:00:01,000 --> 00:00:02,000\nMerhaba\n"
+        p1, _ = core.write_subtitle(txt, self.dir, "Film.2010", tag="subdl")
+        p2, created2 = core.write_subtitle(txt.replace("Merhaba", "Selam"),
+                                           self.dir, "Film.2010", tag="subdl")
+        self.assertTrue(created2)
+        self.assertNotEqual(p1, p2, "var olan dosyanın üstüne yazıldı")
+        with open(p1, encoding="utf-8-sig") as f:
+            self.assertEqual(f.read(), txt, "orijinal dosya bozuldu")
+
+    def test_repeated_downloads_keep_numbering(self):
+        import core
+        base = "1\n00:00:01,000 --> 00:00:02,000\nA\n"
+        paths = set()
+        for i in range(4):
+            p, created = core.write_subtitle(base + str(i), self.dir, "Film", tag="t")
+            self.assertTrue(created)
+            paths.add(p)
+        self.assertEqual(len(paths), 4, "yinelenen indirme aynı ada düştü")

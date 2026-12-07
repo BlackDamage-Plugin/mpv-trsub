@@ -232,8 +232,23 @@ def cmd_set_option(req):
         return {"ok": False, "error": "ayar dosyasına yazılamadı: %s" % str(e)[:160]}
 
 
+def cmd_sync(req):
+    import sync as sync_mod
+    cfg = req.get("config") or {}
+    return sync_mod.sync_subtitle(
+        video_path=req.get("video_path") or "",
+        sub_path=req.get("sub_path") or "",
+        cfg=cfg,
+        audio_track=req.get("audio_track"),
+        sub_external=bool(req.get("sub_external", True)),
+        sub_ff_index=req.get("sub_ff_index"),
+        sub_codec=req.get("sub_codec") or "",
+        cache_dir=req.get("cache_dir") or "",
+    )
+
+
 HANDLERS = {"search": cmd_search, "download": cmd_download, "parse": cmd_parse,
-            "providers": cmd_providers, "set_option": cmd_set_option}
+            "providers": cmd_providers, "set_option": cmd_set_option, "sync": cmd_sync}
 
 
 def handle(req):

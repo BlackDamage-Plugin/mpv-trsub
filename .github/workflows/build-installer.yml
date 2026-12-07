@@ -25,7 +25,7 @@ on:
       version:
         description: Installer version (three numeric components)
         required: false
-        default: "1.1.4"
+        default: "1.2.0"
       publish_release:
         description: Publish a GitHub release after all Windows checks pass
         type: boolean
@@ -82,6 +82,9 @@ jobs:
           if ($config -notmatch 'auto_search=no') { throw 'Installer overwrote user configuration' }
           if (Get-ChildItem (Join-Path $target 'scripts') -Force | Where-Object { $_.Name -like '.trsub-stage-*' -or $_.Name -like '.trsub-backup-*' }) { throw 'Installer left staging directories behind' }
 
+      - name: Stage bundled sync engines (LAPSE + alass/FFmpeg)
+        run: python tools/prepare_sync_bundle.py
+
       - name: Build and verify source package
         run: python tools/package.py
 
@@ -130,6 +133,11 @@ jobs:
           foreach ($relative in @(
             'scripts\trsub\main.lua',
             'scripts\trsub\backend\trsub.py',
+            'scripts\trsub\backend\sync.py',
+            'scripts\trsub\bin\lapse\lapse.exe',
+            'scripts\trsub\bin\lapse\silero_vad.onnx',
+            'scripts\trsub\bin\alass\bin\alass-cli.exe',
+            'scripts\trsub\bin\alass\ffmpeg\bin\ffmpeg.exe',
             'script-opts\trsub.conf',
             'scripts\uosc\main.lua',
             'fonts\uosc_icons.otf',
@@ -137,10 +145,16 @@ jobs:
             'scripts\crop_stretch.lua',
             'mpv.conf',
             'input.conf',
-            'trsub-docs\licenses\uosc-LGPL.txt'
+            'trsub-docs\licenses\uosc-LGPL.txt',
+            'trsub-docs\licenses\lapse-GPL-3.0.txt',
+            'trsub-docs\licenses\alass-GPL-3.0.txt'
           )) {
             if (-not (Test-Path (Join-Path $target $relative))) { Write-Output "::error::Expected installed file missing: $relative"; throw 'Installed file verification failed' }
           }
+          $vadOut = & (Join-Path $target 'scripts\trsub\bin\lapse\lapse.exe') --vad 2>&1
+          if ($LASTEXITCODE -ne 0 -or ($vadOut -join ' ') -notmatch 'silero') { Write-Output "::error::Installed LAPSE --vad failed: $vadOut"; throw 'Installed LAPSE verification failed' }
+          $alassOut = & (Join-Path $target 'scripts\trsub\bin\alass\bin\alass-cli.exe') --version 2>&1
+          if ($LASTEXITCODE -ne 0) { Write-Output "::error::Installed alass-cli --version failed: $alassOut"; throw 'Installed alass verification failed' }
           if (Test-Path (Join-Path $target 'scripts\trsub.lua')) { Write-Output '::error::Broken trsub.lua shim was installed'; throw 'Broken trsub.lua shim present' }
           $uninstaller = Join-Path $target 'uninstall-mpv-trsub.exe'
           if (-not (Test-Path $uninstaller)) { Write-Output '::error::Uninstaller executable missing'; throw 'Uninstaller missing' }

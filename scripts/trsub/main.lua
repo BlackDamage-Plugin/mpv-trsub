@@ -48,6 +48,7 @@ local o = {
     dns_over_https = "cloudflare", -- cloudflare / google / off; işletim sistemi DNS'ine dokunmadan DoH
     http_timeout = 15,
     search_timeout = 45,           -- tüm arama için üst sınır (saniye)
+    sync_timeout = 180,            -- altyazı eşitleme üst sınırı (saniye)
     -- kayıt
     save_next_to_video = true,     -- false ise ~~/trsub_cache/subs/ altına kaydeder
     -- python
@@ -59,6 +60,8 @@ local o = {
     key_menu = "ctrl+t",
     key_research = "ctrl+T",
     key_best = "ctrl+alt+t",
+    key_sync = "alt+s",
+    key_sync_undo = "alt+z",
     debug = false,
 }
 options.read_options(o, "trsub")
@@ -182,6 +185,10 @@ local S = {
     manual_search_only = false,
     last_title_override = nil,
     timeout_timer = nil,
+    syncing = false,
+    sync_handle = nil,
+    sync_gen = 0,
+    sync_state = nil,
 }
 local PY = nil
 local LABELS = {
@@ -1797,6 +1804,10 @@ local function reset_for_new_file()
     S.sel_item = nil
     S.sel_provider = nil
     S.downloaded_files = {}
+    if S.sync_handle then pcall(mp.abort_async_command, S.sync_handle) S.sync_handle = nil end
+    S.syncing = false
+    S.sync_gen = S.sync_gen + 1
+    S.sync_state = nil
     S.media = collect_media()
 end
 
@@ -1824,8 +1835,159 @@ end)
 
 mp.register_event("end-file", function()
     abort_all()
+    if S.sync_handle then pcall(mp.abort_async_command, S.sync_handle) S.sync_handle = nil end
+    S.syncing = false
+    S.sync_gen = S.sync_gen + 1
+    S.sync_state = nil
     close_menu()
 end)
+
+-- ---------------------------------------------------------------------------
+-- otomatik altyazı eşitleme (LAPSE / alass / ffsubsync) + geri alma
+-- ---------------------------------------------------------------------------
+local function find_active_tracks()
+    local tracks = mp.get_property_native("track-list") or {}
+    local active_sub = nil
+    local audio_ordinal = nil
+    local a_idx = 0
+    for _, t in ipairs(tracks) do
+        if t.type == "audio" then
+            if t.selected then audio_ordinal = a_idx end
+            a_idx = a_idx + 1
+        elseif t.type == "sub" and t.selected then
+            active_sub = t
+        end
+    end
+    return active_sub, audio_ordinal
+end
+
+local function sync_active_subtitle()
+    if S.syncing then
+        if S.sync_handle then pcall(mp.abort_async_command, S.sync_handle) S.sync_handle = nil end
+        S.syncing = false
+        S.sync_gen = S.sync_gen + 1
+        osd("Altyazı eşitleme iptal edildi", 3)
+        return
+    end
+    local vpath = mp.get_property("path") or ""
+    if vpath == "" or vpath:match("^%a[%w+.-]*://") then
+        osd("Eşitleme için yerel bir video dosyası açık olmalı", 4)
+        return
+    end
+    local sub, audio_idx = find_active_tracks()
+    if not sub then
+        osd("Eşitlenecek seçili bir altyazı yok — önce bir altyazı seç", 4)
+        return
+    end
+    if S.sync_state and S.sync_state.synced_sid and sub.id == S.sync_state.synced_sid then
+        osd("Zaten eşitlenmiş parça seçili — önce Geri Al (Alt+Z) ile orijinale dön", 5)
+        return
+    end
+
+    local orig_sid = sub.id
+    local orig_delay = mp.get_property_number("sub-delay") or 0
+    local sub_ext = sub.external == true
+    local sub_file = sub["external-filename"] or ""
+    local sub_ff = sub["ff-index"]
+    local sub_codec = sub.codec or ""
+
+    detect_python(function(ok)
+        if not ok then
+            osd("Python bulunamadı — eşitleme çalıştırılamadı", 6)
+            return
+        end
+        S.syncing = true
+        S.sync_gen = S.sync_gen + 1
+        local sgen = S.sync_gen
+        local fgen = S.gen
+        osd("Altyazı eşitleniyor (LAPSE/alass)… tekrar bas: iptal", 6)
+        local cfg = backend_config()
+        cfg.sync_timeout = tonumber(o.sync_timeout) or 180
+        S.sync_handle = run_backend({
+            cmd = "sync",
+            video_path = vpath,
+            sub_path = sub_file,
+            sub_external = sub_ext,
+            sub_ff_index = sub_ff,
+            sub_codec = sub_codec,
+            audio_track = audio_idx,
+            cache_dir = CACHE_DIR,
+            config = cfg,
+        }, function(data, err)
+            if sgen ~= S.sync_gen or fgen ~= S.gen then return end
+            S.syncing = false
+            S.sync_handle = nil
+            if not data then
+                osd("Eşitleme hatası: " .. trunc(tostring(err), 90), 7)
+                return
+            end
+            if not data.ok then
+                osd("Eşitleme başarısız: " .. trunc(tostring(data.error or "bilinmeyen hata"), 100), 8)
+                return
+            end
+            if data.status == "already_synced" then
+                osd("✓ " .. tostring(data.summary or "Altyazı zaten senkron"), 5)
+                return
+            end
+            local outp = data.output_path
+            if not outp or outp == "" then
+                osd("Eşitleme çıktı dosyası üretemedi", 6)
+                return
+            end
+            mp.set_property_number("sub-delay", 0)
+            local eng = tostring(data.engine or "sync")
+            mp.commandv("sub-add", outp, "select", "[trsub-sync] " .. eng, "tr")
+            local new_sid = nil
+            for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+                if t.type == "sub" and t.selected then
+                    new_sid = t.id
+                    break
+                end
+            end
+            S.sync_state = {
+                orig_sid = orig_sid,
+                orig_sub_delay = orig_delay,
+                synced_path = outp,
+                synced_sid = new_sid,
+                engine = eng,
+            }
+            osd("✓ " .. tostring(data.summary or "Altyazı eşitlendi") .. " · Geri al: Alt+Z", 7)
+        end, true)
+    end)
+end
+
+local function undo_sync_subtitle()
+    local st = S.sync_state
+    if not st then
+        osd("Geri alınacak altyazı eşitlemesi yok", 3)
+        return
+    end
+    local remove_sid = st.synced_sid
+    if not remove_sid and st.synced_path then
+        local target = st.synced_path:lower():gsub("\\", "/")
+        for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+            if t.type == "sub" and t["external-filename"] then
+                if tostring(t["external-filename"]):lower():gsub("\\", "/") == target then
+                    remove_sid = t.id
+                    break
+                end
+            end
+        end
+    end
+    if remove_sid then pcall(mp.commandv, "sub-remove", tostring(remove_sid)) end
+    if st.orig_sid then pcall(mp.set_property_native, "sid", st.orig_sid) end
+    pcall(mp.set_property_number, "sub-delay", tonumber(st.orig_sub_delay) or 0)
+    if st.synced_path and st.synced_path ~= "" then
+        pcall(os.remove, st.synced_path)
+    end
+    S.sync_state = nil
+    osd("↶ Orijinal altyazı geri yüklendi", 4)
+end
+
+mp.add_key_binding(o.key_sync, "sync", sync_active_subtitle)
+mp.add_key_binding(o.key_sync_undo, "sync-undo", undo_sync_subtitle)
+mp.register_script_message("trsub-sync", sync_active_subtitle)
+mp.register_script_message("trsub-sync-undo", undo_sync_subtitle)
 
 mp.add_key_binding(o.key_menu, "menu", toggle_menu)
 mp.add_key_binding(o.key_research, "research", function()

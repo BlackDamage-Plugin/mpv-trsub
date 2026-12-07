@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.1.4"
+  !define VERSION "1.2.0"
 !endif
 
 !define PRODUCT "mpv-trsub"
@@ -81,8 +81,9 @@ input_conf_install:
   SetOutPath "$INSTDIR\trsub-docs"
   File "..\README.md"
   File "..\THIRD_PARTY_NOTICES.md"
+  File "..\SYNC_ENGINES.md"
   SetOutPath "$INSTDIR\trsub-docs\licenses"
-  File "..\licenses\uosc-LGPL.txt"
+  File "..\licenses\*.txt"
 
   WriteUninstaller "$INSTDIR\uninstall-mpv-trsub.exe"
   WriteRegStr HKCU "Software\mpv-trsub" "InstallDir" "$INSTDIR"
@@ -106,7 +107,8 @@ Section "Uninstall"
   Delete "$INSTDIR\fonts\uosc_textures.ttf"
   Delete "$INSTDIR\trsub-docs\README.md"
   Delete "$INSTDIR\trsub-docs\THIRD_PARTY_NOTICES.md"
-  Delete "$INSTDIR\trsub-docs\licenses\uosc-LGPL.txt"
+  Delete "$INSTDIR\trsub-docs\SYNC_ENGINES.md"
+  Delete "$INSTDIR\trsub-docs\licenses\*.txt"
   RMDir "$INSTDIR\trsub-docs\licenses"
   RMDir "$INSTDIR\trsub-docs"
   Delete "$INSTDIR\uninstall-mpv-trsub.exe"

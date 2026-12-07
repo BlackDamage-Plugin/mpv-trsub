@@ -136,7 +136,17 @@ def build_runtime(fake):
         except Exception:
             return None
 
-    utils = L.table(join_path=join_path, split_path=split_path, format_json=format_json, parse_json=parse_json)
+    def file_info(path):
+        """Gerçek mp.utils.file_info gibi: yoksa None, varsa tablo (type/size)."""
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        kind = "dir" if os.path.isdir(path) else "file"
+        return L.table(type=kind, size=st.st_size, mtime=st.st_mtime)
+
+    utils = L.table(join_path=join_path, split_path=split_path, format_json=format_json,
+                    parse_json=parse_json, file_info=file_info)
 
     # ---- mp ----
     def get_property(name, default=None):
@@ -380,6 +390,54 @@ def verify_tools_bar():
     print("✓ araç şeridi imlecin üstünde ve tıklama bağlı")
 
 
+def verify_uosc_detection():
+    """uosc kuruluyken trsub KENDİ menüsünü çizmemeli; aksi halde iki menü
+    üst üste biner, tıklamalar yanlış menüye gider ve arayüz kilitlenir."""
+    for with_uosc in (True, False):
+        tmp = tempfile.mkdtemp(prefix="trsub_uosc_")
+        conf_home = os.path.join(tmp, "mpv.net")
+        os.makedirs(os.path.join(conf_home, "script-opts"))
+        if with_uosc:
+            os.makedirs(os.path.join(conf_home, "scripts", "uosc"))
+        vdir = os.path.join(tmp, "film")
+        os.makedirs(vdir)
+        video = os.path.join(vdir, "The.Matrix.1999.mkv")
+        with open(video, "wb") as f:
+            f.write(b"\0" * 200)
+        sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
+        with open(sub, "w", encoding="utf-8") as f:
+            f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+        with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+            f.write("providers=cache\nauto_search=no\n")
+        props = {
+            "path": video, "filename": "The.Matrix.1999.mkv", "media-title": "The Matrix (1999)",
+            "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
+            "osd-width": 1568, "osd-height": 882, "mouse-pos": {"x": 700, "y": 441},
+            "track-list": [
+                {"type": "video"}, {"type": "audio", "lang": "eng"},
+                {"type": "sub", "lang": "tr", "external": True, "external-filename": sub,
+                 "selected": True, "id": 2},
+            ],
+        }
+        fake = FakeMpv(conf_home, props)
+        L = build_runtime(fake)
+        L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
+        for fn in fake.events.get("file-loaded", []):
+            fn()
+        fake.run()
+        fake.messages["trsub-menu"]()
+        fake.run()
+        to_uosc = [c for c in fake.commands if c[:2] == ["script-message-to", "uosc"]]
+        drew_own = any(len(o) > 50 for o in fake.overlay_data)
+        if with_uosc:
+            assert to_uosc, "uosc kurulu ama trsub menüyü uosc'ye göndermedi"
+            assert not drew_own, "uosc kuruluyken trsub KENDİ ASS menüsünü çizdi (çift menü/kilitlenme)"
+            assert not fake.forced, "uosc menüsünde zorunlu tuş bağlanmamalı (uosc'yi eziyor): %s" % list(fake.forced)
+        else:
+            assert drew_own, "uosc yokken trsub kendi menüsünü çizmedi"
+    print("✓ uosc algılama: çift menü yok, zorunlu tuş sızıntısı yok")
+
+
 def main():
     assert os.path.isfile(os.path.join(MPV_SCRIPT_DIR, "uosc", "main.lua")), "scripts/uosc/main.lua eksik"
     assert not os.path.exists(os.path.join(MPV_SCRIPT_DIR, "trsub.lua")), "scripts/trsub.lua gerçek mpv'de mp.get_script_directory()=nil yüzünden patlar"
@@ -606,4 +664,5 @@ def main():
 if __name__ == "__main__":
     main()
     verify_tools_bar()
+    verify_uosc_detection()
     print("\n✓ araç şeridi testi geçti")

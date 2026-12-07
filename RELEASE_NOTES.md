@@ -1,55 +1,59 @@
-# mpv-trsub v1.2.3
+# mpv-trsub v1.2.4
 
 ## Türkçe
 
-Menü satırlarındaki 7 küçük ikon **tek ikona** indirildi; yedi ayrı eylem artık fare imlecinin **hemen üstünde** açılan bir **araç şeridinde** toplanıyor. Alt menü yok — şerit yukarı doğru, imlecin üstünde açılır.
+**Arayüz kilitlenmesi düzeltildi.** v1.2.3'te menünün tıklanamaması, ekranın donması ve altyazı menüsünün bir daha açılmaması, iki menünün üst üste çizilmesinden kaynaklanıyordu.
 
-### Bu sürümde — araç şeridi
+### Kök neden
 
-- **Tek ikon, tek şerit**: her altyazı satırında artık yalnızca bir `⚙` (tune) ikonu var. Tıklayınca 9 butonlu şerit açılır: **↻** otomatik eşitle · **↺** eşitlemeyi geri al · **◀** 0,5 sn geri · **▶** 0,5 sn ileri · **◀◀** 5 sn geri · **▶▶** 5 sn ileri · **🕐** yedeğe dön · **📁** klasörü aç · **🗑** sil.
-- **İmlecin üstünde açılır**: şeridin alt kenarı imlecin 14 px üstünde konumlanır; ekranın üstüne çarpınca aşağı kaymaz, üst kenarda kalır. Açılış anındaki fare y'sine **sabitlenir** — böylece fare butona binebilir (canlı takip etseydi imleç şeridin içine giremez, hover/tıklama hiç tutmazdı).
-- **Hover + etiket**: farenin üstündeki buton yeşil (`#70EE80`) vurgulanır ve adı şeridin hemen üstünde yazılır. Etiket arka planla çakışmaz.
-- **İkonlar font/emoji değil**: hepsi ASS vektör poligonlarıyla çizilir (`\p1`), yani hiçbir sistemde eksik glif/kutu görünmez. Beşinci buton ◀◀ (5 sn geri), altıncı ▶▶ (5 sn ileri) olarak düzeltildi — ilk yazımda iki ok da ters yöndeydi.
-- **Klavye**: şerit açıkken `1`–`9` sıradaki aracı çalıştırır, `e` otomatik eşitler; **sağ tık** veya `Esc` kapatır. Sol tık butona denk gelirse çalıştırır, boşluğa denk gelirse şeridi kapatır.
-- **Menü**: "Diğer işlemler" altındaki 4 kaydırma/eşitleme satırı tek bir **"Altyazı araçları"** satırına indirildi. Altyazı satırında **sağ tık** da şeridi açar.
+trsub, uosc'nin kurulu olup olmadığını yalnızca `script-opts` klasörünün yanındaki `scripts/uosc` klasörüne bakarak anlıyordu. Bu kontrol `mp.utils.file_info` fonksiyonuna bağlıydı ve **portatif kurulumda / farklı `--config-dir` ile başlatıldığında** yanlış sonuç veriyordu. Sonuç: trsub "uosc yok" sanıp **kendi sahte menüsünü** çiziyor, uosc de **gerçek menüsünü** çiziyordu.
+
+İki menü üst üste bindiğinde:
+- tıklamalar alttaki sahte menüye gidiyor → "hiçbir butona tıklanmıyor",
+- uosc'nin fare bölgeleri trsub'ın zorunlu tuş bağlamalarıyla çakışıyor → **arayüz donuyor**,
+- donma sonrası menü bir daha açılmıyor, arama çubuğu ve çeviri sayfasındaki butonlar ölü kalıyordu.
 
 ### Düzeltmeler
 
-- İkon koordinatları `\pos` ile çift ofsetleniyordu (ikonlar ekran dışına çiziliyordu) — merkeze göre yerel koordinata çevrildi.
-- Şerit arka planı tek poligona indirildi (`\p1` sayısı sabit), `%.1f` ondalık noktası renk etiketlerine sızmayacak şekilde ayrıldı.
+- **uosc algılama iki katmanlı**: hem `scripts/uosc` klasörü, hem trsub'ın **kendi yanındaki** `uosc/main.lua` kontrol ediliyor; ayrıca uosc'nin her başlangıçta yayınladığı `uosc-version` mesajı dinleniyor. Mesaj sonradan gelirse trsub kendi çizimini bırakıp menüyü uosc'ye devrediyor.
+- **Menü açıkken sağ tık artık hiçbir şey yapmıyor.** Eski davranış `close_menu()` + `open_tools()` çağırıyordu; uosc'nin menü kapanma animasyonu sürerken bu, iki overlay ve zorunlu tuş bağlaması çakışması yaratıp arayüzü kilitliyordu. Araç şeridi menüden açılır: **Diğer işlemler → Altyazı araçları**.
+- **Çift menü testi eklendi**: uosc varken trsub'ın kendi menüsünü **çizmediği** ve **hiç zorunlu tuş bağlamadığı** otomatik doğrulanıyor. Düzeltme geri alınınca testin gerçekten patladığı kontrol edildi.
+
+> **Önemli — eski kurulum**: Ekran görüntüsünde satır başına **7 ikon** görünüyorsa (📁 ▶ ◀ ▶▶ ◀◀ ↺ 🗑) bu **v1.2.2** arayüzüdür; v1.2.3+ satır başına **tek ⚙ ikon** kullanır. Kurulumu güncelleyin.
 
 ### Doğrulama
 
-- 64 birim testi geçti (`python3 -m unittest discover -s tests`).
-- Lua harness yeniden yazıldı: satırların **tam olarak bir** `sub_tools` ikonu taşıdığı, artık `resync_*` / `open_folder` / `delete_sub` / `restore_backup` satırı **kalmadığı** doğrulanıyor; şerit render'ı ASS olarak incelenip imleç y=700 iken şeridin `y < 700` olduğu ve tıklama bağının kurulduğu kontrol ediliyor.
-- **Doğrulanamayan**: gerçek mpv/uosc penceresinde fare ile elle tıklama (bu ortamda GUI yok). Şerit geometrisi ve ASS çıktısı sentetik mpv API'siyle üretilip piksel olarak render edilerek gözle kontrol edildi.
+- 64 birim testi geçti; Lua harness'ı geçti (uosc'li ve uosc'siz iki senaryo).
+- **Doğrulanamadı**: gerçek mpv + uosc penceresinde elle tıklama (bu ortamda GUI yok). Çift menü senaryosu sentetik mpv API'siyle birebir canlandırıldı.
 
 ## English
 
-The 7 tiny icons on each menu row are collapsed into **one** icon; the seven actions now live in a **toolbar that opens immediately above the mouse pointer**. There is no submenu — the strip opens upward, above the cursor.
+**UI freeze fixed.** In v1.2.3 the unclickable menu, the frozen screen and the subtitle menu never reopening were caused by two menus being drawn on top of each other.
 
-### In this release — the tool strip
+### Root cause
 
-- **One icon, one strip**: every subtitle row now carries a single `⚙` (tune) icon. Clicking it opens a 9-button strip: **↻** auto sync · **↺** undo sync · **◀** 0.5 s back · **▶** 0.5 s forward · **◀◀** 5 s back · **▶▶** 5 s forward · **🕐** restore backup · **📁** open folder · **🗑** delete.
-- **Opens above the pointer**: the strip's bottom edge sits 14 px above the cursor. If that would push it past the top edge it stays at the top instead of flipping downward. It is **pinned** to the mouse Y captured at open time — with live following the cursor could never reach a button, so hover and clicks would never register.
-- **Hover + label**: the button under the cursor highlights green (`#70EE80`) and its name is drawn just above the strip, clear of the background.
-- **Icons are vector, not font/emoji**: every glyph is drawn as an ASS polygon (`\p1`), so no system can render them as missing-glyph boxes. Buttons 5 and 6 are ◀◀ (5 s back) and ▶▶ (5 s forward); the first draft had those two arrows pointing the wrong way.
-- **Keyboard**: with the strip open, `1`–`9` fire the corresponding tool and `e` runs auto-sync; **right click** or `Esc` closes it. Left click on a button fires it, on empty space closes the strip.
-- **Menu**: the four resync/sync rows under "Other actions" are replaced by one **"Subtitle tools"** row. **Right click** on a subtitle row opens the strip as well.
+trsub detected uosc only by checking for a `scripts/uosc` folder next to `script-opts`. That check depended on `mp.utils.file_info` and gave the wrong answer in **portable installs / with a different `--config-dir`**. Result: trsub believed uosc was absent and drew its **own fake menu**, while uosc drew its **real menu**.
+
+With both menus overlapping:
+- clicks landed on the fake menu underneath → "nothing is clickable",
+- uosc's pointer zones collided with trsub's forced key bindings → **the UI froze**,
+- after the freeze the menu never reopened and the search bar and translation-page buttons stayed dead.
 
 ### Fixes
 
-- Icon coordinates were double-offset by `\pos` (glyphs were drawn off-screen); they are now relative to the glyph centre.
-- The strip background is a single polygon, and `%.1f` decimal dots are kept out of the colour tags.
+- **Two-layer uosc detection**: checks the `scripts/uosc` folder *and* the `uosc/main.lua` next to trsub itself, and listens for the `uosc-version` message uosc publishes on every start. If the message arrives later, trsub drops its own drawing and hands the menu to uosc.
+- **Right click no longer does anything while the menu is open.** The old behaviour called `close_menu()` + `open_tools()`; while uosc's menu close animation was running this collided two overlays with forced key bindings and froze the UI. Open the tool strip from the menu instead: **Other actions → Subtitle tools**.
+- **Double-menu test added**: with uosc present, trsub must not draw its own menu and must not bind any forced keys. Verified that the test actually fails when the fix is reverted.
+
+> **Important — old install**: if your rows show **7 icons** (📁 ▶ ◀ ▶▶ ◀◀ ↺ 🗑) that is the **v1.2.2** UI; v1.2.3+ uses a single ⚙ icon per row. Please update.
 
 ### Verification
 
-- 64 unit tests pass (`python3 -m unittest discover -s tests`).
-- The Lua harness was rewritten: rows must carry **exactly one** `sub_tools` icon with no `resync_*` / `open_folder` / `delete_sub` / `restore_backup` rows left; the strip's ASS render is inspected to assert `y < 700` for a cursor at y=700 and that the click binding exists.
-- **Not verified**: hand-clicking with a real mouse in an actual mpv/uosc window (no GUI in this environment). Geometry and ASS output were generated through a synthetic mpv API and rendered to pixels for visual inspection.
+- 64 unit tests pass; the Lua harness passes (both the uosc-present and uosc-absent scenarios).
+- **Not verified**: hand-clicking in a real mpv + uosc window (no GUI here). The double-menu scenario was replayed one-to-one through the synthetic mpv API.
 
 <details>
-<summary>Önceki sürümler / Previous releases (v1.2.2 ve öncesi)</summary>
+<summary>Önceki sürümler / Previous releases (v1.2.3 ve öncesi)</summary>
 
 #### v1.2.2
 
@@ -157,5 +161,7 @@ Stability update for subtitle sync process cleanup, installer upgrade file locks
 
 - **`mpv-trsub-setup.exe`** — Full Windows x64 bundle installer.
 - **`mpv-trsub.zip`** — Full portable archive including bundled sync engines.
+
+</details>
 
 </details>

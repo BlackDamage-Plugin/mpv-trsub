@@ -165,15 +165,32 @@ end
 -- durum
 -- ---------------------------------------------------------------------------
 local SCRIPT_NAME = (mp.get_script_name and mp.get_script_name()) or "trsub"
+-- uosc kurulu mu? Yalnızca klasör varlığına GÜVENME: portatif kurulumda mpv
+-- --config-dir ile başka yerden çalışır ve ~~home farklı olabilir. Bu yüzden
+-- uosc'un kendi duyurusunu (script-message uosc-version) da dinliyoruz.
+-- KRİTİK: bayrak yanlışlıkla false kalırsa trsub kendi ASS menüsünü çizer,
+-- uosc de gerçek menüsünü çizer → iki menü üst üste biner, tıklamalar
+-- yanlış menüye gider ve arayüz kilitlenir.
 local UOSC_ACTIVE = false
 if utils.file_info then
     local uosc_dir = utils.join_path(utils.join_path(CONF_HOME, "scripts"), "uosc")
-    if utils.file_info(uosc_dir) then UOSC_ACTIVE = true end
+    local uosc_own = utils.join_path(utils.join_path(SCRIPT_DIR, "uosc"), "main.lua")
+    if utils.file_info(uosc_dir) or utils.file_info(uosc_own) then UOSC_ACTIVE = true end
 end
 mp.register_script_message("uosc-version", function(ver)
-    UOSC_ACTIVE = true
+    if not UOSC_ACTIVE then
+        UOSC_ACTIVE = true
+        -- menü açıksa kendi ASS çizimini bırak, uosc'ye devret
+        if S and S.menu_open then
+            pcall(function() ov:remove() end)
+            pcall(function() unbind_menu_keys() end)
+            S.menu_open = false
+            pcall(function() open_menu() end)
+        end
+    end
     dbg("uosc algılandı: v" .. tostring(ver))
 end)
+
 
 local S = {
     gen = 0,            -- her dosya için artar; eski geri çağrıları yok saymak için
@@ -1844,9 +1861,12 @@ local function bind_menu_keys()
     add("HOME", "home", function() move(-100000) end)
     add("END", "end", function() move(100000) end)
     add("MBTN_RIGHT", "rclick", function()
-        -- sağ tık: seçili altyazının araç şeridini AÇ/KAPAT (imlecin üstünde)
-        close_menu()
-        open_tools(active_sub_path())
+        -- Şerit açıksa sağ tık onu kapatır.
+        if S.tools_open then close_tools() return end
+        -- Menü açıkken sağ tıka DOKUNMA: uosc'nin menü kapanma animasyonu
+        -- varken buradan close_menu()+open_tools() çağırmak arayüzü
+        -- kilitliyordu (iki overlay + zorunlu tuş bağlamaları çakışıyordu).
+        -- Araç şeridi menüden açılır: Diğer işlemler → Altyazı araçları.
     end)
     add("MBTN_LEFT", "mouse", function()
         local pos = mp.get_property_native("mouse-pos")

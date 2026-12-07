@@ -117,8 +117,8 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'trsub-nsis-smoke'
           Write-Output "::notice::Smoke-test install path: $target"
           if (Test-Path $target) { Remove-Item -Recurse -Force $target }
-          & $installer '/S' "/D=$target"
-          $installExit = $LASTEXITCODE
+          $installProcess = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$target") -Wait -PassThru
+          $installExit = $installProcess.ExitCode
           if ($installExit -ne 0) { Write-Output "::error::NSIS install failed with exit code $installExit"; throw 'NSIS install failed' }
           Write-Output '::notice::NSIS install command completed'
           foreach ($relative in @('scripts\trsub.lua', 'scripts\trsub\backend\trsub.py', 'script-opts\trsub.conf', 'trsub-docs\licenses\uosc-LGPL.txt')) {
@@ -126,8 +126,8 @@ jobs:
           }
           $uninstaller = Join-Path $target 'uninstall-mpv-trsub.exe'
           if (-not (Test-Path $uninstaller)) { Write-Output '::error::Uninstaller executable missing'; throw 'Uninstaller missing' }
-          & $uninstaller '/S'
-          $uninstallExit = $LASTEXITCODE
+          $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          $uninstallExit = $uninstallProcess.ExitCode
           if ($uninstallExit -ne 0) { Write-Output "::error::NSIS uninstall failed with exit code $uninstallExit"; throw 'NSIS uninstall failed' }
           if (Test-Path (Join-Path $target 'scripts\trsub.lua')) { Write-Output '::error::Uninstaller left plugin files behind'; throw 'Plugin files remain after uninstall' }
           if (-not (Test-Path (Join-Path $target 'script-opts\trsub.conf'))) { Write-Output '::error::Uninstaller removed user settings'; throw 'User settings were removed' }

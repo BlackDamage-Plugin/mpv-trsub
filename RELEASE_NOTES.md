@@ -1,15 +1,10 @@
-# mpv-trsub v1.0.2
+# mpv-trsub v1.0.3
 
 ## Türkçe
 
-Bu sürüm, mpv.net altyazı menüsünü daha sade ve tutarlı hale getirir. Tam paket Windows kurucusu ve mpv/uosc bileşenleri v1.0.1'deki kapsamıyla devam eder.
+**Çeviri/altyazı kısayol düğmesi düzeltildi.** uosc alt kontrol çubuğundaki çeviri ikonuna tıklanınca artık trsub altyazı menüsü açılır. Düğme, menü işlevine doğrudan kayıtlı `trsub-menu` mesajıyla bağlandı.
 
-### Arayüz yenilikleri
-
-- Ana menüdeki film/dizi arama satırı kısaltıldı; tıklayınca ayrı, sade bir arama ekranı açılır.
-- Kaynak kontrolü ve yeniden arama, **Diğer işlemler** alt menüsünde toplandı.
-- Uzun açıklamalar sürekli görünmez; eylem ikonlarının üzerine gelince Türkçe açıklamaları gösterilir.
-- Arama ekranında yalnız **Ara** ve **Geri** eylemleri görünür. Yazarken otomatik arama başlatılmaz; gönderim açıkça yapılır.
+v1.0.2'de eklenen sade menü, ayrı arama ekranı ve ikon üstü açıklamalar korunmuştur. Tam paket Windows kurucusu değişmedi.
 
 ### İndirilebilir dosyalar
 
@@ -20,18 +15,13 @@ Kurulumdan sonra mpv.net'i yeniden başlatın. Ayrıntılar için `README.md` do
 
 ### Doğrulama ve bilinen sınırlamalar
 
-Python birim testleri, Lua entegrasyon harness'i, PowerShell kurulum/yükseltme testleri ve Windows CI NSIS EXE kurulum/kaldırma smoke testleri geçti. Gerçek mpv.net GUI'sinde bu arayüz değişikliği elle test edilmedi. SubSource deneyseldir ve yalnızca mock testleriyle doğrulanmıştır.
+Python testleri, Lua entegrasyon harness'i ve Windows CI kurulum/kaldırma smoke testleri geçti. Düğme bağlantısı, kayıtlı script mesajını ve paketlenmiş `uosc.conf` satırını test ederek doğrulandı; gerçek mpv.net GUI'sinde bu son düzeltme elle denenmedi. SubSource deneyseldir ve yalnızca mock testleriyle doğrulanmıştır.
 
 ## English
 
-This release makes the mpv.net subtitle menu cleaner and more consistent. The full Windows installer and mpv/uosc bundle remain as in v1.0.1.
+**Fixed the translate/subtitle shortcut button.** Clicking the translate icon in uosc's bottom control bar now opens the trsub subtitle menu. The button now invokes the registered `trsub-menu` script message directly.
 
-### UI changes
-
-- The movie/series search row is shorter and opens a focused, separate search screen.
-- Source checks and rescans are grouped under **More actions**.
-- Long descriptions are hidden by default; hovering action icons reveals their Turkish explanations.
-- The search screen shows only **Search** and **Back** actions. Typing does not start a search automatically; submission is explicit.
+The streamlined menu, focused search screen, and hover explanations from v1.0.2 are retained. The full Windows installer bundle is unchanged.
 
 ### Downloads
 
@@ -42,4 +32,4 @@ Restart mpv.net after installation. See `README.md` for details.
 
 ### Verification and known limitations
 
-Python unit tests, the Lua integration harness, PowerShell install/upgrade checks, and Windows CI NSIS EXE install/uninstall smoke tests passed. This UI change has not been manually tested in the mpv.net GUI. SubSource is experimental and has only been validated with mock tests.
+Python tests, the Lua integration harness, and Windows CI install/uninstall smoke tests passed. The button route was verified against the registered script message and packaged `uosc.conf` entry; this final fix was not manually tested in the mpv.net GUI. SubSource is experimental and has only been validated with mock tests.

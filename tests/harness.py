@@ -384,7 +384,10 @@ def main():
     # ve API anahtarı için sağ ikon eylemini içeriyor; Esc geri ana menüye dönüyor.
     fake.forced["trsub-m-esc"][1]()  # legacy test menu'yu kapat
     fake.messages["uosc-version"]("test")
-    fake.bindings["menu"][1]()
+    uosc_conf = open(os.path.join(ROOT, "script-opts", "uosc.conf"), encoding="utf-8-sig").read()
+    assert "command:translate:script-message trsub-menu?" in uosc_conf, "uosc çeviri butonu çalışan trsub-menu mesajına bağlı olmalı"
+    assert "trsub-menu" in fake.messages, "uosc butonunun hedeflediği trsub-menu script mesajı kaydedilmedi"
+    fake.messages["trsub-menu"]()
     menu_cmd = fake.commands[-1]
     assert menu_cmd[:2] == ["script-message-to", "uosc"] and menu_cmd[2] in ("open-menu", "update-menu")
     uosc_menu = json.loads(menu_cmd[3])

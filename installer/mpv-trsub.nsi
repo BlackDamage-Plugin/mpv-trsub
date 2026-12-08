@@ -2,13 +2,14 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.3.2"
+  !define VERSION "1.3.3"
 !endif
 
 !define PRODUCT "mpv-trsub"
 Name "${PRODUCT}"
 Caption "mpv-trsub Tam Paket Kurulumu"
-OutFile "..\dist\mpv-trsub-setup.exe"
+; Dosya adi surum numarasini tasir: mpv-trsub-setup-<surum>.exe
+OutFile "..\dist\mpv-trsub-setup-${VERSION}.exe"
 InstallDir "$APPDATA\mpv.net"
 InstallDirRegKey HKCU "Software\mpv-trsub" "InstallDir"
 RequestExecutionLevel user

@@ -40,6 +40,53 @@ function toggle_crop()
     end
 end
 
+-- 2b. TEK TUSLA GORUNTU PROFILI: orijinal / sigdir / doldur / uzat
+-- trsub menüsündeki "Görüntü profili" satırları buraya yönlendirilir.
+local PROFILE_LABELS = {
+    ["orijinal"] = "Orijinal goruntu (kirpma/uzatma yok)",
+    ["sigdir"] = "Sigdir: tam goruntu (siyah bar olabilir)",
+    ["doldur"] = "Doldur: oran korunur, kenarlar kirpilir",
+    ["uzat"] = "Uzat: esneterek ekrani doldur",
+}
+
+function set_profile(name)
+    name = tostring(name or ""):lower()
+    -- locale'e takilmamak icin hem "sigdir" hem "sığdır" kabul edilir
+    if name == "sığdır" then name = "sigdir" end
+    if name == "kirpilmis" or name == "kırpılmış" then name = "orijinal" end
+    if name == "orijinal" then
+        reset_all()
+    elseif name == "sigdir" then
+        mp.set_property("video-crop", "")
+        mp.set_property_number("video-scale-y", 1.0)
+        mp.set_property_number("video-scale-x", 1.0)
+        mp.set_property_number("video-zoom", 0.0)
+        mp.set_property_number("panscan", 0.0)
+        mp.set_property("video-aspect-override", "-1")
+        mp.set_property("keepaspect", "yes")
+        is_stretched = false
+        is_cropped = false
+        mp.osd_message(PROFILE_LABELS.sigdir, 2)
+    elseif name == "doldur" then
+        if not is_cropped then toggle_crop() end
+        if is_stretched then
+            mp.set_property_number("video-scale-y", 1.0)
+            mp.set_property("video-aspect-override", "-1")
+            mp.set_property("keepaspect", "yes")
+            is_stretched = false
+        end
+    elseif name == "uzat" then
+        if not is_stretched then toggle_stretch() end
+        if is_cropped then
+            mp.set_property_number("video-zoom", 0.0)
+            mp.set_property_number("panscan", 0.0)
+            is_cropped = false
+        end
+    else
+        mp.osd_message("Bilinmeyen goruntu profili: " .. name, 2)
+    end
+end
+
 -- 3. OTOMATIK SIYAH BAR TESPITI (CROP): ffmpeg cropdetect ile siyah pikselleri kirp
 function toggle_autocrop()
     local current_crop = mp.get_property("video-crop", "")
@@ -126,3 +173,4 @@ mp.register_script_message("toggle_stretch", toggle_stretch)
 mp.register_script_message("toggle_crop", toggle_crop)
 mp.register_script_message("toggle_autocrop", toggle_autocrop)
 mp.register_script_message("reset_all", reset_all)
+mp.register_script_message("set_profile", set_profile)

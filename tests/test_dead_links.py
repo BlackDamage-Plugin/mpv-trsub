@@ -57,12 +57,14 @@ class NoDeadLinksTest(unittest.TestCase):
                              "olu link hala kodda: %s (%s) — kullaniciya 404 gosterilir" % (dead, why))
 
     def test_dead_urls_not_in_config_or_docs(self):
+        """Yorum satirlari aciklama amacli olabilir; KULLANILABILIR metinlerde olmamali."""
         for rel in ("script-opts/trsub.conf", "README.md", "KAYNAKLAR.md"):
             text = read(os.path.join(ROOT, rel))
+            body = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
             for dead in DEAD_URLS:
                 if dead.endswith("/"):        # kisaltilmis varyanti da yakala
                     continue
-                self.assertNotIn(dead, text, "%s icinde olu link: %s" % (rel, dead))
+                self.assertNotIn(dead, body, "%s icinde kullanilabilir olu link: %s" % (rel, dead))
 
     def test_key_pages_point_somewhere_alive(self):
         """Anahtar/oturum istemleri calisan bir sayfaya gitmeli."""

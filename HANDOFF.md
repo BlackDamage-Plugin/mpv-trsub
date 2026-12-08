@@ -11,6 +11,7 @@ Bu klasörü devralan kişi/ajan için 5 dakikalık özet. Ayrıntılar: `MPV_EN
 - **Do first:** on a machine with internet, run `python scripts/trsub/backend/trsub.py selftest` then
   `python scripts/trsub/backend/trsub.py search "Ballerina.2025.1080p.BluRay.x264.AAC5.1-[YTS.MX].mp4" --json`.
   Test currently active providers on Windows; start with `turkcealtyazi`, keyless OpenSubtitles v3, and key-enabled SubSource/SubDL. Source API schemas except SubSource's mocked contract remain tied to current endpoint behavior. Then test inside real mpv.net on Windows (current follow-ups in `TASKS.md` §B).
+- **New in v1.3.1 (backend 1.2.12):** a "system check" screen (`Ayarlar ve araçlar > Sistem kontrolü`, backend `cmd_system_check`, CLI `trsub.py syscheck --media X`), a detailed sync panel (`Eşitleme durumu`, last sync payload kept in `S.last_sync_result`), per-result match explanation (`core.release_fit` → `fit` on every search/download result, with an explicit "not a sync guarantee" hint), and file protection (`core.write_subtitle_info` → `protection`/`same_content`/`overwrite_protected`; nothing is ever overwritten). Viewing extras live in a new `Ayarlar ve araçlar` uosc submenu built by `build_extras_menu()` in `main.lua`, persisted in `~~/trsub_extras.json` (`bookmarks`, `intro`, `history` incl. `pos` for resume, `favorites`). Image profiles go through `crop_stretch/set_profile` (W/E/C kept). Dual subtitles use mpv `secondary-sid`. **Keep the main menu additive:** the harness pins the exact children of "Diğer işlemler" and the "Film / dizi ara…" label; new entries belong in the extras submenu.
 - **Contracts you must keep:** provider module interface (`NAME, LABEL, search(http,q,cfg) -> [item]`, `download(http,item,cfg) -> (bytes, filename)`),
   item keys, backend JSON (see `PLAN.md` §3), output naming `<base>.tr.srt` / `<base>.tr.<label>.srt`, Lua 5.1 compatibility, stdlib-only Python.
 - **Dead-button lesson (2026-12-08):** In Lua 5.1 a `local function` is invisible before its definition line. `download_item`, `select_local_sub`, and `delete_subtitle_file` were used by the uosc menu callback above their definitions, so `Sıradaki sonucu dene` / `Film / dizi ara…` / local-subtitle rows threw `attempt to call global '...' (a nil value)` — invisible in the log, a dead button for the user. They are now forward declared at the top. `tests/test_uosc_menu_dead_buttons.py` (source scan + every row/action must react) and `tests/test_tool_strip.py` (right-click ↻ strip) lock both classes. Any new function used by a menu/key handler **must** be added to the forward-declaration block.
@@ -43,9 +44,9 @@ pip install lupa && python tests/harness.py
 ```
 
 ### İlk yapılacak 3 şey
-1. Aktif sağlayıcıları gerçek ağda ve gerekli API anahtarlarıyla doğrula; SubSource için özellikle auth/search/download akışı hâlâ canlı test bekliyor.
-2. Windows'ta gerçek mpv.net ile kurulum ve uçtan uca test; NSIS workflow'undan artifact üret, gerçek mpv.net kurulumunu sınayıp ancak ondan sonra EXE'yi yayınla.
-3. Sonuçlara göre `auto_min_score` ve `PROVIDER_BONUS` ince ayarı; yanlış pozitif otomatik yükleme görülürse eşiği 55'e çek.
+1. **v1.3.1 yeni özelliklerini gerçek Windows/mpv.net oturumunda dene:** sistem kontrolü, eşitleme paneli (geçen süre), gece sesi, çift altyazı (TR+EN), intro atlama, sahne işaretleri, kaldığın yerden devam. Sandbox'ta libmpv GUI yok; bunlar yalnız sahte mpv (harness) ile doğrulandı.
+2. Windows'ta gerçek mpv.net ile kurulum ve uçtan uca test; NSIS workflow'undan artifact üret, gerçek mpv.net kurulumunu sınayıp ancak ondan sonra EXE'yi yayınla. `±0.1 sn` hassas kaydırma ve geçen süre sayacı da bu turda doğrulanmalı.
+3. Aktif sağlayıcıları gerçek ağda ve gerekli API anahtarlarıyla doğrula (SubSource hâlâ canlı test bekliyor); sonuçlara göre `auto_min_score` ince ayarı.
 
 ### Dokunurken dikkat
 - `main.lua` **Lua 5.1 uyumlu** kalmalı (goto yok, `for` değişkenine atama yok, integer bölme yok).

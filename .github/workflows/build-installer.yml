@@ -25,7 +25,7 @@ on:
       version:
         description: Installer version (three numeric components)
         required: false
-        default: "1.3.2"
+        default: "1.3.3"
       publish_release:
         description: Publish a GitHub release after all Windows checks pass
         type: boolean
@@ -119,12 +119,23 @@ jobs:
           $dir = Split-Path $found -Parent
           "$dir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      - name: Resolve version (single source: installer/mpv-trsub.nsi)
+        id: ver
+        shell: pwsh
+        run: |
+          $v = python tools/version.py
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($v)) { throw 'tools/version.py could not read VERSION' }
+          $v = $v.Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Bad version '$v'" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Output "::notice::Package version: $v"
+
       - name: Compile installer
         shell: pwsh
         env:
-          APP_VERSION: ${{ inputs.version }}
+          APP_VERSION: ${{ inputs.version || steps.ver.outputs.version }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '1.3.2' }
+          if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { $env:APP_VERSION = '${{ steps.ver.outputs.version }}' }
           if ($env:APP_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be three numeric dot-separated components' }
           $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
           if (-not $makensis) {
@@ -153,13 +164,17 @@ jobs:
             foreach ($line in $compilerOutput) { Write-Output "::error::$line" }
             throw "makensis failed with exit code $compilerExit"
           }
-          if (-not (Test-Path dist\mpv-trsub-setup.exe)) { Write-Output '::error::NSIS completed but installer output is missing'; throw 'Installer output missing' }
+          $expected = "dist\mpv-trsub-setup-$env:APP_VERSION.exe"
+          if (-not (Test-Path $expected)) { Write-Output "::error::NSIS completed but '$expected' is missing"; throw 'Installer output missing' }
+          Write-Output "::notice::Installer: $expected"
 
       - name: Smoke-test EXE install and uninstall
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
-          $installer = (Resolve-Path dist\mpv-trsub-setup.exe).Path
+          $setup = Get-ChildItem dist\mpv-trsub-setup-*.exe | Select-Object -First 1
+          if (-not $setup) { throw 'no versioned setup exe in dist' }
+          $installer = $setup.FullName
           $target = Join-Path $env:RUNNER_TEMP 'trsub-nsis-smoke'
           Write-Output "::notice::Smoke-test install path: $target"
           if (Test-Path $target) { Remove-Item -Recurse -Force $target }
@@ -206,10 +221,10 @@ jobs:
       - name: Upload verified artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: mpv-trsub-${{ inputs.version || '1.3.2' }}
+          name: mpv-trsub-${{ steps.ver.outputs.version }}
           path: |
-            dist/mpv-trsub-setup.exe
-            mpv-trsub.zip
+            dist/mpv-trsub-setup-${{ steps.ver.outputs.version }}.exe
+            mpv-trsub-${{ steps.ver.outputs.version }}.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -217,10 +232,17 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release
         shell: pwsh
         env:
-          APP_VERSION: ${{ inputs.version || '1.3.2' }}
+          APP_VERSION: ${{ inputs.version || steps.ver.outputs.version }}
           TARGET_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v$env:APP_VERSION"
-          gh release create $tag dist\\mpv-trsub-setup.exe mpv-trsub.zip --target $env:TARGET_SHA --title "mpv-trsub $tag" --notes-file RELEASE_NOTES.md
+          $setup = "dist\mpv-trsub-setup-$env:APP_VERSION.exe"
+          $zip = "mpv-trsub-$env:APP_VERSION.zip"
+          foreach ($f in @($setup, $zip)) {
+            if (-not (Test-Path $f)) { throw "release asset missing: $f" }
+          }
+          # Surumlu adlar + eski surumsuz zip (eski indirme baglantilari kirilmasin)
+          gh release create $tag $setup $zip mpv-trsub.zip --target $env:TARGET_SHA --title "mpv-trsub $tag" --notes-file RELEASE_NOTES.md
           if ($LASTEXITCODE -ne 0) { throw "GitHub release publish failed (exit $LASTEXITCODE)" }
+          Write-Output "::notice::Release $tag assets: $setup, $zip, mpv-trsub.zip"

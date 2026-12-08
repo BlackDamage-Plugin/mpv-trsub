@@ -39,6 +39,21 @@ Son güncelleme: 2026-12-08
 
 | Görev | Durum |
 |---|---|
+| A-01 Sistem kontrolü ekranı (Python/FFmpeg/arşiv/motorlar/disk/yazma izni, anlaşılır çözüm satırları) | ✅ `cmd_system_check` + Ayarlar > Sistem kontrolü + `trsub.py syscheck` CLI |
+| A-02 Ayrıntılı eşitleme paneli (seçili altyazı, ses izi, gecikme/pozisyon, aşama, denenen motorlar, sonuç, süre) | ✅ "Eşitleme durumu" menüsü (uosc) + Tab paneli (ASS yedeği) + `trsub-status` |
+| A-03 Altyazı uyum açıklaması (sürüm/kaynak/bölüm/fps/süre satırları + "senkron garantisi değildir") | ✅ `core.release_fit` + sonuç satırı/`En iyi eşleşme` uyum etiketi |
+| A-04 Dosya koruması incelemesi (üzerine yazma yok, aynı içerik tekrar yazılmaz, bilgilendirme) | ✅ `write_subtitle_info` + `protection`/`same_content`/`overwrite_protected` alanları |
+| A-05 Görüntü profilleri (orijinal / sığdır / doldur / uzat tek yerden) | ✅ `crop_stretch.set_profile` + Ayarlar > Görüntü profili (W/E/C tuşları korundu) |
+| A-06 Altyazı görünümü paneli (boyut, renk, kenarlık, konum, ASS stilini koru, gizle) | ✅ Ayarlar > Altyazı görünümü |
+| A-07 Gece sesi / diyalog (hafif/orta/güçlü sıkıştırma + orijinal sese dönüş) | ✅ Ayarlar > Gece sesi ve diyalog |
+| A-08 Akıllı sonraki bölüm (doğru sıra, görünür bildirim, otomatik geçiş sayacı, iptal) | ✅ `cmd_next_episode` (en yakın sonraki bölüm) + `next_episode_auto` |
+| A-09 İki altyazı aynı anda (TR altta · EN üstte, iz seçimi, konum takası) | ✅ `secondary-sid` + Ayarlar > İki altyazı |
+| A-10 Sahne işaretleri (zamanı kaydet, atla, sil) | ✅ `trsub_extras.json` bookmarks + Ayarlar > Sahne işaretleri |
+| A-11 İntro/jenerik atlama (elle aralık, bölüm işaretinden algılama, otomatik atlama) | ✅ Ayarlar > İntro / jenerik atlama (`intro_skip_auto`) |
+| A-12 İzleme geçmişi + favoriler + kaldığın yerden devam | ✅ Ayarlar > İzleme geçmişi ve favoriler |
+| Yeni özelliklerin gerçek Windows/mpv.net oturumunda uçtan uca doğrulanması (gece sesi, çift altyazı, intro, işaretler) | Açık; sandbox'ta libmpv GUI yok, kullanıcı testi gerekiyor |
+| `±0.1 sn` hassas kaydırma ve geçen süre sayacının Windows'ta doğrulanması | Açık (önceki turdan devreden kullanıcı doğrulaması) |
+| v1.3.1 EXE/ZIP'in CI'da yeniden üretilmesi (yerelde derlenmiyor) | Açık; `build-installer.yml` `workflow_dispatch` ile `1.3.1` |
 | SubSource auth/search/download akışını kişisel API anahtarıyla gerçek serviste doğrula | Açık; yalnız mock test var |
 | Etkin sağlayıcıların erişim/arama durumunu internetli Windows ortamında tek tek doğrula | Açık; sandbox dış ağı TLS EOF veriyor |
 | NSIS script'ini Windows compiler ile derle; EXE kurulum/kaldırma ve mpv.net auto-load testini yap | Açık; CI workflow ve kaynak eklendi, Windows smoke test bekliyor |

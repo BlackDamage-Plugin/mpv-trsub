@@ -1,6 +1,8 @@
-# mpv-trsub v1.3.2 — Ölü bağlantı düzeltmesi (AltyaziDB 404 · Anizium taşındı)
+# mpv-trsub v1.3.3 — Ölü bağlantı düzeltmesi (AltyaziDB 404 · Anizium taşındı)
 
 ## 🇹🇷 Türkçe
+
+> Bu sürüm **v1.3.2'nin üzerine** kurulur (v1.3.2'deki sistem kontrolü, eşitleme paneli ve izleme kolaylıkları içinde).
 
 ### Ekranda gördüğün 404'ün sebebi
 Menüdeki **"AltyaziDB resmî API anahtarı gir"** satırının yanındaki 🔗 ikonu `https://altyazidb.com/profil` adresini açıyordu. **Bu adres artık yok** — AltyaziDB 2026'da DLE tabanlı yeni siteye geçti, `/profil` diye bir yol kalmadı; profil `altyazidb.com/user/<kullanıcı>/` altında ve **giriş yapmadan açılmıyor**. Bu yüzden tarayıcıda düz **404 Not Found** gördün. Bağlantıyı ben uydurmadım ama **canlı test etmeden bıraktığım için** bu haliyle sana ulaştı; düzeltildi.
@@ -9,11 +11,19 @@ Menüdeki **"AltyaziDB resmî API anahtarı gir"** satırının yanındaki 🔗 
 - **AltyaziDB anahtar bağlantısı:** artık doğrulanmış giriş sayfasına (`index.php?do=login`) gidiyor ve menü/OSD metni doğru yolu söylüyor: **giriş yap → Profil → "Geliştirici API" sekmesi → yeni anahtar**. (Bu akış AltyaziDB'nin kendi Kodi eklentisi kurulum rehberinde yazılı.)
 - **Anizium taşınmış:** `x.anizium.co` artık **HTTP 500** döndürüyor. Site **anizium.de**'ye geçti; web tabanı, sağlayıcının `Referer`/`Origin` başlıkları, menüdeki "siteyi aç" bağlantısı ve `trsub.conf` açıklaması güncellendi. API host'u (`api.anizium.co`) aynı kaldı; `anizium_api_base=` ile yine geçersiz kılınabilir.
 - **Kontrol edilen diğer bağlantılar:** SubDL (`subdl.com/panel/api`), SubSource (`subsource.net/api-docs`), OpenSubtitles (`opensubtitles.com/consumers`) ve `altyazidb.com/api-docs.php` çalışıyor — dokunulmadı. `altyazidb.online` (anahtarsız Stremio ucu) da ayakta.
-- **Yeni regresyon testi (`tests/test_dead_links.py`):** Ölü olduğu **doğrulanmış** adresler kod, `trsub.conf` ve dokümanlarda bir daha geçemez; anahtar/oturum istemleri yalnızca tek bir sabitten (`ALTYAZIDB_KEY_PAGE`, `PROVIDER_SITES`) üretilir; `TRSUB_ONLINE=1` ile gerçek HTTP durum kodlarını da kontrol eder. Toplam **98 test** yeşil.
+- **Yeni regresyon testi (`tests/test_dead_links.py`):** Ölü olduğu **doğrulanmış** adresler kod, `trsub.conf` ve dokümanlarda bir daha geçemez; anahtar/oturum istemleri yalnızca tek bir sabitten (`ALTYAZIDB_KEY_PAGE`, `PROVIDER_SITES`) üretilir; `TRSUB_ONLINE=1` ile gerçek HTTP durum kodlarını da kontrol eder. Toplam **141 test** yeşil.
+
+
+### Dosya adlarında sürüm numarası
+Artık indirdiğin dosyaların adında sürüm yazıyor:
+- **`mpv-trsub-setup-1.3.3.exe`** (eskiden `mpv-trsub-setup.exe`)
+- **`mpv-trsub-1.3.3.zip`** (eskiden `mpv-trsub.zip`)
+
+Sürüm numarası artık **tek bir yerde** (`installer/mpv-trsub.nsi`) duruyor; setup EXE, ZIP, CI artifact ve release varlık adları oradan üretiliyor (`tools/version.py`). Böylece bir daha "sürüm nerede yazıyor?" karışıklığı olmuyor. Eski `mpv-trsub.zip` bağlantıları kırılmasın diye sürümsüz ZIP de yayında bırakılıyor.
 
 ### İndirilebilir dosyalar
-- **`mpv-trsub-setup.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
-- **`mpv-trsub.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
+- **`mpv-trsub-setup-1.3.3.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
+- **`mpv-trsub-1.3.3.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
 
 ---
 
@@ -28,50 +38,87 @@ The 🔗 icon next to **"AltyaziDB resmî API anahtarı gir"** opened `https://a
 - **Other links checked:** SubDL, SubSource, OpenSubtitles and `altyazidb.com/api-docs.php` are alive — untouched.
 - **New regression test (`tests/test_dead_links.py`):** verified-dead URLs may never reappear in code, config or docs; key/session prompts must come from a single constant; `TRSUB_ONLINE=1` also checks real HTTP status codes. **98 tests** green.
 
+
+### Version number in file names
+Downloads now carry the version in their name:
+- **`mpv-trsub-setup-1.3.3.exe`** (was `mpv-trsub-setup.exe`)
+- **`mpv-trsub-1.3.3.zip`** (was `mpv-trsub.zip`)
+
+The version lives in **one place** (`installer/mpv-trsub.nsi`); the setup EXE, ZIP, CI artifact and release asset names are derived from it (`tools/version.py`). The unversioned `mpv-trsub.zip` is still published so old links keep working.
+
 ### Downloads
-- **`mpv-trsub-setup.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Install over the old one; `trsub.conf` is preserved.
-- **`mpv-trsub.zip`** — Portable full package (manual install + source).
+- **`mpv-trsub-setup-1.3.3.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Install over the old one; `trsub.conf` is preserved.
+- **`mpv-trsub-1.3.3.zip`** — Portable full package (manual install + source).
 
 ---
 
-# mpv-trsub v1.3.1 — Ölü buton sınıfı temizliği (menü + sağ tık araç şeridi)
+# mpv-trsub v1.3.2 — Sistem kontrolü, ayrıntılı eşitleme paneli ve izleme kolaylıkları
+> Bu sürüm, **v1.3.1 EXE'sindeki menü/sağ tık düzeltmelerinin üzerine** kurulur; hepsi içinde.
 
 ## 🇹🇷 Türkçe
 
-### Bu sürümde düzeltilenler
-- **Menüdeki ölü satırlar düzeltildi (`Sıradaki sonucu dene`, `Film / dizi ara…`, yerel altyazı satırları):** Lua 5.1'de `local function` tanımlandığı satırdan önce görünmez. `download_item`, `select_local_sub` ve `delete_subtitle_file` gibi üç fonksiyon menü geri çağrısından **tanımlarından önce** çağrılıyordu; bu yüzden menüden tıklandığında `attempt to call global 'download_item' (a nil value)` hatası oluşuyor ve hata kuyruğunda kaybolduğu için buton "çalışmıyor" görünüyordu. Artık ileri bildirim (forward declaration) var ve bu hata sınıfı `tests/test_uosc_menu_dead_buttons.py` ile kalıcı olarak kilitlendi.
-- **"Sıradaki sonucu dene" artık kalıcı olarak ölmüyor:** Denenen sonuçlar listesi (`S.tried`) yeni aramada sıfırlanıyor; tüm sonuçlar denendiğinde buton sessiz kalmıyor, nedeni ve çözümü söylüyor.
-- **Arama akışından sonra buton cevapsız kalmıyor:** Menü geri dönüşleri artık her zaman `open-menu` gönderiyor. `update-menu` yalnızca aynı tipte menü açıkken uygulanır; tip değiştiğinde (arama paleti → sonuç listesi) sessizce yok sayılıyordu.
-- **Sağ tık araç şeridi geri geldi:** README'de belgelenen ve bir ara koddan düşen ↻ butonuna sağ tık ile açılan 9 butonlu araç şeridi yeniden uygulandı (`trsub-tools-open`). İmlecin üstünde, butona göre yatay ortalanmış, açılış y'sine sabit; `1`–`9` tuşları ve fareyle tıklama çalışır, fareyle üzerine gelince araç adı görünür, `Esc` / dışına tıklama kapatır.
-- **Sessiz kalan her yol cevap veriyor:** var olmayan klasör, sayfası olmayan sonuç, bilinmeyen eylem ve tarayıcı açılamaması durumlarında artık OSD mesajı var. "Altyazıyı kaydır" satırına düz tıklama da ne yapılacağını söylüyor.
-- **Eşitleme sonrası Geri Al tutarlı:** "zaten senkron" sonucu da geri alınabilir durum kaydediyor.
-- **Doğrulama:** 91 birim testi (menü ölü butonları + araç şeridi için 21 yeni regresyon testi), `tests/harness.py`, `tests/uosc_render_check.py` sıfır hata ile geçti.
+### v1.3.1'den devralınan düzeltmeler (bu sürümde de var)
+- **Menüdeki ölü satırlar düzeltildi** (`Sıradaki sonucu dene`, `Film / dizi ara…`, yerel altyazı satırları): Lua 5.1'de `local function` tanımından önce görünmediği için `download_item`, `select_local_sub`, `delete_subtitle_file` menü geri çağrısından erken çağrılıyor ve `attempt to call global ... (a nil value)` hatası sessizce yutuluyordu. İleri bildirim eklendi, hata sınıfı `tests/test_uosc_menu_dead_buttons.py` ile kilitlendi.
+- **"Sıradaki sonucu dene" kalıcı olarak ölmüyor:** denenen sonuç listesi her yeni aramada sıfırlanıyor, hepsi denendiğinde nedenini söylüyor.
+- **Arama akışından sonra menü cevapsız kalmıyor:** dönüşler her zaman `open-menu` gönderiyor.
+- **Sağ tık araç şeridi geri geldi:** ↻ butonuna sağ tık ile açılan 9 butonlu şerit (`trsub-tools-open`); `1`–`9` ve fare ile çalışır, `Esc` kapatır.
+- **Sessiz kalan her yol cevap veriyor:** var olmayan klasör, sayfası olmayan sonuç, bilinmeyen eylem ve tarayıcı açılamaması durumlarında OSD mesajı var. "Eşitleme sonrası Geri Al" de "zaten senkron" sonucunda tutarlı.
+
+### Yeni: kontrol ve tanılama
+- **Sistem kontrolü ekranı** (`Ayarlar ve araçlar > Sistem kontrolü`): Python sürümü/yolu, FFmpeg + ffprobe, arşiv araçları (7-Zip/WinRAR/tar), eşitleme motorları (LAPSE/alass/ffsubsync), desteklenen altyazı ve arşiv biçimleri, disk boş alanı ile `trsub_cache` ve video klasörüne yazma izni tek ekranda. Her uyarı satırı **ne yapılacağını** söyler. Aynı kontrol komut satırından: `python trsub.py syscheck --media "film.mkv"`.
+- **Ayrıntılı eşitleme paneli** (`Eşitleme durumu`, Alt+D): seçili altyazı dosyası/izi (harici mi gömülü mü), dili ve biçimi, seçili ses izi, `sub-delay`, pozisyon/süre, sürerken **aşama ve geçen süre**, son eşitlemenin motoru/özeti/süresi, denenen motorlar ve sonuç özeti.
+- **Altyazı uyum açıklaması**: her sonuç satırında ve `En iyi eşleşme` satırında sürüm/kaynak/bölüm/fps/süre uyumu kısa etiketle gösterilir ("sürüm aynı · bölüm aynı (güçlü)"), yanında **"senkron garantisi değildir"** uyarısı yer alır. `⋮ > bilgi` eylemi tam açıklamayı gösterir.
+- **Dosya koruması**: indirilen altyazı hiçbir zaman var olan dosyanın üzerine yazmaz; aynı içerik tekrar indirilirse dosya çoğaltılmaz, OSD "zaten vardı, üzerine yazılmadı" der.
+
+### Yeni: izleme kolaylıkları (hepsi Ayarlar ve araçlar altında)
+- **Görüntü profili**: orijinal / sığdır / doldur / uzat tek menüden (`crop_stretch.set_profile`); eski W/E/C ve Alt+0 tuşları aynen çalışır.
+- **Altyazı görünümü**: boyut, kenarlık, konum, renk paleti, "anime ASS stillerini koru" ve geçici gizleme.
+- **Gece sesi ve diyalog**: hafif/orta/güçlü dinamik sıkıştırma ve tek satırda orijinal sese dönüş.
+- **Akıllı sonraki bölüm**: klasördeki **en yakın sonraki** bölüm bulunur (S01E01 → S01E02), menüde bildirim + elle açma, isteğe bağlı otomatik geçiş sayacı (`next_episode_auto`, iptal: `trsub-next-cancel`).
+- **İki altyazı aynı anda**: TR altta, EN üstte; iz seçimi, konum takası ve tek tuşla kapatma (`secondary-sid`).
+- **Sahne işaretleri**: o anki zamanı kaydet, listeden atla, sil (hepsi `~~/trsub_extras.json`).
+- **İntro/jenerik atlama**: başlangıç-bitişi işaretle, bölüm (chapter) başlıklarından otomatik çıkar, istenirse her oynatmada otomatik atla.
+- **İzleme geçmişi ve favoriler**: son 40 dosya, favori listesi, **kaldığın yerden devam** satırı.
+- **API anahtarı bulma yardımı**: SubSource/SuBDL/AltyaziDB/OpenSubtitles anahtar ekranlarında adım adım yol + "profil sayfasını aç" kısayolu.
+
+### Değişenler
+- Ana ekrana yalnızca **iki giriş** eklendi: `Eşitleme durumu` ve `Ayarlar ve araçlar`. Diğer her şey (görüntü, altyazı görünümü, çift altyazı, gece sesi, sonraki bölüm, işaretler, intro, geçmiş, sistem kontrolü) alt menülerde — video ekranı kalabalıklaşmadı, mevcut satırların yeri/sırası korundu.
+- `uosc` yoksa ASS yedek menüde Tab (eşitleme paneli) ve Shift+Tab (ayarlar) ile aynı panellere erişilir. Tab/Shift+Tab'daki `switch_pane` nil hatası giderildi.
+- Backend `1.2.12`, `trsub.conf` şablonuna `next_episode*`, `intro_skip_auto`, `resume_playback` seçenekleri eklendi; `input.conf`'a Alt+D / Alt+K eklendi (Alt+S eşitleme olarak korundu).
+- **Doğrulama:** 103 birim testi, `tests/harness.py` (tüm testler geçti) ve `tests/uosc_render_check.py` yeşil.
 
 ### İndirilebilir dosyalar
 - **`mpv-trsub-setup.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Çift tıkla, `mpv.net` klasörünü seç, bitti.
 - **`mpv-trsub.zip`** — Kurulum EXE'si istemeyenler için taşınabilir tam paket (elle kurulum + kaynak).
 
-> Bu sürümdeki menü ve sağ tık düzeltmeleri **yalnızca** bu iki dosyada var. Eski `v1.3.0` EXE'sini kurduysan üzerine kurman yeterli; `script-opts/trsub.conf` korunur.
+> v1.3.1 kuruluysa doğrudan üzerine kur; `script-opts/trsub.conf` korunur.
 
 ---
 
 ## 🇬🇧 English
 
-### Fixed in this release
-- **Dead menu rows fixed (`Sıradaki sonucu dene`, `Film / dizi ara…`, local subtitle rows):** In Lua 5.1 a `local function` is invisible before its definition line. `download_item`, `select_local_sub`, and `delete_subtitle_file` were referenced from the uosc menu callback *above* their definitions, so clicking produced `attempt to call global 'download_item' (a nil value)` which was swallowed by the traceback log — the row looked dead. Forward declarations added and the whole class is now locked by `tests/test_uosc_menu_dead_buttons.py`.
-- **"Try next result" no longer dies permanently:** the tried set (`S.tried`) resets on every new search, and when everything has been tried the row explains why instead of staying silent.
-- **Buttons stay responsive after the search flow:** menu returns always use `open-menu`; `update-menu` is only honoured while a menu of the *same type* is open, so it was silently ignored when switching from the search palette back to the result list.
-- **Right-click tool strip restored:** the documented (but missing) 9-button strip behind right-click on the ↻ button is implemented again (`trsub-tools-open`): above the cursor, horizontally centered on the button, fixed to its opening Y, driven by `1`–`9` and by mouse clicks, with hover labels, closed by `Esc` or an outside click.
-- **Every silent path now answers:** missing folder, result without a page, unknown action and browser launch failures all produce an OSD message; a plain click on the "shift subtitle" row explains what to do.
-- **Sync undo is consistent:** an "already synced" result is now also undoable.
-- **Verification:** 91 unit tests (21 new regressions for dead menu rows and the tool strip), `tests/harness.py`, and `tests/uosc_render_check.py` all pass.
+### Carried over from v1.3.1 (still included)
+- **Dead menu rows fixed**: in Lua 5.1 a `local function` is invisible before its definition line, so `download_item`, `select_local_sub` and `delete_subtitle_file` were referenced above their definitions and produced a swallowed `attempt to call global ... (a nil value)`. Forward declarations added; the class is locked by `tests/test_uosc_menu_dead_buttons.py`.
+- **"Try next result" no longer dies permanently**; the tried set resets on every search and the row explains when everything has been tried.
+- **Buttons stay responsive after the search flow** (menu returns always use `open-menu`).
+- **Right-click tool strip restored** (`trsub-tools-open`): 9 buttons, driven by `1`–`9` and mouse clicks, closed by `Esc`.
+- **Every silent path now answers** with an OSD message; sync undo is consistent for "already synced".
 
+### New: diagnostics
+- **System check screen**: Python, FFmpeg/ffprobe, archive tools, sync engines, supported formats, free disk space and write permission for `trsub_cache` and the video folder — each warning tells you the fix. Also `python trsub.py syscheck --media "movie.mkv"`.
+- **Detailed sync panel** (`Eşitleme durumu`, Alt+D): selected subtitle track/file (external or embedded), language/codec, audio track, `sub-delay`, position/duration, live phase + elapsed time, last sync engine/summary/duration, engines tried.
+- **Match explanation**: version/source/episode/fps/duration compatibility shown next to the score, with an explicit "not a sync guarantee" note; `⋮ > info` shows the full breakdown.
+- **File protection**: downloads never overwrite an existing subtitle; identical content is reused instead of duplicated.
+
+### New: viewing conveniences (all under Settings & tools)
+- Image profiles (original/fit/fill/stretch, single source of truth), subtitle appearance panel (size/border/position/color/ASS-style protection), night audio compression with one-tap revert, smart next episode (nearest next episode + optional auto-advance countdown), dual subtitles (TR bottom · EN top), scene bookmarks, intro/credits skipping (manual range, chapter detection, optional auto-skip), watch history & favorites with resume position, and an API-key help screen with step-by-step location and a "open profile page" shortcut.
+- Only **two entries** were added to the main screen (`Eşitleme durumu`, `Ayarlar ve araçlar`); everything else lives in submenus. Backend `1.2.12`, new `trsub.conf` options, Alt+D/Alt+K shortcuts. 103 unit tests + harness all green.
 
 ### Downloads
 - **`mpv-trsub-setup.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Double-click, pick your `mpv.net` folder, done.
 - **`mpv-trsub.zip`** — Portable full package for people who don't want the EXE installer (manual install + source).
 
-> The menu and right-click fixes in this release exist **only** in these two files. If you installed the old `v1.3.0` EXE, just install over it — `script-opts/trsub.conf` is preserved.
+> Install on top of v1.3.1 if you have it; `script-opts/trsub.conf` is preserved.
 
 ---
 

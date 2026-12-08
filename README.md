@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.2.7)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.3.2)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -71,7 +71,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 
 1. **Python 3** kur: <https://www.python.org/downloads/> → kurulumda **"Add python.exe to PATH"** işaretle. (pip paketi gerekmez.)
 2. **7-Zip** kur (RAR'lı altyazılar için): <https://7-zip.org> — WinRAR varsa o da olur.
-3. **Tek tık EXE:** Başarılı Windows CI çalışması `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` üretir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
+3. **Tek tık EXE:** Başarılı Windows CI çalışması **`mpv-trsub-setup-<sürüm>.exe`** ve **`mpv-trsub-<sürüm>.zip`** üretir (ör. `mpv-trsub-setup-1.3.3.exe`). Sürüm numarası `installer/mpv-trsub.nsi` içindeki `VERSION` satırından gelir; dosya adları `tools/version.py` ile oradan üretilir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
    Manuel kurulumda `scripts\trsub` klasörünü (içindeki `main.lua` ile birlikte) `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy. Eski `scripts\trsub.lua` / `scripts\uosc.lua` shim dosyalarını kullanma; gerçek mpv bunları otomatik yüklerken çakışabilir.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
 4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, isteğe bağlı Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
@@ -102,6 +102,9 @@ Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/t
 | `r` | Yeniden ara |
 | `/` | Başlığı elle yaz (dosya adı bozuksa): `Ballerina 2025` veya `Severance S02E07` |
 | `Esc` / `q` | Kapat |
+| **Eşitleme durumu** satırı / `Alt+D` | Seçili altyazı, ses izi, `sub-delay`, pozisyon, eşitleme aşaması ve geçen süre, son sonucu gösteren ayrıntılı panel (`Tab` ile de açılır) |
+| **Ayarlar ve araçlar** satırı / `Shift+Tab` | Görüntü profili, altyazı görünümü, iki altyazı (TR+EN), gece sesi, sonraki bölüm, sahne işaretleri, intro atlama, geçmiş/favori, sistem kontrolü |
+| `Alt+K` | Sistem kontrolü: Python, FFmpeg, arşiv araçları, eşitleme motorları, disk alanı ve yazma izni |
 
 Varsayılan davranış: dosya açılınca otomatik arar; **puanı 45+** olan bir sonuç varsa otomatik indirip yükler, yoksa
 "N altyazı bulundu · Ctrl+T ile seç" der. Zaten Türkçe altyazı (gömülü veya yanında `.tr.srt`) varsa hiç aramaz.
@@ -122,6 +125,26 @@ Dosya adından başlık / yıl / sezon-bölüm / kaynak (BluRay, WEB-DL…) / ç
 birebir sürüm adı **+60**, aynı kaynak (BluRay↔BluRay) **+15**, yanlış kaynak **−20**, aynı grup **+15**,
 doğru bölüm **+25**, yanlış bölüm **−60**, fps uyumu **±8/−10**, hash eşleşmesi **+40**, makine çevirisi **−25**,
 insan çevirisi siteleri küçük bonus. Yani 60+ "aynı sürüm", 45 civarı "doğru film/bölüm ama senkron garanti değil".
+
+### Yeni paneller (Ayarlar ve araçlar)
+
+Hepsi ana ekranı kalabalıklaştırmadan kendi alt menüsünde durur:
+
+| Grup | Ne yapar |
+|---|---|
+| **Görüntü profili** | Orijinal / Sığdır / Doldur / Uzat. Tek yerden seçilir; eski `W` (kırp), `E` (uzat), `C` (otomatik siyah bar) ve `Alt+0` (sıfırla) tuşları aynen çalışır |
+| **Altyazı görünümü** | Boyut, kenarlık, konum, renk paleti, "anime ASS stillerini koru", geçici gizleme. Hiçbiri `mpv.conf` dosyanı değiştirmez (oturumluk) |
+| **İki altyazı aynı anda** | TR altta · EN üstte (`secondary-sid`). İz seçimi, konum takası, tek tuşla kapatma |
+| **Gece sesi ve diyalog** | Hafif / orta / güçlü dinamik sıkıştırma + diyalog netleştirme; "Kapalı" seçeneği orijinal sese döndürür |
+| **Akıllı sonraki bölüm** | Klasördeki **en yakın sonraki** bölümü bulur (S01E01 → S01E02), elle açar; `next_episode_auto=yes` ile bölüm sonunda geri sayıp otomatik geçer (iptal: `script-message trsub-next-cancel`) |
+| **Sahne işaretleri** | O anki zamanı kaydet, listeden tek tıkla atla, sil |
+| **İntro / jenerik atlama** | Başlangıç-bitişi işaretle ya da bölüm (chapter) başlıklarından çıkar; `intro_skip_auto=yes` ile her oynatmada otomatik atla |
+| **İzleme geçmişi ve favoriler** | Son 40 dosya, favoriler ve **kaldığın yerden devam** satırı (`~~/trsub_extras.json`) |
+| **Sistem kontrolü** | Yedi satırlık denetim; her uyarı ne yapılacağını söyler. Komut satırından: `python trsub.py syscheck --media "film.mkv"` |
+
+Ayrıca her sonuç satırında **uyum etiketi** görünür: `sürüm aynı · bölüm aynı (güçlü)` gibi. Bu bir
+**tahmindir, senkron garantisi değildir** — yanlış çıkan senkronda `Alt+S` ile eşitle veya `n` ile sıradaki sonucu dene.
+İndirilen altyazı asla var olan dosyanın üstüne yazılmaz; aynı içerik gelirse yeniden yazılmaz.
 
 ## Sorun giderme
 
@@ -158,7 +181,7 @@ def download(http, item, cfg):
 
 ## Dağıtım / lisans notu
 
-`mpv-trsub.zip` güncel kaynak ve kurulum dosyalarını içerir; içindeki `BUILD-MANIFEST.sha256` dosyası her dosyanın SHA-256 özetini verir. ZIP kendi CRC/manifest kontrolüyle `python tools/package.py` komutuyla yeniden üretilebilir. ZIP, derlenmiş Windows EXE değildir; EXE yalnızca başarılı Windows CI çalışmasından sonra artifact olur. Paketlenen uosc 5.13.0 için LGPL-2.1 lisans kopyası ve upstream bağlantısı `THIRD_PARTY_NOTICES.md` / `licenses/` altındadır.
+`mpv-trsub-<sürüm>.zip` (depoda sabit adlı `mpv-trsub.zip` kopyası da var) güncel kaynak ve kurulum dosyalarını içerir; içindeki `BUILD-MANIFEST.sha256` dosyası her dosyanın SHA-256 özetini verir. ZIP kendi CRC/manifest kontrolüyle `python tools/package.py` komutuyla yeniden üretilebilir. ZIP, derlenmiş Windows EXE değildir; EXE yalnızca başarılı Windows CI çalışmasından sonra artifact olur. Paketlenen uosc 5.13.0 için LGPL-2.1 lisans kopyası ve upstream bağlantısı `THIRD_PARTY_NOTICES.md` / `licenses/` altındadır.
 
 ## Dosyalar
 

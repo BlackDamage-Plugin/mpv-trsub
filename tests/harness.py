@@ -188,6 +188,10 @@ def build_runtime(fake):
         fake.commands.append(list(args))
         if not args:
             return
+        if args[0] in ("seek", "loadfile", "cycle", "add", "af", "no-osd"):
+            fake.props["__last_cmdv"] = list(args)
+        if args[0] == "script-message" and len(args) > 2:
+            fake.props["__last_script_message"] = list(args)
         if args[0] == "sub-add":
             tl = fake.props.setdefault("track-list", [])
             tl.append({"type": "sub", "lang": args[4] if len(args) > 4 else "", "title": args[3] if len(args) > 3 else "", "external": True})
@@ -307,13 +311,20 @@ def build_runtime(fake):
         fake.props[name] = value
         fake.props_set.append((name, value))
 
+    def set_property_string(name, value):
+        fake.props[name] = str(value)
+        fake.props_set.append((name, value))
+        fire_observers(name, value)
+
     def set_property_bool(name, value):
         fake.props[name] = value
         fake.props_set.append((name, value))
+        fire_observers(name, value)
 
     mp = L.table(
         set_property=set_property, set_property_number=set_property_number,
-        set_property_native=set_property_native, set_property_bool=set_property_bool,
+        set_property_native=set_property_native, set_property_string=set_property_string,
+        set_property_bool=set_property_bool,
         get_property_bool=get_property_bool, get_property_number=get_property_number,
         get_property=get_property, get_property_native=get_property_native, command_native=command_native,
         command_native_async=command_native_async, commandv=commandv, register_event=register_event,
@@ -321,6 +332,7 @@ def build_runtime(fake):
         remove_key_binding=remove_key_binding, osd_message=osd_message, add_timeout=add_timeout,
         add_periodic_timer=add_periodic_timer, create_osd_overlay=create_osd_overlay,
         register_script_message=register_script_message, abort_async_command=lambda h: None,
+        command=lambda cmd: fake.commands.append(str(cmd).split()),
         observe_property=observe_property, unobserve_property=unobserve_property,
         get_osd_size=lambda: (fake.props.get("osd-width", 1280), fake.props.get("osd-height", 720), 1.0),
         get_script_directory=lambda: SCRIPT_DIR,

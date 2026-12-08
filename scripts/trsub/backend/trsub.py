@@ -28,12 +28,13 @@ if HERE not in sys.path:
 
 import core  # noqa: E402
 from core import (Http, ProviderError, SkipProvider, parse_media, score_item, extract_archive,  # noqa: E402
-                  pick_subtitle_files, write_subtitle, decode_subtitle, dir_writable, ensure_dir,
+                  pick_subtitle_files, write_subtitle, write_subtitle_info, release_fit,
+                  decode_subtitle, dir_writable, ensure_dir,
                   safe_name, episode_in_name, log, archive_tools, sniff, SUB_EXTS,
                   _find_tool, _run_quiet, find_ffmpeg, find_ffprobe)
 import providers  # noqa: E402
 
-VERSION = "1.2.11"
+VERSION = "1.2.12"
 
 # Windows'ta stdout'u UTF-8'e zorla (Lua tarafı UTF-8 bekler)
 for _s in (sys.stdout, sys.stderr):
@@ -82,6 +83,8 @@ def cmd_search(req):
         if it.get("machine") and not allow_mt:
             continue
         it["score"] = score_item(it, q)
+        # Puanın yanında okunabilir uyum açıklaması (sürüm/bölüm/kaynak) — senkron garantisi değildir
+        it["fit"] = release_fit(it, q)
         res.append(it)
     res.sort(key=lambda x: x.get("score", 0), reverse=True)
     try:
@@ -131,9 +134,15 @@ def cmd_download(req):
         name, content = subs[0]
         ext = os.path.splitext(name)[1].lower()
         tag = item.get("label") or pname
-        path, created = write_subtitle(content, dest_dir, base, tag=tag, ext=ext)
+        path, created, protect = write_subtitle_info(content, dest_dir, base, tag=tag, ext=ext)
         out = {"ok": True, "path": path, "created": created, "picked": name, "kind": kind,
-               "dest_dir": dest_dir, "files": len(files), "elapsed": round(time.time() - t0, 2)}
+               "dest_dir": dest_dir, "files": len(files), "elapsed": round(time.time() - t0, 2),
+               "fit": release_fit(item, q),
+               "overwrite_protected": bool(protect.get("protected")),
+               "same_content": bool(protect.get("same_content")),
+               "protection": ("Aynı içerik zaten vardı; mevcut dosya korundu." if protect.get("same_content")
+                              else ("Var olan dosyanın üstüne yazılmadı; yeni ad kullanıldı." if protect.get("protected")
+                                    else "Üzerine yazma koruması etkin; yeni dosya oluşturuldu."))}
         # Paket önbelleği: birden çok bölüm varsa hepsini sakla
         cached = 0
         if cache_dir and len(subs) > 1:
@@ -404,6 +413,169 @@ def cmd_resync(req):
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:160])}
 
 
+def _du_free_bytes(path):
+    """Diskteki boş alan (bayt). stdlib: shutil.disk_usage; başarısızsa None."""
+    try:
+        import shutil as _sh
+        probe = path
+        while probe and not os.path.isdir(probe):
+            parent = os.path.dirname(os.path.normpath(probe))
+            if parent == probe:
+                break
+            probe = parent
+        if not probe:
+            return None
+        usage = _sh.disk_usage(probe)
+        return {"free": usage.free, "total": usage.total, "path": probe}
+    except Exception:
+        return None
+
+
+def cmd_system_check(req):
+    """Sistem kontrol ekranı: Python, FFmpeg/ffprobe, arşiv araçları, eşitleme
+    motorları, yazma izni ve disk alanı. Ağ kullanmaz; hızlıdır (~1 sn)."""
+    cfg = dict(req.get("config") or {})
+    cache_dir = req.get("cache_dir") or ""
+    media = req.get("media") or {}
+    out = {"ok": True, "version": VERSION, "python": {
+        "version": "%d.%d.%d" % sys.version_info[:3],
+        "platform": sys.platform,
+        "path": sys.executable or "",
+    }}
+    ffmpeg = find_ffmpeg(cfg) or ""
+    ffprobe = find_ffprobe(cfg) or ""
+    aus = archive_tools()
+    try:
+        import sync as sync_mod
+        engines = sync_mod.locate_engines(cfg)
+    except Exception as e:
+        engines = {"lapse": "", "alass": "", "ffmpeg": "", "ffprobe": "", "ffsubsync": ""}
+        log("sync motorları okunamadı:", e)
+    out["tools"] = {
+        "ffmpeg": ffmpeg,
+        "ffprobe": ffprobe,
+        "archive": [{"name": n, "path": p} for n, p in aus],
+        "engines": engines,
+        "formats": list(SUB_EXTS),
+        "archive_formats": [".zip", ".rar", ".7z"],
+        "fast4k": True,
+        "engines_ready": bool(engines.get("lapse") or engines.get("alass") or engines.get("ffsubsync")),
+    }
+
+    # Disk / yazma izni
+    target_dir = ""
+    if media.get("dir") and not media.get("is_url"):
+        target_dir = media.get("dir") or ""
+    save_next = str(cfg.get("save_next_to_video", "yes")).lower() not in ("no", "false", "0")
+    dest_dir = target_dir if (target_dir and save_next) else os.path.join(cache_dir, "subs") if cache_dir else ""
+    disk = _du_free_bytes(dest_dir or target_dir or cache_dir or os.getcwd())
+    out["disk"] = {
+        "free": disk["free"] if disk else None,
+        "total": disk["total"] if disk else None,
+        "path": disk["path"] if disk else "",
+        "writable_cache": dir_writable(cache_dir) if cache_dir else None,
+        "writable_video_dir": dir_writable(target_dir) if target_dir else None,
+        "destination": dest_dir,
+    }
+
+    # Kullanıcıya gösterilecek anlaşılır satırlar + düzeltme önerisi
+    rows = []
+
+    def row(name, state, detail, fix=""):
+        rows.append({"name": name, "state": state, "detail": detail, "fix": fix})
+
+    py_ok = sys.version_info >= (3, 7)
+    row("Python", "ok" if py_ok else "error", "%d.%d.%d · %s" % (sys.version_info[:3] + (sys.platform,)),
+        "" if py_ok else "python.org'dan Python 3.7+ kur; kurulumda 'Add to PATH' işaretle")
+    if ffmpeg and ffprobe:
+        row("FFmpeg", "ok", "ffmpeg + ffprobe bulundu", "")
+    elif ffmpeg or ffprobe:
+        row("FFmpeg", "warn", "yalnız %s bulundu" % ("ffmpeg" if ffmpeg else "ffprobe"),
+            "ffmpeg.exe ve ffprobe.exe'yi aynı klasöre koy veya trsub.conf: ffmpeg_path=")
+    else:
+        row("FFmpeg", "warn", "bulunamadı — gömülü altyazı çıkarma kapalı",
+            "mpv klasörüne ffmpeg.exe koy veya trsub.conf: ffmpeg_path=")
+    if aus:
+        row("Arşiv araçları", "ok", ", ".join("%s" % n for n, _ in aus), "")
+    else:
+        row("Arşiv araçları", "warn", "yalnız ZIP açılabilir; RAR/7z için araç yok",
+            "7-Zip (7-zip.org) kur; ZIP ve çoğu SRT akışı araçsız çalışır")
+    eng_ok = [k for k in ("lapse", "alass", "ffsubsync") if engines.get(k)]
+    if eng_ok:
+        row("Eşitleme motorları", "ok", ", ".join(k.upper() for k in eng_ok), "")
+    else:
+        row("Eşitleme motorları", "warn", "motor yok — Alt+S eşitleme çalışmaz",
+            "scripts/trsub/bin/lapse veya bin/alass pakette olmalı; yeniden kur")
+    if disk:
+        gb = disk["free"] / (1024.0 ** 3)
+        row("Disk alanı", "ok" if gb >= 0.2 else ("warn" if gb >= 0.05 else "error"),
+            "%.1f GB boş · %s" % (gb, disk["path"]),
+            "" if gb >= 0.2 else "Yer açın: altyazı ve eşitleme geçici dosyaları için en az 200 MB önerilir")
+    else:
+        row("Disk alanı", "warn", "okunamadı", "Klasör erişimini kontrol edin")
+    if out["disk"]["writable_video_dir"] is False:
+        row("Video klasörü", "warn", "yazma izni yok — altyazı önbelleğe kaydedilir",
+            "Klasör izinlerini kontrol et veya save_next_to_video=no")
+    elif out["disk"]["writable_video_dir"]:
+        row("Video klasörü", "ok", "yazılabilir", "")
+    if out["disk"]["writable_cache"] is False:
+        row("trsub_cache", "warn", "önbellek klasörüne yazılamıyor", "Önbellek klasörünü silip yeniden oluştur")
+    out["rows"] = rows
+    out["problems"] = sum(1 for r in rows if r["state"] in ("warn", "error"))
+    return out
+
+
+def cmd_next_episode(req):
+    """Aynı klasördeki bir sonraki bölüm dosyasını bulur.
+
+    Ağa çıkmaz; yalnız dosya adı kalıbı (SxxEyy / 1x05 / - 05) karşılaştırılır.
+    Aynı sezon, aynı uzantı tercih edilir; 'sample' ve fragman benzeri dosyalar atlanır.
+    """
+    path = str(req.get("path") or "")
+    media = req.get("media") or {}
+    filename = media.get("filename") or os.path.basename(path)
+    if not path or not os.path.isfile(path):
+        return {"ok": False, "error": "Açık video dosyası yok"}
+    folder = os.path.dirname(os.path.abspath(path))
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError as e:
+        return {"ok": False, "error": "Klasör okunamadı: %s" % str(e)[:120]}
+    cur_se, cur_ep = episode_in_name(filename)
+    ext = os.path.splitext(filename)[1].lower()
+    video_exts = (".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".webm", ".wmv", ".flv", ".mpg", ".mpeg")
+    best = None
+    for name in names:
+        if name == filename or os.path.splitext(name)[1].lower() not in video_exts:
+            continue
+        low = name.lower()
+        if "sample" in low or "trailer" in low or "fragman" in low:
+            continue
+        se, ep = episode_in_name(name)
+        if ep is None:
+            continue
+        if cur_ep is not None and ep <= cur_ep:
+            continue
+        if cur_se is not None and se is not None and se != cur_se:
+            continue
+        score = 0
+        if se == cur_se:
+            score += 50
+        if os.path.splitext(name)[1].lower() == ext:
+            score += 10
+        # En yakın sonraki bölüm kazanır: önce en küçük bölüm, sonra yüksek skor
+        cand = (ep, -score, name)
+        if best is None or cand < best:
+            best = cand
+    if not best:
+        return {"ok": False, "found": False,
+                "error": "Sonraki bölüm bulunamadı — bu klasörde daha yüksek numaralı bölüm yok"}
+    cand_path = os.path.join(folder, best[2])
+    return {"ok": True, "found": True, "path": cand_path, "filename": best[2],
+            "season": cur_se, "episode": best[0],
+            "title": os.path.splitext(best[2])[0]}
+
+
 def cmd_probe_subs(req):
     """Video dosyasındaki gömülü altyazı izlerini listeler (ffprobe)."""
     path = str(req.get("path") or "")
@@ -518,7 +690,8 @@ def _default_cache_dir():
 HANDLERS = {"search": cmd_search, "download": cmd_download, "parse": cmd_parse,
             "providers": cmd_providers, "set_option": cmd_set_option, "sync": cmd_sync,
             "resync": cmd_resync, "probe_subs": cmd_probe_subs, "extract_subs": cmd_extract_subs,
-            "restore_backup": cmd_restore_backup, "check_language": cmd_set_machine}
+            "restore_backup": cmd_restore_backup, "check_language": cmd_set_machine,
+            "system_check": cmd_system_check, "next_episode": cmd_next_episode}
 
 
 def cli(argv):
@@ -535,6 +708,9 @@ def cli(argv):
     p = sub.add_parser("parse", help="dosya adını çözümle")
     p.add_argument("name")
     t = sub.add_parser("selftest", help="ortam ve site erişim testi")
+    sc = sub.add_parser("syscheck", help="sistem kontrolü: Python, FFmpeg, motorlar, disk alanı")
+    sc.add_argument("--conf", default=None)
+    sc.add_argument("--media", default="", help="video dosyası (diske yazma izni denetlenir)")
     t.add_argument("--conf", "-c", default=None)
     sub.add_parser("providers")
     a = ap.parse_args(argv)
@@ -548,6 +724,24 @@ def cli(argv):
         return 0
     if a.cmd == "selftest":
         return selftest(_load_conf(a.conf))
+    if a.cmd == "syscheck":
+        cfg = _load_conf(a.conf)
+        media = {}
+        if a.media:
+            media = {"path": a.media, "filename": os.path.basename(a.media),
+                     "dir": os.path.dirname(os.path.abspath(a.media))}
+        res = cmd_system_check({"config": cfg, "cache_dir": cfg.get("_cache_dir") or "", "media": media})
+        if os.environ.get("TRSUB_JSON"):
+            print(json.dumps(res, ensure_ascii=False))
+        else:
+            mark = {"ok": "[OK]  ", "warn": "[UYARI]", "error": "[HATA]"}
+            print("trsub sistem kontrolü — backend v%s" % VERSION)
+            for r in res.get("rows") or []:
+                print("  %s %-20s %s" % (mark.get(r.get("state"), "?"), r.get("name"), r.get("detail")))
+                if r.get("fix"):
+                    print("          → %s" % r["fix"])
+            print("\nToplam %d uyarı." % (res.get("problems") or 0))
+        return 0 if not (res.get("rows") and any(r.get("state") == "error" for r in res["rows"])) else 1
     if a.cmd == "search":
         cfg = _load_conf(a.conf)
         requested_provs = [x.strip().lower() for x in (a.providers or cfg.get("providers") or ",".join(providers.ALL)).split(",") if x.strip()]
@@ -668,7 +862,7 @@ def selftest(cfg):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("search", "parse", "selftest", "providers", "-h", "--help"):
+    if len(sys.argv) > 1 and sys.argv[1] in ("search", "parse", "selftest", "providers", "syscheck", "-h", "--help"):
         sys.exit(cli(sys.argv[1:]))
     # mpv modu: stdin'den JSON istek (veya argümanla dosya yolu)
     raw = ""

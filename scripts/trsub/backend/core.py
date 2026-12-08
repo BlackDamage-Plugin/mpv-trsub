@@ -1341,6 +1341,146 @@ def resolve_imdb_id(http, q, cfg=None):
     return ""
 
 
+def release_fit(item, q):
+    """Sonucun oynatılan dosyaya ne kadar uyduğunu kısa Türkçe satırlarla anlatır.
+
+    Yalnızca bilgilendirir; puanın yerine geçmez ve senkron garantisi DEĞİLDİR.
+    Dönüş: {"level": "good"|"ok"|"weak"|"bad", "lines": [...], "episode": "...", ...}
+    """
+    rels = []
+    if item.get("release"):
+        rels.append(item["release"])
+    for r in item.get("releases") or []:
+        if r and r not in rels:
+            rels.append(r)
+    lines = []
+    flags = []
+    level = "ok"
+
+    # 1) Sürüm (release) adı
+    qrel = norm(q.release)
+    exact = False
+    best_overlap = 0
+    for r in rels:
+        rn = norm(r)
+        if qrel and rn == qrel:
+            exact = True
+        rt = set(rn.split())
+        best_overlap = max(best_overlap, len(set(q.tokens) & rt))
+    if exact:
+        lines.append("Sürüm adı birebir aynı")
+        flags.append("release_exact")
+        level = "good"
+    elif rels:
+        if best_overlap >= 3:
+            lines.append("Sürüm adı yakın (%d ortak etiket)" % best_overlap)
+            flags.append("release_close")
+            if level != "good":
+                level = "ok"
+        else:
+            lines.append("Sürüm adı farklı (ortak etiket az)")
+            flags.append("release_diff")
+
+    # 2) Kaynak (BluRay / WEB-DL …)
+    fam = ""
+    for r in rels:
+        fam = source_family(r) or fam
+    if q.source and fam:
+        if fam == q.source:
+            lines.append("Kaynak aynı: %s" % fam.upper())
+            flags.append("source_same")
+        else:
+            lines.append("Kaynak farklı: %s ≠ %s" % (fam.upper(), q.source.upper()))
+            flags.append("source_diff")
+            if level == "good":
+                level = "ok"
+    # 3) Çözünürlük / fps / süre
+    res = ""
+    for r in rels:
+        res = resolution_of(r) or res
+    if q.resolution and res:
+        lines.append("Çözünürlük %s" % ("aynı" if res == q.resolution else "farklı (%s)" % res))
+        flags.append("res_same" if res == q.resolution else "res_diff")
+    fps = to_float(item.get("fps"))
+    if q.fps and fps:
+        close = abs(fps - q.fps) < 0.1
+        lines.append("FPS %s (%s)" % ("aynı" if close else "farklı", str(item.get("fps"))))
+        flags.append("fps_same" if close else "fps_diff")
+        if not close and level == "good":
+            level = "ok"
+    dur = _hms(item.get("duration"))
+    if dur and getattr(q, "duration", None):
+        diff = abs(dur - float(q.duration))
+        if diff <= 2:
+            lines.append("Video süresi birebir tutuyor")
+            flags.append("duration_same")
+        elif diff <= 6:
+            lines.append("Video süresi çok yakın (%.0f sn)" % diff)
+            flags.append("duration_close")
+
+    # 4) Dizi / bölüm
+    ep_txt = ""
+    ie, is_ = item.get("episode"), item.get("season")
+    if q.episode is not None:
+        if ie is not None:
+            if ie == q.episode and (is_ is None or q.season is None or is_ == q.season):
+                ep_txt = "S%02dE%02d bölümüyle aynı" % (q.season or 0, q.episode) if q.season else "E%02d bölümüyle aynı" % q.episode
+                lines.append(ep_txt)
+                flags.append("ep_same")
+            else:
+                ep_txt = "Farklı bölüm (S%02dE%02d)" % (is_ or 0, ie)
+                lines.append(ep_txt + " — yanlış bölüm olabilir")
+                flags.append("ep_diff")
+                level = "bad"
+        elif item.get("pack"):
+            ep_txt = "Sezon paketi"
+            lines.append("Sezon paketi — doğru bölüm arşivden seçilir")
+            flags.append("pack")
+        else:
+            for r in rels:
+                se, ep = episode_in_name(r)
+                if ep is not None:
+                    if ep == q.episode and (se is None or q.season is None or se == q.season):
+                        ep_txt = "Bölüm numarası dosyayla aynı"
+                        lines.append(ep_txt)
+                        flags.append("ep_same")
+                    else:
+                        ep_txt = "Farklı bölüm (S%02dE%02d)" % (se or 0, ep)
+                        lines.append(ep_txt + " — yanlış bölüm olabilir")
+                        flags.append("ep_diff")
+                        level = "bad"
+                    break
+            if not ep_txt:
+                lines.append("Bölüm bilgisi yok — eşleşme garanti değil")
+                flags.append("ep_unknown")
+    else:
+        if ie is not None or item.get("pack"):
+            lines.append("Bu bir dizi/bölüm sonucu; film dosyasıyla eşleşmez")
+            flags.append("ep_diff")
+            level = "bad"
+        else:
+            lines.append("Film sonucu")
+            flags.append("movie")
+
+    if item.get("hash_match"):
+        lines.append("Dosya hash'i birebir eşleşiyor (en güçlü sinyal)")
+        flags.append("hash")
+        level = "good"
+    if item.get("machine"):
+        lines.append("Makine çevirisi ([MT]) — diyalog uyumu değişebilir")
+
+    if not lines:
+        lines.append("Ek uyum bilgisi yok")
+    return {
+        "level": level,
+        "lines": lines,
+        "flags": flags,
+        "episode": ep_txt,
+        "exact_release": exact,
+        "hint": "Uyum tahminidir; senkron garantisi değildir. Eşleşmezse eşitle (Alt+S) veya sıradaki sonucu dene.",
+    }
+
+
 def stremio_id_for(imdb_id, q):
     """IMDb ID + Query → (stremio_type, stremio_id)."""
     if q.is_series or q.episode is not None:
@@ -1353,6 +1493,17 @@ def stremio_id_for(imdb_id, q):
 
 def write_subtitle(content, dest_dir, base, tag="", ext=".srt", lang="tr"):
     """İçeriği UTF-8 (BOM'lu) olarak <base>.tr[.tag].ext adıyla kaydeder; var olanın üstüne yazmaz."""
+    path, created, _info = write_subtitle_info(content, dest_dir, base, tag=tag, ext=ext, lang=lang)
+    return path, created
+
+
+def write_subtitle_info(content, dest_dir, base, tag="", ext=".srt", lang="tr"):
+    """write_subtitle + koruma ayrıntısı.
+
+    Dönüş: (yol, yeni_mi, info)
+    info = {"protected": bool, "same_content": bool, "candidates": [denenen adlar]}
+    Hiçbir zaman var olan farklı bir dosyanın üstüne yazmaz; çakışmada yeni ad üretir.
+    """
     text = decode_subtitle(content) if isinstance(content, (bytes, bytearray)) else content
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     head = text.lstrip()[:300]
@@ -1367,17 +1518,20 @@ def write_subtitle(content, dest_dir, base, tag="", ext=".srt", lang="tr"):
         cands.append("%s.%s.%s%s" % (base, lang, tag, ext))
     for i in range(2, 50):
         cands.append("%s.%s.%s%d%s" % (base, lang, tag or "alt", i, ext))
+    tried = []
     for name in cands:
         p = os.path.join(dest_dir, name)
+        tried.append(name)
         if os.path.exists(p):
             try:
                 with open(p, "r", encoding="utf-8-sig", errors="replace") as f:
                     if f.read() == text:
-                        return p, False    # aynı içerik zaten var
+                        # aynı içerik zaten var → var olan dosya korunur
+                        return p, False, {"protected": True, "same_content": True, "candidates": tried}
             except Exception:
                 pass
             continue
         with open(p, "w", encoding="utf-8-sig", newline="\n") as f:
             f.write(text)
-        return p, True
+        return p, True, {"protected": len(tried) > 1, "same_content": False, "candidates": tried}
     raise ProviderError("kayıt için uygun dosya adı bulunamadı")

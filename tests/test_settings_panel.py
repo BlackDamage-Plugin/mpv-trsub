@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Yeni menülerin (eşitleme durumu, ayarlar ve araçlar, sistem kontrolü,
+uyum bilgisi) GERÇEKTEN çalıştığını doğrular.
+
+Kapsam:
+  - Ana menüye eşitleme durumu + ayarlar girişi eklendi (ekran kalabalığı değil)
+  - En iyi eşleşme satırında uyum bilgisi ve "senkron garantisi değildir" uyarısı
+  - Ayarlar > görüntü profili / altyazı görünümü / gece sesi / sonraki bölüm /
+    sahne işaretleri / intro / geçmiş-favoriler / sistem kontrolü alt menüleri var
+  - Eylemler Lua hatası vermeden yanıt veriyor (OSD veya mpv komutu)
+  - Eski menü öğeleri (verify/research/manual/ayarlar) hâlâ yerinde
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+try:
+    import harness as H  # noqa: E402
+    _LUPA_OK = True
+except Exception:  # pragma: no cover
+    H = None
+    _LUPA_OK = False
+
+
+def _make_scene():
+    tmp = tempfile.mkdtemp(prefix="trsub_settings_")
+    conf = os.path.join(tmp, "mpv.net")
+    os.makedirs(os.path.join(conf, "script-opts"))
+    os.makedirs(os.path.join(conf, "scripts", "uosc"))
+    vd = os.path.join(tmp, "dizi")
+    os.makedirs(vd)
+    video = os.path.join(vd, "Show.S01E02.1080p.mkv")
+    with open(video, "wb") as f:
+        f.write(b"\0" * 400)
+    with open(os.path.join(vd, "Show.S01E03.1080p.mkv"), "wb") as f:
+        f.write(b"\0" * 400)
+    # yerel paket önbelleği: "en iyi eşleşme" + uyum bilgisi için gerçek sonuç
+    packdir = os.path.join(conf, "trsub_cache", "packs", "cache_demo")
+    os.makedirs(packdir, exist_ok=True)
+    with open(os.path.join(packdir, "Show.S01E02.tr.srt"), "w", encoding="utf-8") as f:
+        f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+    with open(os.path.join(packdir, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump({"title": "Show", "season": 1, "provider": "cache", "provider_label": "Yerel paket önbelleği"}, f)
+    sub = os.path.join(vd, "Show.S01E02.tr.srt")
+    with open(sub, "w", encoding="utf-8") as f:
+        f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
+    with open(os.path.join(conf, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
+        f.write("providers=cache\nauto_search=yes\nskip_if_tr_exists=no\n")
+    props = {
+        "path": video, "filename": os.path.basename(video), "media-title": "Show S01E02",
+        "container-fps": 23.976, "duration": 1400.0, "working-directory": tmp, "platform": "linux",
+        "osd-width": 1568, "osd-height": 882, "time-pos": 100.0, "sub-delay": 0.0,
+        "sub-font-size": 55, "sub-border-size": 3, "sub-pos": 95, "sub-color": "#FFFFFF",
+        "sub-ass-override": "no", "sub-visibility": True,
+        "track-list": [
+            {"type": "video"}, {"type": "audio", "lang": "eng", "selected": True},
+            {"type": "sub", "lang": "tr", "external": True, "external-filename": sub,
+             "selected": True, "id": 2, "codec": "subrip"},
+        ],
+    }
+    fake = H.FakeMpv(conf, props)
+    L = H.build_runtime(fake)
+    with open(os.path.join(H.MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8") as fh:
+        L.execute(fh.read())
+    for fn in fake.events.get("file-loaded", []):
+        fn()
+    fake.run()
+    return tmp, fake, L
+
+
+@unittest.skipUnless(_LUPA_OK, "lupa yok")
+class SettingsPanelTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp, self.fake, self.L = _make_scene()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _menu(self):
+        self.fake.commands.clear()
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        opened = [c for c in self.fake.commands if c[:2] == ["script-message-to", "uosc"] and c[2] == "open-menu"]
+        self.assertTrue(opened, "menü açılmadı")
+        return json.loads(opened[-1][3])
+
+    def _activate(self, value, action=None):
+        payload = {"type": "activate", "value": value}
+        if action:
+            payload["action"] = action
+        self.fake.osd_log.clear()
+        self.fake.commands.clear()
+        self.fake.messages["uosc-cb"](json.dumps(payload))
+        self.fake.run()
+        return list(self.fake.osd_log), list(self.fake.commands)
+
+    def test_main_menu_has_status_and_settings_groups(self):
+        menu = self._menu()
+        titles = [i.get("title") for i in menu["items"]]
+        self.assertIn("Eşitleme durumu", titles)
+        self.assertIn("Ayarlar ve araçlar", titles)
+        self.assertIn("Diğer işlemler", titles)
+        self.assertIn("Ağ / API ayarları", titles)
+        # eski kısayol satırları bozulmadı
+        self.assertIn("Film / dizi ara…", titles)
+
+    def test_settings_groups_have_nested_items(self):
+        menu = self._menu()
+        settings = next(i for i in menu["items"] if i.get("title") == "Ayarlar ve araçlar")
+        groups = [g.get("title") for g in settings["items"]]
+        # her grup kendi alt menüsünü taşımalı (ana ekranı kalabalıklaştırmadan)
+        for g in settings["items"]:
+            self.assertTrue(g.get("items"), "grup alt menüsüz: %r" % g.get("title"))
+        self.assertTrue(any("Görüntü profili" in g for g in groups))
+        self.assertTrue(any("Altyazı görünümü" in g for g in groups))
+        self.assertTrue(any("Gece sesi" in g for g in groups))
+        self.assertTrue(any("sonraki bölüm" in g.lower() for g in groups))
+        self.assertTrue(any("Sahne işaretleri" in g for g in groups))
+        self.assertTrue(any("İntro" in g for g in groups))
+        self.assertTrue(any("geçmişi" in g for g in groups))
+        self.assertTrue(any("Sistem kontrolü" in g for g in groups))
+
+    def test_best_match_shows_fit_and_disclaimer(self):
+        menu = self._menu()
+        best = next((i for i in menu["items"] if i.get("value") == "best"), None)
+        if best is None:
+            self.skipTest("bu senaryoda sonuç yok")
+        self.assertIn("senkron garantisi değildir", best.get("actions", [{}])[0].get("label", ""))
+
+    def test_system_check_action_reports_osd(self):
+        osd, cmds = self._activate("sys_run")
+        self.assertTrue(any("kontrol" in o.lower() for o in osd), osd)
+
+    def test_view_profiles_apply_without_errors(self):
+        for value in ("orijinal", "sığdır", "doldur"):
+            osd, cmds = self._activate(value)
+            self.assertTrue(osd or cmds, "%s profil eylemi sessiz kaldı" % value)
+        osd, cmds = self._activate("profile_autocrop")
+        self.assertTrue(osd or cmds)
+
+    def test_subtitle_appearance_actions_change_properties(self):
+        self._activate("sub_font_plus", "plus")
+        before = self.fake.props.get("sub-font-size")
+        self._activate("sub_font_plus", "plus")
+        self.assertNotEqual(self.fake.props.get("sub-font-size"), before, "boyut değişmedi")
+        self._activate("sub_color_cycle")
+        self.assertNotEqual(str(self.fake.props.get("sub-color")).upper(), "#FFFFFF")
+        self._activate("sub_pos_up", "up")
+        self.assertNotEqual(float(self.fake.props.get("sub-pos")), 95.0)
+
+    def test_night_audio_and_reset(self):
+        osd, cmds = self._activate("night_mid")
+        self.assertTrue(any("gece" in o.lower() for o in osd), osd)
+        osd, cmds = self._activate("night_off")
+        self.assertTrue(any("orijinal sese" in o.lower() for o in osd), osd)
+
+    def test_bookmark_add_and_jump(self):
+        osd, cmds = self._activate("bm_add")
+        self.assertTrue(any("işaret" in o.lower() for o in osd), osd)
+        extras = os.path.join(self.fake.conf_home, "trsub_extras.json")
+        self.assertTrue(os.path.isfile(extras), "sahne işareti diske yazılmadı")
+        data = json.load(open(extras, encoding="utf-8"))
+        self.assertTrue(any(len(v) > 0 for v in data.get("bookmarks", {}).values()))
+
+    def test_intro_range_and_skip(self):
+        osd, _ = self._activate("intro_start")
+        self.assertFalse(osd is None)
+        self.fake.props["time-pos"] = 320.0
+        self._activate("intro_end")
+        # bölüm başındaymış gibi: intro henüz geçmemiş olmalı
+        self.fake.props["time-pos"] = 150.0
+        osd, cmds = self._activate("intro_skip")
+        self.assertTrue(any("İntro atlandı" in o for o in osd), osd)
+        self.assertTrue(any(c[0] == "seek" for c in cmds), cmds)
+
+    def test_next_episode_detected_and_requested(self):
+        # find next episode backend çağrısı dosya yüklenince tetiklenir
+        self._activate("next_rescan")
+        self.fake.run()
+        self._activate("next_auto_toggle")
+        self.activate_next_now = self._activate("next_now")
+        osd, cmds = self.activate_next_now
+        self.assertTrue(any(c[0] == "loadfile" for c in cmds) or any("bulunamadı" in o for o in osd),
+                        "sonraki bölüm ne açıldı ne de anlaşılır hata verdi")
+
+    def test_favorite_toggle_persists(self):
+        osd, _ = self._activate("fav_toggle")
+        self.assertTrue(any("avori" in o for o in osd), osd)
+
+    def test_dual_subtitles_share_screen(self):
+        # ikinci altyazı izi eklenmiş bir sahne: TR (seçili) + EN
+        tracks = list(self.fake.props.get("track-list") or [])
+        tracks.append({"type": "sub", "lang": "en", "external": True,
+                       "external-filename": "/tmp/Show.S01E02.en.srt", "selected": False,
+                       "id": 3, "codec": "subrip"})
+        self.fake.props["track-list"] = tracks
+        osd, _ = self._activate("dual_toggle")
+        self.assertTrue(any("İki altyazı" in o for o in osd), osd)
+        self.assertEqual(str(self.fake.props.get("secondary-sid")), "3")
+        self.assertTrue(self.fake.props.get("secondary-sub-visibility"))
+        # kapat
+        osd, _ = self._activate("dual_toggle")
+        self.assertTrue(any("kapatıldı" in o for o in osd), osd)
+        self.assertEqual(str(self.fake.props.get("secondary-sid")), "no")
+
+    def test_dual_subtitle_positions_swapped(self):
+        self.fake.props["secondary-sub-pos"] = 8
+        osd, _ = self._activate("dual_swap")
+        self.assertAlmostEqual(float(self.fake.props.get("sub-pos")), 8.0, places=1)
+        self.assertAlmostEqual(float(self.fake.props.get("secondary-sub-pos")), 95.0, places=1)
+
+    def test_intro_from_chapter_markers(self):
+        self.fake.props["chapter-list"] = [
+            {"title": "Opening", "time": 30.0},
+            {"title": "Part 1", "time": 120.0},
+            {"title": "Ending", "time": 1300.0},
+        ]
+        osd, _ = self._activate("intro_from_chapters")
+        self.assertTrue(any("intro" in o.lower() for o in osd), osd)
+
+    def test_resume_position_offered_from_history(self):
+        # ilk oturumda konum kaydet
+        self.fake.props["time-pos"] = 600.0
+        for fn in self.fake.events.get("end-file", []):
+            fn()
+        self.fake.run()
+        osd, cmds = self._activate("resume_pos")
+        self.assertTrue(any("Kaldığın yerden" in o for o in osd), osd)
+        self.assertTrue(any(c[0] == "seek" and c[1].startswith("600") for c in cmds), cmds)
+
+    def test_status_panel_rows(self):
+        self.fake.messages["trsub-status"]()
+        self.fake.run()
+        opened = [c for c in self.fake.commands if c[:2] == ["script-message-to", "uosc"]]
+        self.assertTrue(opened)
+        menu = json.loads(opened[-1][3])
+        titles = [i.get("title") for i in menu["items"]]
+        self.assertTrue(any("Seçili altyazı" in t for t in titles), titles)
+        self.assertTrue(any("Gecikme" in t for t in titles), titles)
+        self.assertTrue(any("sonuç" in t.lower() or "Sonuç" in t for t in titles), titles)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -67,6 +67,8 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 **Etkin listede olmayan adaylar:** AniSub (sunucu taşıma duyurusu), PlanetDP (altyazı listesi canlı; detail→dosya indirme henüz doğrulanmadı), Onsraman otomatik araması (REST ve RSS bot koruması/403) ve Podnapisi (bu ağda DNS/erişim engeli). Çalışır arama/indirme akışı kanıtlanmadan varsayılan sağlayıcı olarak açılmadılar.
 
 
+**En son sürüm:** [v1.4.0](https://github.com/BlackDamage-Plugin/mpv-trsub/releases/tag/v1.4.0) — `mpv-trsub-setup-1.4.0.exe`.
+
 ## Kurulum (Windows / mpv.net)
 
 1. **Python 3** kur: <https://www.python.org/downloads/> → kurulumda **"Add python.exe to PATH"** işaretle. (pip paketi gerekmez.)

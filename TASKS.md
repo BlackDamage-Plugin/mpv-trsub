@@ -58,6 +58,7 @@ Son güncelleme: 2026-12-08
 | Etkin sağlayıcıların erişim/arama durumunu internetli Windows ortamında tek tek doğrula | Açık; sandbox dış ağı TLS EOF veriyor |
 | NSIS script'ini Windows compiler ile derle; EXE kurulum/kaldırma testini yap | ✅ Tamam (2026-12-08); CI `Smoke-test EXE install and uninstall` adımı yeşil |
 | Gerçek mpv.net'te EXE üzerinden auto-load testi (kullanıcı tarafı) | Açık; kullanıcı doğrulaması gerekiyor |
+| Sürüm numarası tek kaynaktan gelsin, yanlış numara yayınlanamasın | ✅ Tamam (2026-12-08); `installer/mpv-trsub.nsi` → `tools/version.py`; workflow girdisi boş = NSI'den okunur, uyuşmazlıkta iş patlar. v1.3.3 yanlış numarayla çıkmıştı, **v1.3.4** olarak düzeltildi (v1.3.3 notu "eski" işaretli) |
 | `mpv-trsub.zip` içeriğini güncel koddan üret; silinen adapter'ların girmediğini doğrula | Tamam; SHA-256 manifest ve ZIP CRC kontrolü var |
 | Bundled uosc için lisans/atıf ve mpv entry-point dosyalarını pakete dahil et | Tamam; LGPL kopyası, NOTICE ve `scripts/uosc.lua` eklendi |
 | Menüdeki ölü butonlar (`Sıradaki sonucu dene`, `Film / dizi ara…`, yerel altyazı satırı) | Tamam (2026-12-08); Lua 5.1 ileri bildirim hatası + `S.tried` sıfırlanmaması + arama dönüşünde `update-menu` düzeltildi; `tests/test_uosc_menu_dead_buttons.py` |

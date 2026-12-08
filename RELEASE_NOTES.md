@@ -11,7 +11,7 @@ Menüdeki **"AltyaziDB resmî API anahtarı gir"** satırının yanındaki 🔗 
 - **AltyaziDB anahtar bağlantısı:** artık doğrulanmış giriş sayfasına (`index.php?do=login`) gidiyor ve menü/OSD metni doğru yolu söylüyor: **giriş yap → Profil → "Geliştirici API" sekmesi → yeni anahtar**. (Bu akış AltyaziDB'nin kendi Kodi eklentisi kurulum rehberinde yazılı.)
 - **Anizium taşınmış:** `x.anizium.co` artık **HTTP 500** döndürüyor. Site **anizium.de**'ye geçti; web tabanı, sağlayıcının `Referer`/`Origin` başlıkları, menüdeki "siteyi aç" bağlantısı ve `trsub.conf` açıklaması güncellendi. API host'u (`api.anizium.co`) aynı kaldı; `anizium_api_base=` ile yine geçersiz kılınabilir.
 - **Kontrol edilen diğer bağlantılar:** SubDL (`subdl.com/panel/api`), SubSource (`subsource.net/api-docs`), OpenSubtitles (`opensubtitles.com/consumers`) ve `altyazidb.com/api-docs.php` çalışıyor — dokunulmadı. `altyazidb.online` (anahtarsız Stremio ucu) da ayakta.
-- **Yeni regresyon testi (`tests/test_dead_links.py`):** Ölü olduğu **doğrulanmış** adresler kod, `trsub.conf` ve dokümanlarda bir daha geçemez; anahtar/oturum istemleri yalnızca tek bir sabitten (`ALTYAZIDB_KEY_PAGE`, `PROVIDER_SITES`) üretilir; `TRSUB_ONLINE=1` ile gerçek HTTP durum kodlarını da kontrol eder. Toplam **141 test** yeşil.
+- **Yeni regresyon testi (`tests/test_dead_links.py`):** Ölü olduğu **doğrulanmış** adresler kod, `trsub.conf` ve dokümanlarda bir daha geçemez; anahtar/oturum istemleri yalnızca tek bir sabitten (`ALTYAZIDB_KEY_PAGE`, `PROVIDER_SITES`) üretilir; `TRSUB_ONLINE=1` ile gerçek HTTP durum kodlarını da kontrol eder. Toplam **143 test** yeşil.
 
 
 ### Dosya adlarında sürüm numarası
@@ -36,7 +36,7 @@ The 🔗 icon next to **"AltyaziDB resmî API anahtarı gir"** opened `https://a
 - **AltyaziDB key link:** points at the verified login page (`index.php?do=login`) and the menu/OSD text now gives the real path: **sign in → Profile → "Geliştirici API" tab → new key** (as documented by AltyaziDB's own Kodi plugin guide).
 - **Anizium moved:** `x.anizium.co` returns **HTTP 500** now; the site is **anizium.de**. Web base, provider `Referer`/`Origin` headers, the "open site" menu link and the `trsub.conf` note were updated. The API host (`api.anizium.co`) is unchanged and still overridable via `anizium_api_base=`.
 - **Other links checked:** SubDL, SubSource, OpenSubtitles and `altyazidb.com/api-docs.php` are alive — untouched.
-- **New regression test (`tests/test_dead_links.py`):** verified-dead URLs may never reappear in code, config or docs; key/session prompts must come from a single constant; `TRSUB_ONLINE=1` also checks real HTTP status codes. **98 tests** green.
+- **New regression test (`tests/test_dead_links.py`):** verified-dead URLs may never reappear in code, config or docs; key/session prompts must come from a single constant; `TRSUB_ONLINE=1` also checks real HTTP status codes. **143 tests** green.
 
 
 ### Version number in file names

@@ -1,3 +1,57 @@
+# mpv-trsub v1.3.3 — Ölü bağlantı düzeltmesi (AltyaziDB 404 · Anizium taşındı)
+
+## 🇹🇷 Türkçe
+
+> Bu sürüm **v1.3.2'nin üzerine** kurulur (v1.3.2'deki sistem kontrolü, eşitleme paneli ve izleme kolaylıkları içinde).
+
+### Ekranda gördüğün 404'ün sebebi
+Menüdeki **"AltyaziDB resmî API anahtarı gir"** satırının yanındaki 🔗 ikonu `https://altyazidb.com/profil` adresini açıyordu. **Bu adres artık yok** — AltyaziDB 2026'da DLE tabanlı yeni siteye geçti, `/profil` diye bir yol kalmadı; profil `altyazidb.com/user/<kullanıcı>/` altında ve **giriş yapmadan açılmıyor**. Bu yüzden tarayıcıda düz **404 Not Found** gördün. Bağlantıyı ben uydurmadım ama **canlı test etmeden bıraktığım için** bu haliyle sana ulaştı; düzeltildi.
+
+### Düzeltilenler
+- **AltyaziDB anahtar bağlantısı:** artık doğrulanmış giriş sayfasına (`index.php?do=login`) gidiyor ve menü/OSD metni doğru yolu söylüyor: **giriş yap → Profil → "Geliştirici API" sekmesi → yeni anahtar**. (Bu akış AltyaziDB'nin kendi Kodi eklentisi kurulum rehberinde yazılı.)
+- **Anizium taşınmış:** `x.anizium.co` artık **HTTP 500** döndürüyor. Site **anizium.de**'ye geçti; web tabanı, sağlayıcının `Referer`/`Origin` başlıkları, menüdeki "siteyi aç" bağlantısı ve `trsub.conf` açıklaması güncellendi. API host'u (`api.anizium.co`) aynı kaldı; `anizium_api_base=` ile yine geçersiz kılınabilir.
+- **Kontrol edilen diğer bağlantılar:** SubDL (`subdl.com/panel/api`), SubSource (`subsource.net/api-docs`), OpenSubtitles (`opensubtitles.com/consumers`) ve `altyazidb.com/api-docs.php` çalışıyor — dokunulmadı. `altyazidb.online` (anahtarsız Stremio ucu) da ayakta.
+- **Yeni regresyon testi (`tests/test_dead_links.py`):** Ölü olduğu **doğrulanmış** adresler kod, `trsub.conf` ve dokümanlarda bir daha geçemez; anahtar/oturum istemleri yalnızca tek bir sabitten (`ALTYAZIDB_KEY_PAGE`, `PROVIDER_SITES`) üretilir; `TRSUB_ONLINE=1` ile gerçek HTTP durum kodlarını da kontrol eder. Toplam **143 test** yeşil.
+
+
+### Dosya adlarında sürüm numarası
+Artık indirdiğin dosyaların adında sürüm yazıyor:
+- **`mpv-trsub-setup-1.3.3.exe`** (eskiden `mpv-trsub-setup.exe`)
+- **`mpv-trsub-1.3.3.zip`** (eskiden `mpv-trsub.zip`)
+
+Sürüm numarası artık **tek bir yerde** (`installer/mpv-trsub.nsi`) duruyor; setup EXE, ZIP, CI artifact ve release varlık adları oradan üretiliyor (`tools/version.py`). Böylece bir daha "sürüm nerede yazıyor?" karışıklığı olmuyor. Eski `mpv-trsub.zip` bağlantıları kırılmasın diye sürümsüz ZIP de yayında bırakılıyor.
+
+### İndirilebilir dosyalar
+- **`mpv-trsub-setup-1.3.3.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
+- **`mpv-trsub-1.3.3.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
+
+---
+
+## 🇬🇧 English
+
+### Why you saw that 404
+The 🔗 icon next to **"AltyaziDB resmî API anahtarı gir"** opened `https://altyazidb.com/profil`. **That path no longer exists** — AltyaziDB moved to a DLE-based site in 2026; profiles live at `altyazidb.com/user/<name>/` and require a login. Hence the plain **404 Not Found**. The URL was not invented, but it shipped **without a live check** — fixed now.
+
+### Fixed
+- **AltyaziDB key link:** points at the verified login page (`index.php?do=login`) and the menu/OSD text now gives the real path: **sign in → Profile → "Geliştirici API" tab → new key** (as documented by AltyaziDB's own Kodi plugin guide).
+- **Anizium moved:** `x.anizium.co` returns **HTTP 500** now; the site is **anizium.de**. Web base, provider `Referer`/`Origin` headers, the "open site" menu link and the `trsub.conf` note were updated. The API host (`api.anizium.co`) is unchanged and still overridable via `anizium_api_base=`.
+- **Other links checked:** SubDL, SubSource, OpenSubtitles and `altyazidb.com/api-docs.php` are alive — untouched.
+- **New regression test (`tests/test_dead_links.py`):** verified-dead URLs may never reappear in code, config or docs; key/session prompts must come from a single constant; `TRSUB_ONLINE=1` also checks real HTTP status codes. **143 tests** green.
+
+
+### Version number in file names
+Downloads now carry the version in their name:
+- **`mpv-trsub-setup-1.3.3.exe`** (was `mpv-trsub-setup.exe`)
+- **`mpv-trsub-1.3.3.zip`** (was `mpv-trsub.zip`)
+
+The version lives in **one place** (`installer/mpv-trsub.nsi`); the setup EXE, ZIP, CI artifact and release asset names are derived from it (`tools/version.py`). The unversioned `mpv-trsub.zip` is still published so old links keep working.
+
+### Downloads
+- **`mpv-trsub-setup-1.3.3.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Install over the old one; `trsub.conf` is preserved.
+- **`mpv-trsub-1.3.3.zip`** — Portable full package (manual install + source).
+
+---
+
 # mpv-trsub v1.3.2 — Sistem kontrolü, ayrıntılı eşitleme paneli ve izleme kolaylıkları
 > Bu sürüm, **v1.3.1 EXE'sindeki menü/sağ tık düzeltmelerinin üzerine** kurulur; hepsi içinde.
 

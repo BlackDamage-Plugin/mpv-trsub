@@ -63,7 +63,7 @@ Sağlayıcı sonuçları ana ekranda değil, `Sonuçlar` alt menüsünde kaynak 
 - **Kara liste yönetimi:** girdiler `{key,label,ts}`; eski düz metin anahtarlar okunur. `blacklist_entries()` / `blacklist_remove_at(idx)` / `clear_blacklist()`. Menüde `bl_<n>` + `unblacklist`.
 - **Puan hafızası + yükseltme:** indirme sonrası `~~/trsub_extras.json → scores[media]` yazılır; `auto_upgrade` (varsayılan **no**) + `auto_upgrade_margin` ile "belirgin daha iyi" sonuç otomatik indirilir (dosya başına bir kez, `S.upgraded_for`).
 - **Eşik altı otomatik eşitleme:** `auto_sync_below` (varsayılan 0 = kapalı). İndirme sonrası puan eşiğin altındaysa 1,5 sn sonra `sync_active_subtitle()` çağrılır.
-- Testler: `test_local_subtitle_row_is_not_a_lua_error` alt menüleri özyinelemeli tarar; `tests/test_ui_v14_features.py` kara liste + HI filtresini uçtan uca doğrular. `pip install lupa` sonrası tam paket **148 test** yeşil.
+- Testler: `test_local_subtitle_row_is_not_a_lua_error` alt menüleri özyinelemeli tarar; `tests/test_ui_v14_features.py` kara liste + HI filtresini uçtan uca doğrular; `tests/test_audit_contracts.py` **açılan her uosc menüsünün `callback` taşımasını** (ölü menü sınıfı), Lua 5.1 `goto` yasağını, Lua↔Python sağlayıcı listesi eşitliğini ve `trsub.conf` ↔ `o.*` eşleşmesini kilitler; `tests/test_provider_contracts.py` 16 sağlayıcıyı ağsız çökme testinden geçirir; `tests/test_archive_limits.py` zip bomb sınırlarını doğrular. `pip install lupa pyyaml` sonrası tam paket **162 test** yeşil. Denetim raporu: `AUDIT.md`.
 
 ### Dokunurken dikkat
 - `main.lua` **Lua 5.1 uyumlu** kalmalı (goto yok, `for` değişkenine atama yok, integer bölme yok).

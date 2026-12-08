@@ -170,6 +170,8 @@ Ayrıca:
 
 Puan hafızası `~~/trsub_extras.json → scores` içinde dosya bazında tutulur; yükseltme karşılaştırması buradan yapılır.
 
+> Kapsamlı iç denetim raporu: **`AUDIT.md`** (bulunan hatalar, düzeltmeler, doğrulanamayanlar ve test matrisi).
+
 ### Yeni paneller (Ayarlar ve araçlar)
 
 Hepsi ana ekranı kalabalıklaştırmadan kendi alt menüsünde durur:

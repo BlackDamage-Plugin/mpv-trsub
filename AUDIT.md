@@ -19,6 +19,8 @@ Yöntem: otomatik sözleşme testleri + gerçek koşum (lupa/harness) + statik t
 | 8 | **Sonuçsuz durumda başlık "Sonuçlar (0)"** | Kullanıcıya "0 sonuç" demek yerine kaynak durumu gösteriliyordu | Başlık "Kaynaklar" + "sonuç yok · kaynak durumu" |
 | 9 | `sync.py` ve `core.py`'de `with`siz `open()` çağrıları | Dosya tanıtıcısı sızıntısı / ResourceWarning | Hepsi `with open(...)` |
 | 10 | Ölü kod: `night_audio_items`, `bookmark_items`, `intro_items`, `set_sub_appearance` | Kafa karışıklığı (davranış etkisi yok) | `TASKS.md`'ye temizlik adayı olarak yazıldı |
+| 11 | **`resync_subtitle` (0,5 sn kaydır) izi kaldırdıktan sonra `load_sub` ile yeniden ekliyordu**; iz listesi henüz tazelenmemişse `load_sub` "zaten yüklü" sanıp yalnız `sid` atıyor → altyazı ekranda kaybolabiliyordu | Kaydırma sonrası altyazı görünmeyebilir | Kaldırma sonrası ekleme garanti ediliyor: `load_sub` eklemediyse açıkça `sub-add` |
+| 12 | **Eşik altı otomatik eşitleme 1,5 sn sonra çalışıyordu ama dosya değişmiş olabilirdi** | Kullanıcı 1,5 sn içinde başka video açarsa yanlış dosyanın altyazısı eşitlenir | Zamanlayıcı `S.gen` (nesil) kontrolü yapıyor |
 
 > 1–3 numaralı hatalar **hiçbir testte görünmüyordu**, çünkü o menüler hiç test edilmiyordu. Artık `tests/test_audit_contracts.py` bunları hem kaynaktan hem çalışırken yakalıyor: callback'i tekrar kaldırıp denedim, iki test de kırmızıya döndü.
 
@@ -47,7 +49,21 @@ Yöntem: otomatik sözleşme testleri + gerçek koşum (lupa/harness) + statik t
 | CLI | `parse`, `providers` | Çalışıyor |
 | CI/YAML | `tests/test_version_naming.py` (PyYAML ile) | Geçiyor |
 
-**Test durumu: 162 test, 160 geçti, 2 atlandı** (ikisi de gerçek internet isteyen `TRSUB_ONLINE=1` testi) + `harness.py` uçtan uca yeşil.
+**Test durumu: 169 test, 167 geçti, 2 atlandı** (ikisi de gerçek internet isteyen `TRSUB_ONLINE=1` testi) + `harness.py` uçtan uca yeşil.
+
+## 2b. İkinci tur: "mutlu yol" ilk kez uçtan uca doğrulandı
+
+Önceki testler indirmeyi hep **başarısız** yola sokuyordu (`file:///does-not-exist`). Yani "indirme gerçekten çalışıyor mu" sorusu testlerle kanıtlanmamıştı. `tests/test_end_to_end_download.py` gerçek bir önbellek paketi + gerçek backend ile şunları doğruluyor:
+
+| Test | Ne kanıtlıyor |
+|---|---|
+| `test_search_download_and_load` | arama → backend indirme → dosya **videonun yanına** `<video>.tr.srt` adıyla yazılıyor → mpv'ye `sub-add ... select ... tr` gidiyor → başarı OSD'si → **puan hafızası** `trsub_extras.json`'a yazılıyor → menüde **İndirilenler (1)** satırı çıkıyor |
+| `test_existing_file_is_not_overwritten` | Var olan altyazının içeriği bozulmuyor; yeni dosya farklı adla yazılıyor |
+| `test_auto_upgrade_between_candidates` | Zayıf aday (49 puan) indirildikten sonra daha iyi aday (97 puan) **gerçekten** otomatik yükseltiliyor (OSD + diske yazma doğrulandı) |
+| `test_auto_sync_below_threshold_does_not_crash` | Eşik altı puan otomatik eşitlemeyi tetikliyor, çökme yok |
+| `tests/test_sync_undo.py` (3 test) | Alt+Z geri alma: `sub-remove`, `sid` geri seçimi, `sub-delay` eski değeri, `.synced` dosyasının silinmesi, orijinalin korunması; kaydırma sonrası satırların gerçekten 0,5 sn kayması ve izin yeniden eklenmesi; durum yoksa sessiz kalmaması |
+
+Bu turda **11 ve 12 numaralı gerçek hatalar** bu testler yazılırken ortaya çıktı.
 
 ## 3. Doğrulanamayanlar (dürüst sınır)
 

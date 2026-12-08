@@ -868,7 +868,13 @@ function resync_subtitle(path, delta)
                 pcall(mp.commandv, "sub-remove", tostring(t.id))
             end
         end
-        load_sub(path, "[trsub] " .. trunc(path_basename(path), 40), "tr")
+        -- İzi kaldırdık; şimdi KESİN olarak yeniden ekle. load_sub, iz listesi
+        -- henüz tazelenmediyse "zaten yüklü" sanıp yalnız sid atayabilir ve
+        -- altyazı görünmez kalırdı — bu yüzden ekleme garanti edilir.
+        local _, added = load_sub(path, "[trsub] " .. trunc(path_basename(path), 40), "tr")
+        if not added then
+            mp.commandv("sub-add", path, "select", "[trsub] " .. trunc(path_basename(path), 40), "tr")
+        end
         osd(string.format("⏱ Kaydırıldı %s%.2f sn · %d satır", sign, delta, data.shifted or 0), 4)
         render()
     end, false)
@@ -3849,7 +3855,12 @@ download_item = function(it, auto)
         local below = tonumber(o.auto_sync_below) or 0
         if below > 0 and (tonumber(it.score) or 0) < below and not S.syncing then
             osd(string.format("Puan %d < %d · altyazı otomatik eşitleniyor…", math.floor(tonumber(it.score) or 0), math.floor(below)), 5)
-            mp.add_timeout(1.5, function() pcall(sync_active_subtitle) end)
+            -- 1,5 sn sonra eşitle; bu arada dosya değiştiyse başka videonun
+            -- altyazısını eşitlememek için nesil (gen) kontrol edilir.
+            local sync_gen = S.gen
+            mp.add_timeout(1.5, function()
+                if S.gen == sync_gen then pcall(sync_active_subtitle) end
+            end)
         end
         if o.close_menu_after_download then close_menu() else render() end
     end, false)

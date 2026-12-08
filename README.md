@@ -41,7 +41,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 | Site | Anahtar gerekir mi | Not |
 |---|---|---|
 | **AltyaziDB** | bu Stremio adaptöründe hayır | Film, dizi ve anime; paketlerden doğru bölüm seçimi |
-| **AltyaziDB resmî API** | evet, ücretsiz ([profil](https://altyazidb.com/profil)) | `altyazidb` ile aynı arşiv, daha zengin kayıt: `fps`, video süresi, `PAKET` sezon paketi, AI/forced/işitme engelli bayrakları, `translator_note`. Anahtar yoksa sessizce atlanır |
+| **AltyaziDB resmî API** | evet, ücretsiz ([giriş yap → Profil → "Geliştirici API"](https://altyazidb.com/index.php?do=login)) | `altyazidb` ile aynı arşiv, daha zengin kayıt: `fps`, video süresi, `PAKET` sezon paketi, AI/forced/işitme engelli bayrakları, `translator_note`. Anahtar yoksa sessizce atlanır |
 | **The Subtitle DB (TSDB)** | hayır | IMDb üzerinden film/dizi/anime; insan yapımı TR SRT/ASS/SSA/VTT; API istenen atıf README ve `PROVIDER_RESEARCH.md` içinde |
 | **turkcealtyazi.org** | hayır | Bazı ağlarda DNS/erişim engeli olabilir; DoH/proxy denenebilir |
 | **YIFY Subtitles** | hayır | Filmler için Türkçe altyazı araması |

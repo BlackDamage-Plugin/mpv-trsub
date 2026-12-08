@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Anizium (api.anizium.co) — Yalnızca altyazı sağlayıcısı (video akışı/indirme yapmaz).
+Anizium (api.anizium.co / web: anizium.de) — Yalnızca altyazı sağlayıcısı (video akışı/indirme yapmaz).
 Eşleşen anime bölümünün Türkçe (.ass/.srt/.vtt) altyazı dosyasını indirir;
 WebVTT gelirse otomatik olarak temiz SRT formatına dönüştürür.
 
@@ -18,8 +18,11 @@ from core import HttpError, ProviderError, title_matches
 
 NAME = "anizium"
 LABEL = "Anizium"
+# Anizium 2026'da x.anizium.co -> anizium.de olarak taşındı (eski web host artık
+# HTTP 500 döndürüyor). API host'u api.anizium.co olarak kaldı; kullanıcı
+# trsub.conf: anizium_api_base= ile geçersiz kılabilir.
 API_BASE = "https://api.anizium.co"
-WEB_BASE = "https://x.anizium.co"
+WEB_BASE = "https://anizium.de"
 # Public fallback user-session header bundled by the upstream Cloudstream plugin.
 # It lets the adapter work without asking users to extract a browser session;
 # users can override it in trsub.conf if Anizium rotates/rejects this value.

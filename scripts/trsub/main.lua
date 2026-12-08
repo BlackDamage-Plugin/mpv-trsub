@@ -37,11 +37,11 @@ local o = {
     -- API anahtarları / oturumlar
     subdl_api_key = "",            -- https://subdl.com/panel/api
     subsource_api_key = "",        -- kişisel anahtar: https://subsource.net/api-docs
-    altyazidb_api_key = "",         -- resmî API: altyazidb.com/profil → API anahtarı
+    altyazidb_api_key = "",         -- resmî API: giriş → Profil → Geliştirici API sekmesi
     opensubtitles_api_key = "",    -- https://www.opensubtitles.com/consumers
     opensubtitles_username = "",
     opensubtitles_password = "",
-    anizium_session = "",          -- x.anizium.co user-session (yalnızca anime altyazı)
+    anizium_session = "",          -- anizium.de user-session (yalnızca anime altyazı)
     anizium_profile = "",
     -- ağ
     proxy = "",                    -- örn. http://127.0.0.1:8080 (HTTP proxy)
@@ -452,6 +452,11 @@ local function prompt_setting(name, prompt, label)
     })
 end
 
+-- AltyaziDB anahtar sayfası: /profil 404 veriyordu (site DLE'ye geçti).
+-- Anahtar, giriş yapılmış oturumda Profil -> "Geliştirici API" sekmesinden alınır.
+local ALTYAZIDB_KEY_PAGE = "https://altyazidb.com/index.php?do=login"
+local ALTYAZIDB_KEY_HELP = "Giriş yap -> Profil -> Geliştirici API sekmesi -> yeni anahtar"
+
 local PROVIDER_SITES = {
     altyazidb = "https://altyazidb.online",
     altyazidb_api = "https://altyazidb.com",
@@ -460,7 +465,7 @@ local PROVIDER_SITES = {
     turkcealtyazi = "https://turkcealtyazi.org",
     yifysubtitles = "https://yifysubtitles.ch",
     gestdown = "https://www.addic7ed.com",
-    anizium = "https://x.anizium.co",
+    anizium = "https://anizium.de",
     subdl = "https://subdl.com/panel/api",
     subsource = "https://subsource.net/api-docs",
     subtitlecat = "https://www.subtitlecat.com",
@@ -477,7 +482,7 @@ local function provider_action(provider, result)
     if provider == "subdl" and (not tostring(o.subdl_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı (subdl.com/panel/api)", "SubDL API anahtarı")
     elseif provider == "altyazidb_api" and (not tostring(o.altyazidb_api_key or ""):match("%S") or low:find("anahtar", 1, true)) then
-        prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı (altyazidb.com → üye ol → profil → API)", "AltyaziDB API anahtarı")
+        prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı · " .. ALTYAZIDB_KEY_HELP, "AltyaziDB API anahtarı")
     elseif provider == "subsource" and (not tostring(o.subsource_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
         prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı")
     elseif provider == "anizium" and (low:find("oturum", 1, true) or low:find("401", 1, true)) then
@@ -492,7 +497,7 @@ local function provider_action(provider, result)
 end
 
 _G.trsub_config_subdl = function() prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı", "SubDL API anahtarı") end
-_G.trsub_config_altyazidb_api = function() prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı (altyazidb.com → profil → API)", "AltyaziDB API anahtarı") end
+_G.trsub_config_altyazidb_api = function() prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı · " .. ALTYAZIDB_KEY_HELP, "AltyaziDB API anahtarı") end
 _G.trsub_config_subsource = function() prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı") end
 _G.trsub_config_anizium = function() prompt_setting("anizium_session", "Anizium özel user-session (paket varsayılanı reddedildiyse)", "Anizium oturumu") end
 _G.trsub_config_opensubtitles = function() prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (ücretsiz)", "OpenSubtitles API anahtarı") end
@@ -1185,7 +1190,7 @@ local function build_uosc_menu()
                 icon = "key",
                 value = "cfg_altyazidb_api",
                 keep_open = true,
-                actions = { { name = "open_site", icon = "open_in_new", label = "AltyaziDB API profil sayfasını aç" } } ,
+                actions = { { name = "open_site", icon = "open_in_new", label = "AltyaziDB giriş sayfasını aç (Profil → Geliştirici API)" } },
             },
             {
                 title = "SubSource kişisel API anahtarı gir",
@@ -1705,11 +1710,11 @@ mp.register_script_message("uosc-cb", function(raw)
         elseif val == "cfg_subdl" then
             if ev.action == "open_site" then open_url("https://subdl.com/panel/api") else _G.trsub_config_subdl() end
         elseif val == "cfg_altyazidb_api" then
-            if ev.action == "open_site" then open_url("https://altyazidb.com/profil") else _G.trsub_config_altyazidb_api() end
+            if ev.action == "open_site" then open_url(ALTYAZIDB_KEY_PAGE) else _G.trsub_config_altyazidb_api() end
         elseif val == "cfg_subsource" then
             if ev.action == "open_site" then open_url("https://subsource.net/api-docs") else _G.trsub_config_subsource() end
         elseif val == "cfg_anizium" then
-            if ev.action == "open_site" then open_url("https://x.anizium.co") else _G.trsub_config_anizium() end
+            if ev.action == "open_site" then open_url(PROVIDER_SITES.anizium) else _G.trsub_config_anizium() end
         elseif val == "cfg_os" then
             if ev.action == "open_site" then open_url("https://www.opensubtitles.com/consumers") else _G.trsub_config_opensubtitles() end
         elseif val == "cfg_proxy" then

@@ -60,7 +60,7 @@ Kazanç, anahtarsız adaptöre göre:
 - `translator`, `uploader`, `translator_note`, `downloads`, `versions[].file`.
 - `archive_url` (ZIP/RAR) ayrımı → RAR/7z açma zaten `core.extract_archive` içinde var.
 
-Anahtar akışı: `altyazidb.com` → üye ol (telefon/e-posta) → profil → API anahtarı →
+Anahtar akışı: `altyazidb.com` → giriş yap → Profil → **"Geliştirici API"** sekmesi → yeni anahtar →
 `trsub.conf: altyazidb_api_key=...`. Anahtar yoksa sağlayıcı `SkipProvider` ile **sessizce**
 atlanır; davranış değişmez. Hata durumunda (401/403/429) menüde tek tıkla anahtar girişi açılır.
 

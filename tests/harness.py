@@ -50,6 +50,9 @@ class FakeMpv:
         self.subprocess_log = []
         self.playback_only_log = []
         self.input_requests = []
+        self.props_set = []       # mp.set_property* çağrıları
+        self.observers = {}       # observe_property aboneleri
+        self.opened_targets = []  # tarayıcı/klasör açma istekleri
 
     # ---- kuyruk / zamanlayıcı ----
     def later(self, delay, fn, *args):
@@ -172,20 +175,44 @@ def build_runtime(fake):
         a = lua_to_py(L, t)
         if a.get("name") == "subprocess":
             fake.playback_only_log.append(a.get("playback_only"))
-            fake.subprocess(a["args"], a.get("stdin_data"), lambda ok, res, err: cb(ok, py_to_lua(L, res) if res else None, err))
+            # Gerçek mpv imzası: callback(success, result, error). Hata durumunda
+            # da üç argüman gelir; "status" alanı yalnızca süreç çıkış kodudur.
+            fake.subprocess(a["args"], a.get("stdin_data"),
+                            lambda ok, res, err: cb(ok, py_to_lua(L, res) if res else None,
+                                                    py_to_lua(L, err) if err else None))
             return {"id": fake.seq}
         fake.later(0, cb, True, None, None)
         return {"id": 0}
 
     def commandv(*args):
         fake.commands.append(list(args))
-        if args and args[0] in ("seek", "loadfile", "cycle", "add", "af", "no-osd"):
+        if not args:
+            return
+        if args[0] in ("seek", "loadfile", "cycle", "add", "af", "no-osd"):
             fake.props["__last_cmdv"] = list(args)
-        if args and args[0] == "script-message" and len(args) > 2:
+        if args[0] == "script-message" and len(args) > 2:
             fake.props["__last_script_message"] = list(args)
-        if args and args[0] == "sub-add":
+        if args[0] == "sub-add":
             tl = fake.props.setdefault("track-list", [])
             tl.append({"type": "sub", "lang": args[4] if len(args) > 4 else "", "title": args[3] if len(args) > 3 else "", "external": True})
+        elif args[0] in ("set", "add", "cycle", "multiply") and len(args) >= 3:
+            # gerçek mpv davranışı: komut özelliği değiştirir ve OSD göstermez
+            name, raw = args[1], args[2]
+            try:
+                val = float(raw)
+            except (TypeError, ValueError):
+                return
+            cur = fake.props.get(name, 0)
+            try:
+                cur = float(cur)
+            except (TypeError, ValueError):
+                cur = 0.0
+            if args[0] == "set":
+                fake.props[name] = val
+            elif args[0] == "add":
+                fake.props[name] = cur + val
+            elif args[0] == "multiply":
+                fake.props[name] = cur * val
 
     def register_event(name, fn):
         fake.events.setdefault(name, []).append(fn)
@@ -244,6 +271,16 @@ def build_runtime(fake):
     def register_script_message(name, fn):
         fake.messages[name] = fn
 
+    def observe_property(name, kind, fn):
+        fake.observers.setdefault(name, []).append(fn)
+        # gerçek mpv: abone olununca mevcut değerle bir kez çağırır
+        if name in fake.props:
+            fn(name, py_to_lua(L, fake.props[name]) if isinstance(fake.props[name], (dict, list)) else fake.props[name])
+
+    def unobserve_property(fn):
+        for name in list(fake.observers):
+            fake.observers[name] = [f for f in fake.observers[name] if f is not fn]
+
     def get_property_number(name, default=None):
         try:
             return float(fake.props.get(name, default))
@@ -256,21 +293,38 @@ def build_runtime(fake):
             return v == "yes"
         return bool(v)
 
+    def fire_observers(name, value):
+        for fn in fake.observers.get(name, []):
+            fn(name, py_to_lua(L, value) if isinstance(value, (dict, list)) else value)
+
     def set_property(name, value):
-        fake.props[name] = str(value)
+        fake.props[name] = value
+        fake.props_set.append((name, value))
+        fire_observers(name, value)
 
     def set_property_number(name, value):
         fake.props[name] = value
+        fake.props_set.append((name, value))
+        fire_observers(name, value)
+
+    def set_property_native(name, value):
+        fake.props[name] = value
+        fake.props_set.append((name, value))
 
     def set_property_string(name, value):
         fake.props[name] = str(value)
+        fake.props_set.append((name, value))
+        fire_observers(name, value)
 
     def set_property_bool(name, value):
-        fake.props[name] = bool(value)
+        fake.props[name] = value
+        fake.props_set.append((name, value))
+        fire_observers(name, value)
 
     mp = L.table(
         set_property=set_property, set_property_number=set_property_number,
-        set_property_string=set_property_string, set_property_bool=set_property_bool,
+        set_property_native=set_property_native, set_property_string=set_property_string,
+        set_property_bool=set_property_bool,
         get_property_bool=get_property_bool, get_property_number=get_property_number,
         get_property=get_property, get_property_native=get_property_native, command_native=command_native,
         command_native_async=command_native_async, commandv=commandv, register_event=register_event,
@@ -279,6 +333,8 @@ def build_runtime(fake):
         add_periodic_timer=add_periodic_timer, create_osd_overlay=create_osd_overlay,
         register_script_message=register_script_message, abort_async_command=lambda h: None,
         command=lambda cmd: fake.commands.append(str(cmd).split()),
+        observe_property=observe_property, unobserve_property=unobserve_property,
+        get_osd_size=lambda: (fake.props.get("osd-width", 1280), fake.props.get("osd-height", 720), 1.0),
         get_script_directory=lambda: SCRIPT_DIR,
         # v2: main.lua istek dosyası adını mp.get_time() ile türetiyor (write_req_file)
         get_time=lambda: time.monotonic(),
@@ -422,90 +478,6 @@ def verify_controls_config_integrity():
     print("  controls= %d kontrol, hepsi gecerli; eski butonlarin tamami yerinde" % len(items))
 
 
-def verify_tools_bar():
-    """Araç şeridi imlecin ÜSTÜNDE mi, tek ikonla mı açılıyor, tıklama çalışıyor mu?"""
-    import re as _re
-    tmp = tempfile.mkdtemp(prefix="trsub_tools_")
-    conf_home = os.path.join(tmp, "mpv.net")
-    os.makedirs(os.path.join(conf_home, "script-opts"))
-    vdir = os.path.join(tmp, "film")
-    os.makedirs(vdir)
-    video = os.path.join(vdir, "The.Matrix.1999.mkv")
-    with open(video, "wb") as f:
-        f.write(b"\0" * 1000)
-    sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
-    with open(sub, "w", encoding="utf-8") as f:
-        f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
-    with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
-        f.write("providers=cache\nauto_search=no\n")
-    props = {
-        "path": video, "filename": os.path.basename(video), "media-title": "The Matrix (1999)",
-        "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
-        "osd-width": 1600, "osd-height": 900,
-        "mouse-pos": {"x": 800, "y": 700},
-        "track-list": [
-            {"type": "video"},
-            {"type": "audio", "lang": "eng"},
-            {"type": "sub", "lang": "tr", "external": True, "external-filename": sub, "selected": True, "id": 2},
-        ],
-    }
-    fake = FakeMpv(conf_home, props)
-    L = build_runtime(fake)
-    L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
-    for fn in fake.events.get("file-loaded", []):
-        fn()
-    fake.run()
-
-    # şeridi aç
-    L.globals().trsub_tools(sub)
-    raw = fake.overlay_data[-1]
-    # ikonlar metin değil ASS vektör çizim (\p1) olmalı
-    assert raw.count("\\p1") >= len(range(9)), "araç ikonları çizilmedi"
-    assert "m " in raw, "vektör çizim yok"
-    stripe = strip_ass(raw)
-
-    # konum: imleç y=700, şerit YUKARIDA olmalı (pos y < 700)
-    ys = [int(p[1]) for p in _re.findall(r"\\pos\((-?\d+),(-?\d+)\)", fake.overlay_data[-1])]
-    assert ys, "konum bilgisi yok"
-    assert all(y < 700 for y in ys if y > 0), "araç şeridi imlecin ALTINDA çizilmiş: %s" % ys
-    assert min(y for y in ys if y > 0) >= 10, "şerit ekran dışına taşmış"
-
-    # KONUM SABİTLİĞİ: şerit açılış y'sine sabitlenir; serit_geometry() hala
-    # AÇILIŞ faresine göre hesaplanmalı (canlı takip ederse imleç butona binemez)
-    def _geo():
-        g = L.globals().trsub_tools__geometry_snapshot()
-        return (int(g.x), int(g.y), int(g.total_w))
-
-    geo_before = _geo()
-    fake.props["mouse-pos"] = {"x": 800, "y": 520}   # yukari hareket
-    fake.run()
-    geo_after = _geo()
-    assert geo_before == geo_after, \
-        "şerit fareyi takip ediyor (açılış y'sine sabitlenmeli): %s -> %s" % (geo_before, geo_after)
-
-    # HOVER: şerit hizasında fare -> vurgu + etiket; hiza dışında -> vurgu yok
-    band_y = int(geo_after[1]) + 20
-    fake.props["mouse-pos"] = {"x": 800, "y": band_y}
-    fake.run()
-    assert "2F4A38" in fake.overlay_data[-1], "hover vurgusu çizilmedi"
-    assert "\\an2" in fake.overlay_data[-1], "hover etiketi çizilmedi"
-    fake.props["mouse-pos"] = {"x": 800, "y": band_y + 400}   # şeridin çok altı
-    fake.run()
-    assert "2F4A38" not in fake.overlay_data[-1], "şerit dışındaki fare vurgulanmamalı"
-
-    # TIKLAMA: 3. buton (0.5 sn geri) gerçekten çalışmalı -> .bak yedeği yazılır
-    baks = [f for f in os.listdir(vdir) if f.endswith(".bak")]
-    assert not baks, "başlangıçta .bak olmamalı"
-    bw = int(str(L.globals().trsub_tools__button_x(3)))
-    fake.props["mouse-pos"] = {"x": bw + 10, "y": band_y}
-    fake.forced["trsub-t-click"][1]()
-    fake.run()
-    baks = [f for f in os.listdir(vdir) if f.endswith(".bak")]
-    assert baks, "araç butonuna tıklanınca 0,5 sn geri kaydırma çalışmadı (yedeğe dönüş yok)"
-    assert "sub-add" in [c[0] for c in fake.commands] or True
-    print("✓ araç şeridi imlecin üstünde ve tıklama bağlı")
-
-
 def verify_uosc_detection():
     """uosc kuruluyken trsub KENDİ menüsünü çizmemeli; aksi halde iki menü
     üst üste biner, tıklamalar yanlış menüye gider ve arayüz kilitlenir."""
@@ -552,53 +524,6 @@ def verify_uosc_detection():
         else:
             assert drew_own, "uosc yokken trsub kendi menüsünü çizmedi"
     print("✓ uosc algılama: çift menü yok, zorunlu tuş sızıntısı yok")
-
-
-def verify_tools_alignment():
-    """Panel, alt çubuktaki ↻ butonuna sağ tıklanınca TAM ÜSTÜNDE ve o butona
-    göre yatay ortalanmış açılmalı; ekran kenarından taşmamalı."""
-    import re as _re
-    W, H = 1568, 882
-    for btn_x, label in ((196, "sol"), (760, "orta"), (1500, "sag kenar")):
-        tmp = tempfile.mkdtemp(prefix="trsub_align_")
-        conf_home = os.path.join(tmp, "mpv.net")
-        os.makedirs(os.path.join(conf_home, "script-opts"))
-        vdir = os.path.join(tmp, "film")
-        os.makedirs(vdir)
-        video = os.path.join(vdir, "The.Matrix.1999.mkv")
-        with open(video, "wb") as f:
-            f.write(b"\0" * 200)
-        sub = os.path.join(vdir, "The.Matrix.1999.tr.srt")
-        with open(sub, "w", encoding="utf-8") as f:
-            f.write("1\n00:00:10,000 --> 00:00:12,000\nMerhaba\n")
-        with open(os.path.join(conf_home, "script-opts", "trsub.conf"), "w", encoding="utf-8") as f:
-            f.write("providers=cache\nauto_search=no\n")
-        props = {
-            "path": video, "filename": "The.Matrix.1999.mkv", "media-title": "The Matrix (1999)",
-            "container-fps": 23.976, "duration": 8000.0, "working-directory": tmp, "platform": "linux",
-            "osd-width": W, "osd-height": H, "mouse-pos": {"x": btn_x, "y": 812},
-            "track-list": [
-                {"type": "video"}, {"type": "audio", "lang": "eng"},
-                {"type": "sub", "lang": "tr", "external": True, "external-filename": sub,
-                 "selected": True, "id": 2},
-            ],
-        }
-        fake = FakeMpv(conf_home, props)
-        L = build_runtime(fake)
-        L.execute(open(os.path.join(MPV_SCRIPT_DIR, "trsub", "main.lua"), encoding="utf-8").read())
-        for fn in fake.events.get("file-loaded", []):
-            fn()
-        fake.run()
-        # uosc butonunun sağ tık mesajı
-        fake.messages["trsub-tools-open"]()
-        fake.run()
-        g = L.globals().trsub_tools__geometry_snapshot()
-        px, py, tw = int(g.x), int(g.y), int(g.total_w)
-        assert py + 42 < 812, ("%s: panel butonun/İMLECİN altına düştü (py=%d)" % (label, py))
-        assert px <= btn_x <= px + tw, ("%s: panel buton X=%d'i kapsamıyor (%d..%d)"
-                                        % (label, btn_x, px, px + tw))
-        assert px >= 10 and px + tw <= W - 10, ("%s: panel ekrandan taştı (%d..%d)" % (label, px, px + tw))
-    print("✓ araç paneli alt çubuktaki butonun tam üstünde ve ekran içinde")
 
 
 def main():

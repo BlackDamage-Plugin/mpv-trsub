@@ -13,6 +13,7 @@ Bu klasörü devralan kişi/ajan için 5 dakikalık özet. Ayrıntılar: `MPV_EN
   Test currently active providers on Windows; start with `turkcealtyazi`, keyless OpenSubtitles v3, and key-enabled SubSource/SubDL. Source API schemas except SubSource's mocked contract remain tied to current endpoint behavior. Then test inside real mpv.net on Windows (current follow-ups in `TASKS.md` §B).
 - **Contracts you must keep:** provider module interface (`NAME, LABEL, search(http,q,cfg) -> [item]`, `download(http,item,cfg) -> (bytes, filename)`),
   item keys, backend JSON (see `PLAN.md` §3), output naming `<base>.tr.srt` / `<base>.tr.<label>.srt`, Lua 5.1 compatibility, stdlib-only Python.
+- **Dead-button lesson (2026-12-08):** In Lua 5.1 a `local function` is invisible before its definition line. `download_item`, `select_local_sub`, and `delete_subtitle_file` were used by the uosc menu callback above their definitions, so `Sıradaki sonucu dene` / `Film / dizi ara…` / local-subtitle rows threw `attempt to call global '...' (a nil value)` — invisible in the log, a dead button for the user. They are now forward declared at the top. `tests/test_uosc_menu_dead_buttons.py` (source scan + every row/action must react) and `tests/test_tool_strip.py` (right-click ↻ strip) lock both classes. Any new function used by a menu/key handler **must** be added to the forward-declaration block.
 - **Known gaps:** User-reported Windows checks have not been reproduced in the sandbox; provider availability varies by region and time. RAR extraction remains unverified here (no 7z in sandbox). SubSource is explicitly experimental and mock-only. The Windows installer source has not yet been compiled or run; third-party maintenance, bot challenges, and API access cannot be guaranteed by code.
 - **Language:** the user communicates in informal Turkish; docs and UI strings are Turkish. Keep UI strings Turkish.
 
@@ -47,6 +48,8 @@ pip install lupa && python tests/harness.py
 
 ### Dokunurken dikkat
 - `main.lua` **Lua 5.1 uyumlu** kalmalı (goto yok, `for` değişkenine atama yok, integer bölme yok).
+- **İleri bildirim kuralı:** Menü/tuş geri çağrılarında kullanılan yerel fonksiyonlar, tanımlarından önce `local a, b, c` satırıyla bildirilmeli. Aksi halde çağrı `nil`'e gider, hata log kuyruğunda kaybolur ve kullanıcı için "buton çalışmıyor" olarak görünür. `python3 -m unittest tests.test_uosc_menu_dead_buttons` bunu kaynaktan yakalar.
+- Menüde yeni bir satır/eylem eklerken `tests/test_uosc_menu_dead_buttons.py::test_every_row_reacts` her satırın ve her ikonun görünür tepki verdiğini doğrular; sessiz bırakmayın.
 - Python tarafında **pip paketi ekleme** (requests, bs4 vb. yok); 3.7 uyumluluğu (walrus yok, `list[str]` tip imleri yok).
 - Sağlayıcı eklerken `providers/__init__.py` `ALL` listesine ekle ve `trsub.conf` açıklamasına yaz.
 - Onsraman çevirileri yeniden dağıtılmaz; eklenti yalnızca yerel indirir.

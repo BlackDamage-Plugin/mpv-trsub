@@ -1,3 +1,31 @@
+# mpv-trsub v1.3.1 — Ölü buton sınıfı temizliği (menü + sağ tık araç şeridi)
+
+## 🇹🇷 Türkçe
+
+### Bu sürümde düzeltilenler
+- **Menüdeki ölü satırlar düzeltildi (`Sıradaki sonucu dene`, `Film / dizi ara…`, yerel altyazı satırları):** Lua 5.1'de `local function` tanımlandığı satırdan önce görünmez. `download_item`, `select_local_sub` ve `delete_subtitle_file` gibi üç fonksiyon menü geri çağrısından **tanımlarından önce** çağrılıyordu; bu yüzden menüden tıklandığında `attempt to call global 'download_item' (a nil value)` hatası oluşuyor ve hata kuyruğunda kaybolduğu için buton "çalışmıyor" görünüyordu. Artık ileri bildirim (forward declaration) var ve bu hata sınıfı `tests/test_uosc_menu_dead_buttons.py` ile kalıcı olarak kilitlendi.
+- **"Sıradaki sonucu dene" artık kalıcı olarak ölmüyor:** Denenen sonuçlar listesi (`S.tried`) yeni aramada sıfırlanıyor; tüm sonuçlar denendiğinde buton sessiz kalmıyor, nedeni ve çözümü söylüyor.
+- **Arama akışından sonra buton cevapsız kalmıyor:** Menü geri dönüşleri artık her zaman `open-menu` gönderiyor. `update-menu` yalnızca aynı tipte menü açıkken uygulanır; tip değiştiğinde (arama paleti → sonuç listesi) sessizce yok sayılıyordu.
+- **Sağ tık araç şeridi geri geldi:** README'de belgelenen ve bir ara koddan düşen ↻ butonuna sağ tık ile açılan 9 butonlu araç şeridi yeniden uygulandı (`trsub-tools-open`). İmlecin üstünde, butona göre yatay ortalanmış, açılış y'sine sabit; `1`–`9` tuşları ve fareyle tıklama çalışır, fareyle üzerine gelince araç adı görünür, `Esc` / dışına tıklama kapatır.
+- **Sessiz kalan her yol cevap veriyor:** var olmayan klasör, sayfası olmayan sonuç, bilinmeyen eylem ve tarayıcı açılamaması durumlarında artık OSD mesajı var. "Altyazıyı kaydır" satırına düz tıklama da ne yapılacağını söylüyor.
+- **Eşitleme sonrası Geri Al tutarlı:** "zaten senkron" sonucu da geri alınabilir durum kaydediyor.
+- **Doğrulama:** 89 birim testi (menü ölü butonları + araç şeridi için 20 yeni regresyon testi), `tests/harness.py`, `tests/uosc_render_check.py` sıfır hata ile geçti.
+
+---
+
+## 🇬🇧 English
+
+### Fixed in this release
+- **Dead menu rows fixed (`Sıradaki sonucu dene`, `Film / dizi ara…`, local subtitle rows):** In Lua 5.1 a `local function` is invisible before its definition line. `download_item`, `select_local_sub`, and `delete_subtitle_file` were referenced from the uosc menu callback *above* their definitions, so clicking produced `attempt to call global 'download_item' (a nil value)` which was swallowed by the traceback log — the row looked dead. Forward declarations added and the whole class is now locked by `tests/test_uosc_menu_dead_buttons.py`.
+- **"Try next result" no longer dies permanently:** the tried set (`S.tried`) resets on every new search, and when everything has been tried the row explains why instead of staying silent.
+- **Buttons stay responsive after the search flow:** menu returns always use `open-menu`; `update-menu` is only honoured while a menu of the *same type* is open, so it was silently ignored when switching from the search palette back to the result list.
+- **Right-click tool strip restored:** the documented (but missing) 9-button strip behind right-click on the ↻ button is implemented again (`trsub-tools-open`): above the cursor, horizontally centered on the button, fixed to its opening Y, driven by `1`–`9` and by mouse clicks, with hover labels, closed by `Esc` or an outside click.
+- **Every silent path now answers:** missing folder, result without a page, unknown action and browser launch failures all produce an OSD message; a plain click on the "shift subtitle" row explains what to do.
+- **Sync undo is consistent:** an "already synced" result is now also undoable.
+- **Verification:** 89 unit tests (20 new regressions for dead menu rows and the tool strip), `tests/harness.py`, and `tests/uosc_render_check.py` all pass.
+
+---
+
 # mpv-trsub v1.3.0 — Temiz ana dal: basılı tutmalı alt kontrol çubuğu ve güncel kaynaklar
 
 ## 🇹🇷 Türkçe

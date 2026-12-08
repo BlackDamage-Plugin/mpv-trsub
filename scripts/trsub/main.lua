@@ -4749,6 +4749,8 @@ local MPV_ACTIONS = {
             local json = utils.format_json({
                 title = "Görüntü profili", type = "trsub-image", items = items,
                 footnote = "W kırparak doldur · E uzat · C otomatik kırp · Alt+0 sıfırla",
+                -- callback OLMADAN uosc tıklamayı hiçbir yere göndermez (ölü menü).
+                callback = { SCRIPT_NAME, "uosc-cb" },
             })
             if json then mp.commandv("script-message-to", "uosc", "open-menu", json, "Görüntü profili") end
         else
@@ -4780,11 +4782,14 @@ local MPV_ACTIONS = {
     -- izleme geçmişi ve favoriler
     history = function()
         if UOSC_ACTIVE then
-            S.pane = "settings"
+            -- Pane DEĞİŞTİRİLMEZ: bu menü kendi tipinde açılır; pane'i değiştirmek
+            -- sonradan açılan ana menüyü ayarlar panelinde bırakıyordu.
             S.menu_open = true
             local json = utils.format_json({
                 title = "İzleme geçmişi ve favoriler", type = "trsub-history",
                 items = history_items(), footnote = "Son 40 dosya · kaldığın yerden devam · Esc: kapat",
+                -- callback yoksa satırlar/ikonlar sessizce ölü kalır (uosc kuralı).
+                callback = { SCRIPT_NAME, "uosc-cb" },
             })
             if json then mp.commandv("script-message-to", "uosc", "open-menu", json, "İzleme geçmişi") end
         else

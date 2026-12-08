@@ -376,7 +376,8 @@ def _pick_output_destination(sub_path, video_path, cache_dir):
 def _slice_sub_to_window(sub_path, max_sec, out_path):
     """Büyük 4K dosyalar için altyazının ilk max_sec saniyedeki satırlarını geçici dosyaya keser."""
     try:
-        raw = open(sub_path, "r", encoding="utf-8-sig", errors="replace").read().replace("\r\n", "\n")
+        with open(sub_path, "r", encoding="utf-8-sig", errors="replace") as fh:
+            raw = fh.read().replace("\r\n", "\n")
     except OSError:
         return 0
     ext = os.path.splitext(sub_path)[1].lower()
@@ -393,7 +394,8 @@ def _slice_sub_to_window(sub_path, max_sec, out_path):
             else:
                 kept.append(line)
         if cues >= 12:
-            open(out_path, "w", encoding="utf-8").write("\n".join(kept) + "\n")
+            with open(out_path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(kept) + "\n")
         return cues
 
     kept = []
@@ -405,7 +407,8 @@ def _slice_sub_to_window(sub_path, max_sec, out_path):
         if sec < max_sec:
             kept.append(blk)
     if len(kept) >= 12:
-        open(out_path, "w", encoding="utf-8").write("\n\n".join(kept) + "\n")
+        with open(out_path, "w", encoding="utf-8") as fh:
+            fh.write("\n\n".join(kept) + "\n")
     return len(kept)
 
 

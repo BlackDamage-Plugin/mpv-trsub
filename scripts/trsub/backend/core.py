@@ -1059,6 +1059,29 @@ def _run_quiet(args, cwd=None, timeout=60):
     return subprocess.run(args, **kw)
 
 
+# Zip bomb / aşırı bellek koruması: arşiv içinden tek dosya ve toplam boyut sınırı.
+MAX_ARCHIVE_ENTRY_BYTES = 60 * 1024 * 1024
+MAX_ARCHIVE_TOTAL_BYTES = 200 * 1024 * 1024
+
+
+def archive_entry_allowed(size, running_total,
+                          entry_limit=MAX_ARCHIVE_ENTRY_BYTES,
+                          total_limit=MAX_ARCHIVE_TOTAL_BYTES):
+    """Arşivdeki bir üye okunmalı mı? (açılmış boyut sınırları)"""
+    try:
+        size = int(size or 0)
+        running_total = int(running_total or 0)
+    except (TypeError, ValueError):
+        return False
+    if size < 0:
+        return False
+    if size > entry_limit:
+        return False
+    if running_total + size > total_limit:
+        return False
+    return True
+
+
 def extract_archive(data, name="", depth=0):
     """Arşiv baytları → [(dosya_adı, bayt), ...]. Zip için saf Python, rar/7z için harici araç."""
     kind = sniff(data, name)
@@ -1068,9 +1091,14 @@ def extract_archive(data, name="", depth=0):
             zf = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile:
             raise ProviderError("bozuk zip dosyası")
+        total = 0
         for info in zf.infolist():
             if info.is_dir():
                 continue
+            if not archive_entry_allowed(info.file_size, total):
+                # Şişirilmiş arşiv (zip bomb) veya aşırı büyük dosya: atla.
+                continue
+            total += int(info.file_size or 0)
             fname = info.filename
             if not (info.flag_bits & 0x800):   # UTF-8 bayrağı yoksa cp437→cp1254 düzelt
                 try:

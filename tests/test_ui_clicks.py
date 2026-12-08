@@ -5,7 +5,7 @@
 Kapsam:
   1) Ceviri butonu -> trsub-menu mesaji -> uosc'ye open-menu (menu acilir)
      ikinci basis -> close-menu (olu buton degil, toggle calisiyor)
-  2) trsub-tools-open -> arac paneli cizilir
+  2) trsub-tools-open -> arac seridi cizilir (ayrintili test: test_tool_strip.py)
   3) trsub-sync-toggle -> esitleme yolu tetiklenir
 """
 import json
@@ -115,6 +115,17 @@ class UiClicksTest(unittest.TestCase):
         self.fake.messages["trsub-sync-undo"]()
         self.fake.run()
         self.assertTrue(self.fake.osd_log, "trsub-sync-undo hic OSD mesaji uretmedi")
+
+    def test_tools_open_message_draws_strip(self):
+        """Alt cubuktaki ↻ butonuna sag tik (trsub-tools-open) serit cizmeli."""
+        self.assertIn("trsub-tools-open", self.fake.messages,
+                      "trsub-tools-open isleyicisi kayitli degil (sag tik olu)")
+        self.fake.overlay_data.clear()
+        self.fake.messages["trsub-tools-open"]()
+        self.fake.run()
+        self.assertTrue(self.fake.overlay_data and self.fake.overlay_data[-1],
+                        "arac seridi cizilmedi")
+        self.assertNotIn("attempt to call", str(self.fake.overlay_data[-1]))
 
     def test_control_buttons_shift_and_restore(self):
         """Alt cubuktaki kaydirma/geri yukleme dugmeleri (trsub-control) calismali."""

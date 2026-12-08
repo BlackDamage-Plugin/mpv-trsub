@@ -1,3 +1,73 @@
+# mpv-trsub v1.3.2 — Sistem kontrolü, ayrıntılı eşitleme paneli ve izleme kolaylıkları
+> Bu sürüm, **v1.3.1 EXE'sindeki menü/sağ tık düzeltmelerinin üzerine** kurulur; hepsi içinde.
+
+## 🇹🇷 Türkçe
+
+### v1.3.1'den devralınan düzeltmeler (bu sürümde de var)
+- **Menüdeki ölü satırlar düzeltildi** (`Sıradaki sonucu dene`, `Film / dizi ara…`, yerel altyazı satırları): Lua 5.1'de `local function` tanımından önce görünmediği için `download_item`, `select_local_sub`, `delete_subtitle_file` menü geri çağrısından erken çağrılıyor ve `attempt to call global ... (a nil value)` hatası sessizce yutuluyordu. İleri bildirim eklendi, hata sınıfı `tests/test_uosc_menu_dead_buttons.py` ile kilitlendi.
+- **"Sıradaki sonucu dene" kalıcı olarak ölmüyor:** denenen sonuç listesi her yeni aramada sıfırlanıyor, hepsi denendiğinde nedenini söylüyor.
+- **Arama akışından sonra menü cevapsız kalmıyor:** dönüşler her zaman `open-menu` gönderiyor.
+- **Sağ tık araç şeridi geri geldi:** ↻ butonuna sağ tık ile açılan 9 butonlu şerit (`trsub-tools-open`); `1`–`9` ve fare ile çalışır, `Esc` kapatır.
+- **Sessiz kalan her yol cevap veriyor:** var olmayan klasör, sayfası olmayan sonuç, bilinmeyen eylem ve tarayıcı açılamaması durumlarında OSD mesajı var. "Eşitleme sonrası Geri Al" de "zaten senkron" sonucunda tutarlı.
+
+### Yeni: kontrol ve tanılama
+- **Sistem kontrolü ekranı** (`Ayarlar ve araçlar > Sistem kontrolü`): Python sürümü/yolu, FFmpeg + ffprobe, arşiv araçları (7-Zip/WinRAR/tar), eşitleme motorları (LAPSE/alass/ffsubsync), desteklenen altyazı ve arşiv biçimleri, disk boş alanı ile `trsub_cache` ve video klasörüne yazma izni tek ekranda. Her uyarı satırı **ne yapılacağını** söyler. Aynı kontrol komut satırından: `python trsub.py syscheck --media "film.mkv"`.
+- **Ayrıntılı eşitleme paneli** (`Eşitleme durumu`, Alt+D): seçili altyazı dosyası/izi (harici mi gömülü mü), dili ve biçimi, seçili ses izi, `sub-delay`, pozisyon/süre, sürerken **aşama ve geçen süre**, son eşitlemenin motoru/özeti/süresi, denenen motorlar ve sonuç özeti.
+- **Altyazı uyum açıklaması**: her sonuç satırında ve `En iyi eşleşme` satırında sürüm/kaynak/bölüm/fps/süre uyumu kısa etiketle gösterilir ("sürüm aynı · bölüm aynı (güçlü)"), yanında **"senkron garantisi değildir"** uyarısı yer alır. `⋮ > bilgi` eylemi tam açıklamayı gösterir.
+- **Dosya koruması**: indirilen altyazı hiçbir zaman var olan dosyanın üzerine yazmaz; aynı içerik tekrar indirilirse dosya çoğaltılmaz, OSD "zaten vardı, üzerine yazılmadı" der.
+
+### Yeni: izleme kolaylıkları (hepsi Ayarlar ve araçlar altında)
+- **Görüntü profili**: orijinal / sığdır / doldur / uzat tek menüden (`crop_stretch.set_profile`); eski W/E/C ve Alt+0 tuşları aynen çalışır.
+- **Altyazı görünümü**: boyut, kenarlık, konum, renk paleti, "anime ASS stillerini koru" ve geçici gizleme.
+- **Gece sesi ve diyalog**: hafif/orta/güçlü dinamik sıkıştırma ve tek satırda orijinal sese dönüş.
+- **Akıllı sonraki bölüm**: klasördeki **en yakın sonraki** bölüm bulunur (S01E01 → S01E02), menüde bildirim + elle açma, isteğe bağlı otomatik geçiş sayacı (`next_episode_auto`, iptal: `trsub-next-cancel`).
+- **İki altyazı aynı anda**: TR altta, EN üstte; iz seçimi, konum takası ve tek tuşla kapatma (`secondary-sid`).
+- **Sahne işaretleri**: o anki zamanı kaydet, listeden atla, sil (hepsi `~~/trsub_extras.json`).
+- **İntro/jenerik atlama**: başlangıç-bitişi işaretle, bölüm (chapter) başlıklarından otomatik çıkar, istenirse her oynatmada otomatik atla.
+- **İzleme geçmişi ve favoriler**: son 40 dosya, favori listesi, **kaldığın yerden devam** satırı.
+- **API anahtarı bulma yardımı**: SubSource/SuBDL/AltyaziDB/OpenSubtitles anahtar ekranlarında adım adım yol + "profil sayfasını aç" kısayolu.
+
+### Değişenler
+- Ana ekrana yalnızca **iki giriş** eklendi: `Eşitleme durumu` ve `Ayarlar ve araçlar`. Diğer her şey (görüntü, altyazı görünümü, çift altyazı, gece sesi, sonraki bölüm, işaretler, intro, geçmiş, sistem kontrolü) alt menülerde — video ekranı kalabalıklaşmadı, mevcut satırların yeri/sırası korundu.
+- `uosc` yoksa ASS yedek menüde Tab (eşitleme paneli) ve Shift+Tab (ayarlar) ile aynı panellere erişilir. Tab/Shift+Tab'daki `switch_pane` nil hatası giderildi.
+- Backend `1.2.12`, `trsub.conf` şablonuna `next_episode*`, `intro_skip_auto`, `resume_playback` seçenekleri eklendi; `input.conf`'a Alt+D / Alt+K eklendi (Alt+S eşitleme olarak korundu).
+- **Doğrulama:** 103 birim testi, `tests/harness.py` (tüm testler geçti) ve `tests/uosc_render_check.py` yeşil.
+
+### İndirilebilir dosyalar
+- **`mpv-trsub-setup.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Çift tıkla, `mpv.net` klasörünü seç, bitti.
+- **`mpv-trsub.zip`** — Kurulum EXE'si istemeyenler için taşınabilir tam paket (elle kurulum + kaynak).
+
+> v1.3.1 kuruluysa doğrudan üzerine kur; `script-opts/trsub.conf` korunur.
+
+---
+
+## 🇬🇧 English
+
+### Carried over from v1.3.1 (still included)
+- **Dead menu rows fixed**: in Lua 5.1 a `local function` is invisible before its definition line, so `download_item`, `select_local_sub` and `delete_subtitle_file` were referenced above their definitions and produced a swallowed `attempt to call global ... (a nil value)`. Forward declarations added; the class is locked by `tests/test_uosc_menu_dead_buttons.py`.
+- **"Try next result" no longer dies permanently**; the tried set resets on every search and the row explains when everything has been tried.
+- **Buttons stay responsive after the search flow** (menu returns always use `open-menu`).
+- **Right-click tool strip restored** (`trsub-tools-open`): 9 buttons, driven by `1`–`9` and mouse clicks, closed by `Esc`.
+- **Every silent path now answers** with an OSD message; sync undo is consistent for "already synced".
+
+### New: diagnostics
+- **System check screen**: Python, FFmpeg/ffprobe, archive tools, sync engines, supported formats, free disk space and write permission for `trsub_cache` and the video folder — each warning tells you the fix. Also `python trsub.py syscheck --media "movie.mkv"`.
+- **Detailed sync panel** (`Eşitleme durumu`, Alt+D): selected subtitle track/file (external or embedded), language/codec, audio track, `sub-delay`, position/duration, live phase + elapsed time, last sync engine/summary/duration, engines tried.
+- **Match explanation**: version/source/episode/fps/duration compatibility shown next to the score, with an explicit "not a sync guarantee" note; `⋮ > info` shows the full breakdown.
+- **File protection**: downloads never overwrite an existing subtitle; identical content is reused instead of duplicated.
+
+### New: viewing conveniences (all under Settings & tools)
+- Image profiles (original/fit/fill/stretch, single source of truth), subtitle appearance panel (size/border/position/color/ASS-style protection), night audio compression with one-tap revert, smart next episode (nearest next episode + optional auto-advance countdown), dual subtitles (TR bottom · EN top), scene bookmarks, intro/credits skipping (manual range, chapter detection, optional auto-skip), watch history & favorites with resume position, and an API-key help screen with step-by-step location and a "open profile page" shortcut.
+- Only **two entries** were added to the main screen (`Eşitleme durumu`, `Ayarlar ve araçlar`); everything else lives in submenus. Backend `1.2.12`, new `trsub.conf` options, Alt+D/Alt+K shortcuts. 103 unit tests + harness all green.
+
+### Downloads
+- **`mpv-trsub-setup.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Double-click, pick your `mpv.net` folder, done.
+- **`mpv-trsub.zip`** — Portable full package for people who don't want the EXE installer (manual install + source).
+
+> Install on top of v1.3.1 if you have it; `script-opts/trsub.conf` is preserved.
+
+---
+
 # mpv-trsub v1.3.0 — Temiz ana dal: basılı tutmalı alt kontrol çubuğu ve güncel kaynaklar
 
 ## 🇹🇷 Türkçe

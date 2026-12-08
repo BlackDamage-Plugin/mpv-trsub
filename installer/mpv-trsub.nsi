@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.3.0"
+  !define VERSION "1.3.2"
 !endif
 
 !define PRODUCT "mpv-trsub"

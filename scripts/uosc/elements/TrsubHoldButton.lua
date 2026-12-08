@@ -41,6 +41,12 @@ function TrsubHoldButton:render()
     local ass = Button.render(self)
     if self:get_visibility() > 0 then
         cursor:zone('primary_down', self, function() self:start_hold() end)
+        -- Sağ tık: trsub araç şeridini aç/kapat (README'de belgelenen davranış).
+        -- Button sınıfı yalnızca sol tıkı bağladığı için burada açıkça bağlıyoruz.
+        cursor:zone('secondary_click', self, function()
+            if self.pressed then self:stop_hold() end
+            mp.commandv('script-message', 'trsub-tools-open')
+        end)
     end
     return ass
 end

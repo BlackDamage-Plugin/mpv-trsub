@@ -121,6 +121,24 @@ class VersionSourceTest(unittest.TestCase):
         self.assertIn("gh release view", wf, "publish adimi release var mi diye bakmiyor")
         self.assertIn("already exists", wf, "mevcut release durumu kullaniciya soylenmiyor")
 
+    def test_workflow_version_input_is_optional(self):
+        """Surum tek kaynaktan gelir; workflow girdisi bos birakilinca NSI'den okunur."""
+        wf = read(WORKFLOW)
+        self.assertIn('default: ""', wf,
+                      "workflow version girdisi bos varsayilanli degil (ayni numara iki yerde tutuluyor)")
+        self.assertIn("Version mismatch", wf,
+                      "girdi ile NSI uyusmazsa CI patlamali (yanlis surum yayinlanmasin)")
+
+    def test_no_stale_version_mentions(self):
+        """Eski surum numarasi dosya adlarinda/dokumanlarda kalmamali."""
+        ver = versioninfo.version()
+        for doc in ("README.md", "RELEASE_NOTES.md"):
+            text = read(os.path.join(ROOT, doc))
+            head = text.split("\n# mpv-trsub v", 2)[0] if doc == "RELEASE_NOTES.md" else text
+            others = set(re.findall(r"mpv-trsub-(?:setup-)?(\d+\.\d+\.\d+)\.(?:exe|zip)", head))
+            stale = sorted(v for v in others if v != ver)
+            self.assertEqual(stale, [], "%s icinde eski surumlu dosya adi var: %s" % (doc, stale))
+
     def test_artifact_and_zip_names_match_helpers(self):
         ver = versioninfo.version()
         self.assertEqual(versioninfo.setup_name(), "mpv-trsub-setup-%s.exe" % ver)

@@ -12,7 +12,9 @@ Neden ikinci bir AltyaziDB adapter'ı?
   * İkisi birbirini yedekler: anahtar yoksa bu adapter `SkipProvider` ile susar,
     anahtarsız adapter çalışmaya devam eder.
 
-Anahtar: altyazidb.com → üye ol → profil → API. `trsub.conf: altyazidb_api_key=`
+Anahtar: altyazidb.com → giriş yap → Profil → "Geliştirici API" sekmesi → yeni anahtar.
+  (Eski "altyazidb.com/profil" adresi 404 veriyor; site DLE tabanlı, profil /user/<ad>/.)
+  `trsub.conf: altyazidb_api_key=`
 """
 import urllib.parse
 
@@ -106,8 +108,8 @@ def _items_from_rows(rows, q, movie, is_series=False):
 
 def search(http, q, cfg):
     if not _key(cfg):
-        raise SkipProvider("AltyaziDB API anahtarı yok — altyazidb.com/profil → API "
-                           "(trsub.conf: altyazidb_api_key=)")
+        raise SkipProvider("AltyaziDB API anahtarı yok — altyazidb.com giriş → Profil → "
+                           "Geliştirici API sekmesi (trsub.conf: altyazidb_api_key=)")
     if not q.title:
         return []
 

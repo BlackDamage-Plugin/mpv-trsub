@@ -41,7 +41,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 | Site | Anahtar gerekir mi | Not |
 |---|---|---|
 | **AltyaziDB** | bu Stremio adaptöründe hayır | Film, dizi ve anime; paketlerden doğru bölüm seçimi |
-| **AltyaziDB resmî API** | evet, ücretsiz ([profil](https://altyazidb.com/profil)) | `altyazidb` ile aynı arşiv, daha zengin kayıt: `fps`, video süresi, `PAKET` sezon paketi, AI/forced/işitme engelli bayrakları, `translator_note`. Anahtar yoksa sessizce atlanır |
+| **AltyaziDB resmî API** | evet, ücretsiz ([giriş yap → Profil → "Geliştirici API"](https://altyazidb.com/index.php?do=login)) | `altyazidb` ile aynı arşiv, daha zengin kayıt: `fps`, video süresi, `PAKET` sezon paketi, AI/forced/işitme engelli bayrakları, `translator_note`. Anahtar yoksa sessizce atlanır |
 | **The Subtitle DB (TSDB)** | hayır | IMDb üzerinden film/dizi/anime; insan yapımı TR SRT/ASS/SSA/VTT; API istenen atıf README ve `PROVIDER_RESEARCH.md` içinde |
 | **turkcealtyazi.org** | hayır | Bazı ağlarda DNS/erişim engeli olabilir; DoH/proxy denenebilir |
 | **YIFY Subtitles** | hayır | Filmler için Türkçe altyazı araması |
@@ -71,7 +71,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 
 1. **Python 3** kur: <https://www.python.org/downloads/> → kurulumda **"Add python.exe to PATH"** işaretle. (pip paketi gerekmez.)
 2. **7-Zip** kur (RAR'lı altyazılar için): <https://7-zip.org> — WinRAR varsa o da olur.
-3. **Tek tık EXE:** Başarılı Windows CI çalışması `mpv-trsub-setup.exe` ve güncel `mpv-trsub.zip` üretir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
+3. **Tek tık EXE:** Başarılı Windows CI çalışması **`mpv-trsub-setup-<sürüm>.exe`** ve **`mpv-trsub-<sürüm>.zip`** üretir (ör. `mpv-trsub-setup-1.3.3.exe`). Sürüm numarası `installer/mpv-trsub.nsi` içindeki `VERSION` satırından gelir; dosya adları `tools/version.py` ile oradan üretilir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
    Manuel kurulumda `scripts\trsub` klasörünü (içindeki `main.lua` ile birlikte) `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy. Eski `scripts\trsub.lua` / `scripts\uosc.lua` shim dosyalarını kullanma; gerçek mpv bunları otomatik yüklerken çakışabilir.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
 4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, isteğe bağlı Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
@@ -186,7 +186,7 @@ def download(http, item, cfg):
 
 ## Dağıtım / lisans notu
 
-`mpv-trsub.zip` güncel kaynak ve kurulum dosyalarını içerir; içindeki `BUILD-MANIFEST.sha256` dosyası her dosyanın SHA-256 özetini verir. ZIP kendi CRC/manifest kontrolüyle `python tools/package.py` komutuyla yeniden üretilebilir. ZIP, derlenmiş Windows EXE değildir; EXE yalnızca başarılı Windows CI çalışmasından sonra artifact olur. Paketlenen uosc 5.13.0 için LGPL-2.1 lisans kopyası ve upstream bağlantısı `THIRD_PARTY_NOTICES.md` / `licenses/` altındadır.
+`mpv-trsub-<sürüm>.zip` (depoda sabit adlı `mpv-trsub.zip` kopyası da var) güncel kaynak ve kurulum dosyalarını içerir; içindeki `BUILD-MANIFEST.sha256` dosyası her dosyanın SHA-256 özetini verir. ZIP kendi CRC/manifest kontrolüyle `python tools/package.py` komutuyla yeniden üretilebilir. ZIP, derlenmiş Windows EXE değildir; EXE yalnızca başarılı Windows CI çalışmasından sonra artifact olur. Paketlenen uosc 5.13.0 için LGPL-2.1 lisans kopyası ve upstream bağlantısı `THIRD_PARTY_NOTICES.md` / `licenses/` altındadır.
 
 ## Dosyalar
 

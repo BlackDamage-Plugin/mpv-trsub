@@ -62,6 +62,7 @@ Son güncelleme: 2026-12-08
 | Menüdeki ölü butonlar (`Sıradaki sonucu dene`, `Film / dizi ara…`, yerel altyazı satırı) | Tamam (2026-12-08); Lua 5.1 ileri bildirim hatası + `S.tried` sıfırlanmaması + arama dönüşünde `update-menu` düzeltildi; `tests/test_uosc_menu_dead_buttons.py` |
 | Sağ tık araç şeridi (README'de belgelenen 9 buton) | Tamam (2026-12-08); `trsub-tools-open` + `TrsubHoldButton` sağ tık bağlaması; `tests/test_tool_strip.py` |
 | Gerçek Windows mpv.net'te sağ tık şeridi ve menü tıklamalarının canlı doğrulanması | Açık; sandbox yalnız sahte mpv ile doğruluyor |
+| Kullanıcıya gösterilen dış bağlantıların canlı doğrulanması | Tamam (2026-12-08); `altyazidb.com/profil` 404 ve `x.anizium.co` 500 idi, düzeltildi; `tests/test_dead_links.py` (`TRSUB_ONLINE=1` ile gerçek HTTP kontrolü) |
 
 ## C. Tarihsel görev günlüğü (eski durumlar; güncel yapılacaklar değildir)
 

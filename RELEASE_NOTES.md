@@ -19,10 +19,10 @@
 - **İzleme geçmişi ve favoriler**: son 40 dosya, favori listesi, **kaldığın yerden devam** satırı.
 
 ### Değişenler
-- Ana ekrana **tek satır** eklendi: `Eşitleme durumu`. Diğer her şey `Ayarlar ve araçlar` alt menüsünde — video ekranı kalabalıklaşmadı, mevcut satırların yeri/sırası korundu.
+- Ana ekrana yalnızca **iki giriş** eklendi: `Eşitleme durumu` ve `Ayarlar ve araçlar`. Diğer her şey (görüntü, altyazı görünümü, çift altyazı, gece sesi, sonraki bölüm, işaretler, intro, geçmiş, sistem kontrolü) alt menülerde — video ekranı kalabalıklaşmadı, mevcut satırların yeri/sırası korundu.
 - `uosc` yoksa ASS yedek menüde Tab (eşitleme paneli) ve Shift+Tab (ayarlar) ile aynı panellere erişilir.
 - Backend `1.2.12`, `trsub.conf` şablonuna `next_episode*`, `intro_skip_auto`, `resume_playback` seçenekleri eklendi; `input.conf`'a Alt+D / Alt+K eklendi (Alt+S eşitleme olarak korundu).
-- **Doğrulama:** 98 birim testi (13 yeni backend + 16 yeni menü/panel testi), `tests/harness.py` (tüm testler geçti) ve `tests/uosc_render_check.py` yeşil. Gerçek Windows/mpv.net oturum doğrulaması ve EXE/ZIP üretimi hâlâ kullanıcı/CI tarafında.
+- **Doğrulama:** 102 birim testi (13 yeni backend + 19 yeni menü/panel testi), `tests/harness.py` (tüm testler geçti) ve `tests/uosc_render_check.py` yeşil. Gerçek Windows/mpv.net oturum doğrulaması ve EXE/ZIP üretimi hâlâ kullanıcı/CI tarafında.
 
 ---
 
@@ -36,7 +36,7 @@
 
 ### New: viewing conveniences (all under Settings & tools)
 - Image profiles (original/fit/fill/stretch, single source of truth), subtitle appearance panel (size/border/position/color/ASS-style protection), night audio compression with one-tap revert, smart next episode (nearest next episode + optional auto-advance countdown), dual subtitles (TR bottom · EN top), scene bookmarks, intro/credits skipping (manual range, chapter detection, optional auto-skip), watch history & favorites with resume position.
-- Only **one new line** was added to the main screen; everything else lives in submenus. Backend `1.2.12`, new `trsub.conf` options, Alt+D/Alt+K shortcuts. 98 unit tests + harness all green.
+- Only **two entries** were added to the main screen (`Eşitleme durumu`, `Ayarlar ve araçlar`); everything else lives in submenus. Backend `1.2.12`, new `trsub.conf` options, Alt+D/Alt+K shortcuts. 102 unit tests + harness all green.
 
 ---
 

@@ -6,8 +6,9 @@ uyum bilgisi) GERÇEKTEN çalıştığını doğrular.
 Kapsam:
   - Ana menüye eşitleme durumu + ayarlar girişi eklendi (ekran kalabalığı değil)
   - En iyi eşleşme satırında uyum bilgisi ve "senkron garantisi değildir" uyarısı
-  - Ayarlar > görüntü profili / altyazı görünümü / gece sesi / sonraki bölüm /
-    sahne işaretleri / intro / geçmiş-favoriler / sistem kontrolü alt menüleri var
+  - Ayarlar YALNIZCA altyazı kolaylıklarını tutar (görüntü görünümü / çift altyazı /
+    sonraki bölüm / sistem kontrolü); altyazı dışı olanlar mpv tarafında
+  - Taşınanlar input.conf + mpv.conf + trsub-mpv script-message ile çalışır
   - Eylemler Lua hatası vermeden yanıt veriyor (OSD veya mpv komutu)
   - Eski menü öğeleri (verify/research/manual/ayarlar) hâlâ yerinde
 """
@@ -118,14 +119,14 @@ class SettingsPanelTest(unittest.TestCase):
         # her grup kendi alt menüsünü taşımalı (ana ekranı kalabalıklaştırmadan)
         for g in settings["items"]:
             self.assertTrue(g.get("items"), "grup alt menüsüz: %r" % g.get("title"))
-        self.assertTrue(any("Görüntü profili" in g for g in groups))
+        # Menü YALNIZCA altyazı ile ilgili kolaylıkları tutar (kullanıcı isteği).
         self.assertTrue(any("Altyazı görünümü" in g for g in groups))
-        self.assertTrue(any("Gece sesi" in g for g in groups))
         self.assertTrue(any("sonraki bölüm" in g.lower() for g in groups))
-        self.assertTrue(any("Sahne işaretleri" in g for g in groups))
-        self.assertTrue(any("İntro" in g for g in groups))
-        self.assertTrue(any("geçmişi" in g for g in groups))
         self.assertTrue(any("Sistem kontrolü" in g for g in groups))
+        # Altyazı dışı olanlar mpv tarafına (input.conf / mpv.conf) taşındı.
+        for moved in ("Görüntü profili", "Gece sesi", "Sahne işaretleri", "İntro", "geçmişi"):
+            self.assertFalse(any(moved in g for g in groups),
+                             "%r hâlâ altyazı menüsünde; mpv ayarlarına taşınmalıydı" % moved)
 
     def test_best_match_shows_fit_and_disclaimer(self):
         menu = self._menu()
@@ -322,7 +323,7 @@ class SettingsPanelTest(unittest.TestCase):
             fake.forced["trsub-m-stab"][1]()
             fake.run()
             text = fake.overlay_data[-1] or ""
-            self.assertIn("Görüntü profili", text, "Shift+Tab ayarlar panelini açmadı")
+            self.assertIn("Altyazı görünümü", text, "Shift+Tab ayarlar panelini açmadı")
 
             fake.forced["trsub-m-esc"][1]()
             fake.run()
@@ -368,3 +369,58 @@ class SettingsPanelTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+    # ------------------------------------------------------------------ mpv'e taşınanlar
+    def test_moved_extras_still_work_via_script_message(self):
+        """Menüden çıkarılanlar hâlâ çalışmalı: input.conf → trsub-mpv <eylem>."""
+        tmp, fake, L = _make_scene()
+        try:
+            # gece sesi: aç (orta) → af filtresi eklenir, kapat → kaldırılır
+            fake.messages["trsub-mpv"]("night_mid")
+            fake.run()
+            added = [c for c in fake.commands if c[:3] == ["no-osd", "af", "add"]]
+            self.assertTrue(added, "night_mid ses filtresi eklemedi")
+            self.assertIn("trsub_night", " ".join(added[-1]))
+            fake.messages["trsub-mpv"]("night_off")
+            fake.run()
+            removed = [c for c in fake.commands if c[:3] == ["no-osd", "af", "remove"]]
+            self.assertTrue(removed, "night_off filtreyi kaldırmadı")
+
+            # sahne işareti: extras dosyasına yazılmalı
+            fake.messages["trsub-mpv"]("bookmark_add")
+            fake.run()
+            extras_path = os.path.join(tmp, "mpv.net", "trsub_extras.json")
+            self.assertTrue(os.path.isfile(extras_path), "bookmark_add extras dosyası yazmadı")
+            with open(extras_path, encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertTrue(data.get("bookmarks"), "extras içinde bookmarks bölümü yok")
+
+            # görüntü profili: crop_stretch script-binding'ine delege etmeli
+            before = len(fake.commands)
+            fake.messages["trsub-mpv"]("image_fill")
+            fake.run()
+            new_cmds = fake.commands[before:]
+            self.assertTrue(any("crop_stretch/toggle_crop" in " ".join(c) for c in new_cmds),
+                            "image_fill crop_stretch'e delege etmedi: %s" % (new_cmds,))
+
+            # bilinmeyen eylem sessiz kalmamalı
+            fake.osd_log.clear()
+            fake.messages["trsub-mpv"]("yok_boyle_sey")
+            fake.run()
+            self.assertTrue(any("Bilinmeyen" in m for m in fake.osd_log),
+                            "bilinmeyen eylem sessizce yutuldu")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_input_conf_carries_moved_features(self):
+        """Taşınanlar gerçekten input.conf/mpv.conf'ta olmalı (regresyon kilidi)."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "input.conf"), encoding="utf-8-sig") as f:
+            inp = f.read()
+        for action in ("image_menu", "night_toggle", "bookmark_add", "intro_skip", "history"):
+            self.assertIn("trsub-mpv " + action, inp,
+                          "input.conf'ta trsub-mpv %s yok (menüden çıkarıldı, burada olmalı)" % action)
+        with open(os.path.join(root, "mpv.conf"), encoding="utf-8") as f:
+            conf = f.read()
+        self.assertIn("resume-playback=yes", conf,
+                      "mpv.conf'ta resume-playback yok (kaldığın yerden devam taşınmadı)")

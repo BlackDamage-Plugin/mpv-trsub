@@ -2177,17 +2177,15 @@ function build_extras_menu()
         title = "Ayarlar ve araçlar",
         ass_safe_title = "{\\b1\\1c&HFFD466&}Ayarlar ve araçlar{\\b0}",
         icon = "tune",
+        -- Kullanıcı isteği: burada yalnızca ALTYAZI ile ilgili kolaylıklar kalır.
+        -- Görüntü profili / gece sesi / sahne işaretleri / intro / izleme geçmişi
+        -- mpv tarafına taşındı (input.conf + script-message, uosc.conf düğmeleriyle).
         items = {
-            extras_group("Görüntü profili: " .. prof, "orijinal / sığdır / doldur / uzat", "aspect_ratio", view_profile_items()),
             extras_group("Altyazı görünümü", "boyut · renk · kenarlık · konum", "subtitles", appearance_items()),
             extras_group("İki altyazı aynı anda (TR + EN)",
                 secondary_sub_active() and "açık" or "kapalı", "compare", dual_sub_items()),
-            extras_group("Gece sesi ve diyalog", night_audio_on() and "açık" or "kapalı", "nightlight", night_audio_items()),
             extras_group("Akıllı sonraki bölüm",
                 next_episode_available() and describe_next_episode() or "bölüm bulunamadı", "skip_next", next_episode_items()),
-            extras_group("Sahne işaretleri", "sevdiğin anı kaydet", "bookmark", bookmark_items()),
-            extras_group("İntro / jenerik atlama", "kendi aralığını belirle", "fast_forward", intro_items()),
-            extras_group("İzleme geçmişi ve favoriler", "aç · yönet", "history", history_items()),
             extras_group("Sistem kontrolü",
                 S.syscheck and (tostring(S.syscheck.problems or 0) .. " uyarı") or "kontrolleri çalıştır",
                 "troubleshoot", syscheck_items()),
@@ -4142,20 +4140,10 @@ local TOOLS = {
         local p = active_sub_path()
         if p then restore_backup(p) else osd("Geri alınacak harici altyazı yok", 4) end
     end },
-    { icon = "folder_open",   title = "Altyazı klasörünü aç", action = function()
-        open_folder(active_sub_path() or (S.media and S.media.dir) or CACHE_DIR)
-    end },
-    { icon = "delete",        title = "Seçili altyazıyı sil", action = function()
-        local found
-        for _, track in ipairs(mp.get_property_native("track-list") or {}) do
-            if track.type == "sub" and track.selected and track.external and track["external-filename"] then
-                found = track["external-filename"]
-                break
-            end
-        end
-        if found then delete_subtitle_file(found, nil) else osd("Silinecek seçili harici altyazı yok", 4) end
-    end },
 }
+-- NOT: "Altyazı klasörünü aç" ve "Seçili altyazıyı sil" kullanıcı isteğiyle
+-- şeritten kaldırıldı (2. ekran görüntüsü). İkisi de menüde duruyor:
+-- Diğer işlemler > Altyazı klasörünü aç  /  yerel altyazı satırı > ⋮ > sil.
 
 local TOOL_BTN, TOOL_GAP, TOOL_PAD, TOOL_BAND = 34, 6, 10, 42
 
@@ -4237,7 +4225,7 @@ local function tool_draw()
     else
         parts[#parts + 1] = string.format("{\\an2\\pos(%d,%d)\\fs%d\\1c&HBBBBBB&\\bord2\\3c&H000000&}%s",
             px + pw / 2, py - 4, math.floor(TOOL_BTN * 0.40),
-            ass_escape("1-9: araç · Esc / sağ tık: kapat · " .. TOOLS[1].title))
+            ass_escape("1-7: araç · Esc / sağ tık: kapat · " .. TOOLS[1].title))
     end
     if not tool_ov then
         tool_ov = mp.create_osd_overlay("ass-events")
@@ -4301,7 +4289,7 @@ _G.trsub_tools = function(anchor_path)
         if hit then tool_run(hit) else tool_close() end
     end)
     dbg("araç şeridi açıldı", geo.x, geo.y, geo.w)
-    osd("Araç şeridi: 1-9 tuşları veya fareyle tıkla · Esc kapat", 3)
+    osd("Araç şeridi: 1-7 tuşları veya fareyle tıkla · Esc kapat", 3)
     return geo
 end
 
@@ -4384,6 +4372,91 @@ mp.register_script_message("trsub-status", function()
         end
     else
         open_menu()
+    end
+end)
+
+-- ---------------------------------------------------------------------------
+-- mpv tarafına taşınan izleme kolaylıkları (input.conf / uosc.conf düğmeleri)
+-- ---------------------------------------------------------------------------
+-- Menüde "Ayarlar ve araçlar" yalnızca ALTYAZI ile ilgili kolaylıkları tutar.
+-- Altyazıyla ilgisi olmayanlar burada, tek bir script-message üzerinden
+-- çalışır:  input.conf  →  script-message trsub-mpv <eylem>
+-- Örnek:  Alt+G    script-message trsub-mpv image_fill
+--         Alt+N    script-message trsub-mpv night_soft
+--         Alt+B    script-message trsub-mpv bookmark_add
+--         Alt+I    script-message trsub-mpv intro_skip
+local NIGHT_LABELS = { soft = "hafif", mid = "orta", strong = "güçlü" }
+
+local MPV_ACTIONS = {
+    -- görüntü profili
+    image_original = function() mp.commandv("script-binding", "crop_stretch/reset_all") end,
+    image_fit      = function() mp.commandv("script-binding", "crop_stretch/reset_all") end,
+    image_fill     = function() mp.commandv("script-binding", "crop_stretch/toggle_crop") end,
+    image_stretch  = function() mp.commandv("script-binding", "crop_stretch/toggle_stretch") end,
+    image_autocrop = function() mp.commandv("script-binding", "crop_stretch/toggle_autocrop") end,
+    image_menu     = function()
+        -- aynı seçenekleri uosc menüsü olarak göster (ana menüye girmeden)
+        local items = view_profile_items()
+        if UOSC_ACTIVE then
+            local json = utils.format_json({
+                title = "Görüntü profili", type = "trsub-image", items = items,
+                footnote = "W kırparak doldur · E uzat · C otomatik kırp · Alt+0 sıfırla",
+            })
+            if json then mp.commandv("script-message-to", "uosc", "open-menu", json, "Görüntü profili") end
+        else
+            osd("Görüntü: W kırparak doldur · E uzat · C otomatik kırp · Alt+0 sıfırla", 5)
+        end
+    end,
+    -- gece sesi
+    night_off    = function() set_night_audio("off") end,
+    night_soft   = function() set_night_audio("soft") end,
+    night_mid    = function() set_night_audio("mid") end,
+    night_strong = function() set_night_audio("strong") end,
+    night_toggle = function()
+        if night_audio_on() then set_night_audio("off") else set_night_audio("mid") end
+    end,
+    -- sahne işaretleri
+    bookmark_add = function()
+        local key = media_key()
+        if not key then osd("Açık dosya yok", 3) return end
+        S.extras_bucket = "bookmarks"
+        local list = extras_for(key)
+        S.extras_bucket = nil
+        local t = tonumber(mp.get_property_number("time-pos")) or 0
+        table.insert(list, { t = t, label = os.date("%d.%m %H:%M") })
+        save_extras()
+        osd("★ Sahne işareti eklendi: " .. fmt_time(t) .. "  (liste: Ayarlar > Sahne işaretleri)", 3)
+    end,
+    -- intro / jenerik
+    intro_skip = function() skip_intro_now(false) end,
+    -- izleme geçmişi ve favoriler
+    history = function()
+        if UOSC_ACTIVE then
+            S.pane = "settings"
+            S.menu_open = true
+            local json = utils.format_json({
+                title = "İzleme geçmişi ve favoriler", type = "trsub-history",
+                items = history_items(), footnote = "Son 40 dosya · kaldığın yerden devam · Esc: kapat",
+            })
+            if json then mp.commandv("script-message-to", "uosc", "open-menu", json, "İzleme geçmişi") end
+        else
+            osd("İzleme geçmişi için uosc gerekli; mpv.conf'ta watch-later açık", 4)
+        end
+    end,
+}
+
+mp.register_script_message("trsub-mpv", function(action)
+    local key = tostring(action or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+    if key == "" then return end
+    local fn = MPV_ACTIONS[key]
+    if not fn then
+        osd("Bilinmeyen trsub-mpv eylemi: " .. trunc(key, 30), 4)
+        return
+    end
+    local ok, err = pcall(fn)
+    if not ok then
+        log("trsub-mpv hatası (" .. key .. "): " .. tostring(err))
+        osd("Eylem çalıştırılamadı: " .. trunc(tostring(err), 50), 5)
     end
 end)
 

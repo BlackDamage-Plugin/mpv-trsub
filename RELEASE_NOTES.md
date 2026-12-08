@@ -1,33 +1,61 @@
-# mpv-trsub v1.3.3 — Ölü bağlantı düzeltmesi (AltyaziDB 404 · Anizium taşındı)
+# mpv-trsub v1.3.3 — Menü sadeleşti + kaynak düzeltmeleri (AltyaziDB 404 · Anizium)
+> v1.3.2'nin üzerine kurulur; tüm düzeltmeler ve özellikler içinde.
 
 ## 🇹🇷 Türkçe
 
-> Bu sürüm **v1.3.2'nin üzerine** kurulur (v1.3.2'deki sistem kontrolü, eşitleme paneli ve izleme kolaylıkları içinde).
+### Değişti: "Ayarlar ve araçlar" artık yalnızca **altyazı** ile ilgili
+Menüde altyazıyla ilgisi olmayan gruplar kaldırıldı, mpv tarafına taşındı:
+| Kaldırılan grup | Yeni yeri |
+|---|---|
+| Görüntü profili | `Alt+G` (veya alt çubuktaki yeni 🖼️ düğmesi) — `W` / `E` / `C` / `Alt+0` aynen |
+| Gece sesi ve diyalog | `Alt+N` aç/kapat, `Alt+Shift+N` kapat (veya 🌙 düğmesi) |
+| Sahne işaretleri | `Alt+B` işaretle; liste menü > Sahne işaretleri (🔖 düğmesi) |
+| İntro / jenerik atlama | `Alt+I` atla; otomatik atlama `trsub.conf > intro_skip_auto=yes` |
+| İzleme geçmişi ve favoriler | `Alt+H` (veya 🕘 düğmesi); `mpv.conf > resume-playback=yes` |
 
-### Ekranda gördüğün 404'ün sebebi
-Menüdeki **"AltyaziDB resmî API anahtarı gir"** satırının yanındaki 🔗 ikonu `https://altyazidb.com/profil` adresini açıyordu. **Bu adres artık yok** — AltyaziDB 2026'da DLE tabanlı yeni siteye geçti, `/profil` diye bir yol kalmadı; profil `altyazidb.com/user/<kullanıcı>/` altında ve **giriş yapmadan açılmıyor**. Bu yüzden tarayıcıda düz **404 Not Found** gördün. Bağlantıyı ben uydurmadım ama **canlı test etmeden bıraktığım için** bu haliyle sana ulaştı; düzeltildi.
+Menüde **kalanlar**: Altyazı görünümü · İki altyazı aynı anda (TR+EN) · Akıllı sonraki bölüm · Sistem kontrolü.
 
-### Düzeltilenler
-- **AltyaziDB anahtar bağlantısı:** artık doğrulanmış giriş sayfasına (`index.php?do=login`) gidiyor ve menü/OSD metni doğru yolu söylüyor: **giriş yap → Profil → "Geliştirici API" sekmesi → yeni anahtar**. (Bu akış AltyaziDB'nin kendi Kodi eklentisi kurulum rehberinde yazılı.)
-- **Anizium taşınmış:** `x.anizium.co` artık **HTTP 500** döndürüyor. Site **anizium.de**'ye geçti; web tabanı, sağlayıcının `Referer`/`Origin` başlıkları, menüdeki "siteyi aç" bağlantısı ve `trsub.conf` açıklaması güncellendi. API host'u (`api.anizium.co`) aynı kaldı; `anizium_api_base=` ile yine geçersiz kılınabilir.
-- **Kontrol edilen diğer bağlantılar:** SubDL (`subdl.com/panel/api`), SubSource (`subsource.net/api-docs`), OpenSubtitles (`opensubtitles.com/consumers`) ve `altyazidb.com/api-docs.php` çalışıyor — dokunulmadı. `altyazidb.online` (anahtarsız Stremio ucu) da ayakta.
-- **Yeni regresyon testi (`tests/test_dead_links.py`):** Ölü olduğu **doğrulanmış** adresler kod, `trsub.conf` ve dokümanlarda bir daha geçemez; anahtar/oturum istemleri yalnızca tek bir sabitten (`ALTYAZIDB_KEY_PAGE`, `PROVIDER_SITES`) üretilir; `TRSUB_ONLINE=1` ile gerçek HTTP durum kodlarını da kontrol eder. Toplam **143 test** yeşil.
+### Değişti: sağ tık araç şeridi 9 → 7 buton
+Kullanıcı isteğiyle **"Altyazı klasörünü aç"** ve **"Seçili altyazıyı sil"** şeritten çıkarıldı.
+İkisi de menüde duruyor (Diğer işlemler / yerel altyazı satırı `⋮`). Artık `1`–`7` tuşları.
 
+### Değişti: alt çubuktaki 5 sn geri/ileri butonları kaldırıldı
+0,5 sn butonları yeterli olduğu ve çubuğu fazla kapladıkları için `fast_rewind` / `fast_forward`
+düğmeleri çubuktan çıkarıldı. 0,5 sn ileri/geri (basılı tutunca hassas gecikme) duruyor.
+5 sn kaydırma hâlâ mümkün: menü > Altyazıyı kaydır, `{` / `}`, veya araç şeridi 5–6.
 
-### Dosya adlarında sürüm numarası
-Artık indirdiğin dosyaların adında sürüm yazıyor:
-- **`mpv-trsub-setup-1.3.3.exe`** (eskiden `mpv-trsub-setup.exe`)
-- **`mpv-trsub-1.3.3.zip`** (eskiden `mpv-trsub.zip`)
+### Doğrulama
+125 birim testi · `tests/harness.py` TÜM TESTLER GEÇTİ · `tests/uosc_render_check.py`
+(alt çubukta 22 düğme; 5 sn butonlarının **yokluğu** ve taşınan 4 düğmenin **varlığı** test edilir).
 
-Sürüm numarası artık **tek bir yerde** (`installer/mpv-trsub.nsi`) duruyor; setup EXE, ZIP, CI artifact ve release varlık adları oradan üretiliyor (`tools/version.py`). Böylece bir daha "sürüm nerede yazıyor?" karışıklığı olmuyor. Eski `mpv-trsub.zip` bağlantıları kırılmasın diye sürümsüz ZIP de yayında bırakılıyor.
+> v1.3.2'nin üzerine kurulur (v1.3.2'deki sistem kontrolü, eşitleme paneli ve izleme kolaylıkları içinde).
+### Düzeltildi: kaynaklar
+- **AltyaziDB 404** bağlantı hatası giderildi.
+- **Anizium** güncel adrese taşındı.
 
 ### İndirilebilir dosyalar
 - **`mpv-trsub-setup-1.3.3.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
 - **`mpv-trsub-1.3.3.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
+>>>>>>> origin/main
 
 ---
 
 ## 🇬🇧 English
+
+### Changed: "Settings & tools" now only holds **subtitle** conveniences
+Non-subtitle groups moved to the mpv side: image profiles (`Alt+G`, `W`/`E`/`C`/`Alt+0` kept),
+night audio (`Alt+N`), scene bookmarks (`Alt+B`), intro skipping (`Alt+I`),
+watch history (`Alt+H`). Remaining in the menu: subtitle appearance, dual subtitles (TR+EN),
+smart next episode, system check. They are driven by `input.conf` → `script-message trsub-mpv <action>`,
+with `mpv.conf` holding the persistent settings (`resume-playback`, `hr-seek`, night-audio note).
+
+### Changed: right-click tool strip 9 → 7 buttons
+"Open subtitle folder" and "Delete selected subtitle" removed from the strip (still in the menu);
+`1`–`7` keys.
+
+### Changed: 5-second seek buttons removed from the bottom bar
+The 0.5 s buttons cover it and the 5 s pair crowded the bar. 5 s shifting still exists
+(menu > shift subtitle, `{` / `}`, or tool strip 5–6).
 
 ### Why you saw that 404
 The 🔗 icon next to **"AltyaziDB resmî API anahtarı gir"** opened `https://altyazidb.com/profil`. **That path no longer exists** — AltyaziDB moved to a DLE-based site in 2026; profiles live at `altyazidb.com/user/<name>/` and require a login. Hence the plain **404 Not Found**. The URL was not invented, but it shipped **without a live check** — fixed now.
@@ -49,6 +77,7 @@ The version lives in **one place** (`installer/mpv-trsub.nsi`); the setup EXE, Z
 ### Downloads
 - **`mpv-trsub-setup-1.3.3.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Install over the old one; `trsub.conf` is preserved.
 - **`mpv-trsub-1.3.3.zip`** — Portable full package (manual install + source).
+>>>>>>> origin/main
 
 ---
 

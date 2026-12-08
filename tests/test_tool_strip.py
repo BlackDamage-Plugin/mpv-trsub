@@ -3,8 +3,8 @@
 """Alt cubuktaki ↻ butonuna SAG TIK -> arac seridi gercekten calisiyor mu?
 
 README (Kullanim tablosu) ve uosc.conf su davranisi belgeliyor:
-  "Alt cubuktaki ↻ senkron butonuna SAG TIK -> imlecin hemen ustunde 9 butonlu
-   arac paneli acilir ... tıkla calistir, sag tik / Esc kapat, 1-9 tuslari
+  "Alt cubuktaki ↻ senkron butonuna SAG TIK -> imlecin hemen ustunde 7 butonlu
+   arac paneli acilir ... tıkla calistir, sag tik / Esc kapat, 1-7 tuslari
    siradaki araci calistirir. Ayni butona sol tik = otomatik esitle"
 
 Bu davranis bir ara koddan dusmustu (README'de var, main.lua'da yoktu) ve
@@ -14,7 +14,8 @@ butondu. Bu test sozlesmeyi kilitler:
   * serit imlecin USTUNDE, ekran icinde, butona gore yatay ortali
   * acilis y'sine sabit (fareyi takip etmez, yoksa imlec butona binemez)
   * hover vurgusu + arac adi etiketi cizilir
-  * 1-9 tuslari araclari gercekten calistirir (0,5 sn geri -> .bak yazilir)
+  * 1-7 tuslari araclari gercekten calistirir (0,5 sn geri -> .bak yazilir)
+  * "klasor ac" / "sil" serit butonlari kullanici istegiyle YOK (menu de durur)
   * Esc kapatir, zorunlu tus baglamalari temizlenir
   * uosc'nin TrsubHoldButton'u sag tikta trsub-tools-open gonderir
 """
@@ -115,7 +116,8 @@ end
         self._open()
         self.assertTrue(self.fake.overlay_data, "arac seridi hic cizilmedi")
         raw = self.fake.overlay_data[-1]
-        self.assertGreaterEqual(raw.count("\\p1"), 9, "9 arac kutusu ASS vektor olarak cizilmedi")
+        # 7 arac kutusu + 1 serit arka plani
+        self.assertGreaterEqual(raw.count("\\p1"), 8, "7 arac kutusu ASS vektor olarak cizilmedi")
         self.assertIn("\\pos(", raw)
 
     def test_strip_is_above_cursor_and_inside_screen(self):

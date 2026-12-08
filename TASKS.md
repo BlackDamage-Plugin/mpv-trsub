@@ -1,6 +1,6 @@
 # trsub — Görev Listesi
 
-> **Durum notu (2026-12-07):** Aşağıdaki D- ve T- kayıtları tarihsel geliştirme günlüğüdür. `anisub`, `planetdp`, `onsraman`, `podnapisi` sağlayıcıları güncel kayıt defterinden/varsayılanlardan çıkarıldı; eski kod yolları artık mevcut değildir. Güncel etkin kaynaklar ve doğrulama sınırları için `README.md`, `PLAN.md` ve `HANDOFF.md`'ye bakın. SubSource mock testlidir, canlı doğrulanmamıştır. NSIS EXE kaynağı/CI workflow'u artık Windows'ta derleniyor ve kurulum/kaldırma smoke testi geçiyor (v1.3.1–v1.3.3).
+> **Durum notu (2026-12-07):** Aşağıdaki D- ve T- kayıtları tarihsel geliştirme günlüğüdür. `anisub`, `planetdp`, `onsraman`, `podnapisi` sağlayıcıları güncel kayıt defterinden/varsayılanlardan çıkarıldı; eski kod yolları artık mevcut değildir. Güncel etkin kaynaklar ve doğrulama sınırları için `README.md`, `PLAN.md` ve `HANDOFF.md`'ye bakın. SubSource mock testlidir, canlı doğrulanmamıştır. NSIS EXE kaynağı/CI workflow'u artık Windows'ta derleniyor ve kurulum/kaldırma smoke testi geçiyor (v1.3.1–v1.3.4).
 
 Durum sözlüğü: ✅ tamam · 🔶 çevrimdışı doğrulandı, canlı test bekliyor · ⬜ yapılmadı · ❌ iptal/engel
 Öncelik: **P0** çalışması için şart · **P1** önemli · **P2** iyileştirme
@@ -53,7 +53,7 @@ Son güncelleme: 2026-12-08
 | A-12 İzleme geçmişi + favoriler + kaldığın yerden devam | ✅ Ayarlar > İzleme geçmişi ve favoriler |
 | Yeni özelliklerin gerçek Windows/mpv.net oturumunda uçtan uca doğrulanması (gece sesi, çift altyazı, intro, işaretler) | Açık; sandbox'ta libmpv GUI yok, kullanıcı testi gerekiyor |
 | `±0.1 sn` hassas kaydırma ve geçen süre sayacının Windows'ta doğrulanması | Açık (önceki turdan devreden kullanıcı doğrulaması) |
-| v1.3.1/v1.3.2/v1.3.3 EXE+ZIP'in CI'da üretilip yayınlanması | ✅ Tamam (2026-12-08); `v1.3.3` varlıkları `mpv-trsub-setup-1.3.3.exe`, `mpv-trsub-1.3.3.zip`, `mpv-trsub.zip` |
+| v1.3.1–v1.3.4 EXE+ZIP'in CI'da üretilip yayınlanması | ✅ Tamam (2026-12-08); `v1.3.4` varlıkları `mpv-trsub-setup-1.3.4.exe`, `mpv-trsub-1.3.4.zip`, `mpv-trsub.zip` |
 | SubSource auth/search/download akışını kişisel API anahtarıyla gerçek serviste doğrula | Açık; yalnız mock test var |
 | Etkin sağlayıcıların erişim/arama durumunu internetli Windows ortamında tek tek doğrula | Açık; sandbox dış ağı TLS EOF veriyor |
 | NSIS script'ini Windows compiler ile derle; EXE kurulum/kaldırma testini yap | ✅ Tamam (2026-12-08); CI `Smoke-test EXE install and uninstall` adımı yeşil |

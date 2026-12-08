@@ -1,87 +1,60 @@
-# mpv-trsub v1.3.3 — Menü sadeleşti + kaynak düzeltmeleri (AltyaziDB 404 · Anizium)
-> v1.3.2'nin üzerine kurulur; v1.3.2'deki sistem kontrolü, eşitleme paneli ve izleme kolaylıkları içinde — tüm düzeltmeler ve yeni özellikler dahil.
+# mpv-trsub v1.3.4 — Menü sadeleşti + kaynak düzeltmeleri (AltyaziDB 404 · Anizium) + sürümlü dosya adları
 
 ## 🇹🇷 Türkçe
 
-### Değişti: "Ayarlar ve araçlar" artık yalnızca **altyazı** ile ilgili
-Menüde altyazıyla ilgisi olmayan gruplar kaldırıldı, mpv tarafına taşındı:
-| Kaldırılan grup | Yeni yeri |
+### Bu sürümde ne var
+- **Menü sadeleşti:** "Ayarlar ve araçlar" artık yalnızca **altyazı** ile ilgili. Görüntü profili, gece sesi, sahne işaretleri, intro atlama ve izleme geçmişi mpv tarafına taşındı (kısayollar aşağıda).
+- **Sağ tık araç şeridi 9 → 7 buton:** "Altyazı klasörünü aç" ve "Seçili altyazıyı sil" şeritten çıkarıldı; ikisi de menüde duruyor.
+- **Alt çubuktaki 5 sn geri/ileri butonları kaldırıldı** (0,5 sn butonları ve menü kaydırma duruyor).
+- **AltyaziDB 404 düzeltildi:** 🔗 ikonu artık doğrulanmış giriş sayfasını açıyor; metin gerçek yolu söylüyor (giriş yap → Profil → "Geliştirici API" → yeni anahtar).
+- **Anizium taşındı:** `x.anizium.co` HTTP 500 veriyor; web tabanı, başlıklar, menü bağlantısı ve `trsub.conf` notu **anizium.de** olarak güncellendi (API host'u `api.anizium.co` aynı).
+- **İndirdiğin dosyaların adında sürüm yazıyor:** `mpv-trsub-setup-1.3.4.exe` ve `mpv-trsub-1.3.4.zip`. Sürüm tek yerde (`installer/mpv-trsub.nsi`) durur, adlar oradan üretilir; eski `mpv-trsub.zip` linkleri kırılmasın diye sürümsüz ZIP de yayında.
+
+### Kısayollar (menüden çıkanlar mpv tarafında)
+| İş | Kısayol |
 |---|---|
-| Görüntü profili | `Alt+G` (veya alt çubuktaki yeni 🖼️ düğmesi) — `W` / `E` / `C` / `Alt+0` aynen |
-| Gece sesi ve diyalog | `Alt+N` aç/kapat, `Alt+Shift+N` kapat (veya 🌙 düğmesi) |
-| Sahne işaretleri | `Alt+B` işaretle; liste menü > Sahne işaretleri (🔖 düğmesi) |
-| İntro / jenerik atlama | `Alt+I` atla; otomatik atlama `trsub.conf > intro_skip_auto=yes` |
-| İzleme geçmişi ve favoriler | `Alt+H` (veya 🕘 düğmesi); `mpv.conf > resume-playback=yes` |
-
-Menüde **kalanlar**: Altyazı görünümü · İki altyazı aynı anda (TR+EN) · Akıllı sonraki bölüm · Sistem kontrolü.
-
-### Değişti: sağ tık araç şeridi 9 → 7 buton
-Kullanıcı isteğiyle **"Altyazı klasörünü aç"** ve **"Seçili altyazıyı sil"** şeritten çıkarıldı.
-İkisi de menüde duruyor (Diğer işlemler / yerel altyazı satırı `⋮`). Artık `1`–`7` tuşları.
-
-### Değişti: alt çubuktaki 5 sn geri/ileri butonları kaldırıldı
-0,5 sn butonları yeterli olduğu ve çubuğu fazla kapladıkları için `fast_rewind` / `fast_forward`
-düğmeleri çubuktan çıkarıldı. 0,5 sn ileri/geri (basılı tutunca hassas gecikme) duruyor.
-5 sn kaydırma hâlâ mümkün: menü > Altyazıyı kaydır, `{` / `}`, veya araç şeridi 5–6.
+| Görüntü profili | `Alt+G` — `W` / `E` / `C` / `Alt+0` aynen |
+| Gece sesi ve diyalog | `Alt+N` aç/kapat, `Alt+Shift+N` kapat |
+| Sahne işareti | `Alt+B` işaretle, liste menü > Sahne işaretleri |
+| İntro / jenerik atlama | `Alt+I`; otomatik atlama `trsub.conf > intro_skip_auto=yes` |
+| İzleme geçmişi ve favoriler | `Alt+H`; `mpv.conf > resume-playback=yes` |
 
 ### Doğrulama
-**144 birim testi** · `tests/harness.py` TÜM TESTLER GEÇTİ · `tests/uosc_render_check.py`
-(alt çubukta 22 düğme; 5 sn butonlarının **yokluğu** ve taşınan 4 düğmenin **varlığı** test edilir).
-Windows CI'da EXE derlendi, kurulum/kaldırma smoke testi geçti ve release varlıkları yüklendi. `publish_release` artık tekrar çalıştırılabilir: `v1.3.3` zaten varsa varlıklara dokunmadan durur, `replace_existing_release=true` ile etiketi ve varlıkları bu commit'ten yeniden üretir.
-
-### Düzeltildi: kaynaklar
-- **AltyaziDB 404 bağlantısı:** 🔗 ikonu `altyazidb.com/profil` adresini açıyordu; bu yol artık yok (site DLE tabanlı yeni siteye geçti, profil `altyazidb.com/user/<ad>/` altında ve giriş istiyor). Artık doğrulanmış giriş sayfasına (`index.php?do=login`) gidiyor ve menü/OSD metni doğru akışı söylüyor: **giriş yap → Profil → "Geliştirici API" sekmesi → yeni anahtar**.
-- **Anizium taşındı:** `x.anizium.co` artık **HTTP 500** dönüyor; site **anizium.de**. Web tabanı, `Referer`/`Origin` başlıkları, menüdeki "siteyi aç" bağlantısı ve `trsub.conf` notu güncellendi. API host'u (`api.anizium.co`) aynı; `anizium_api_base=` ile hâlâ değiştirilebilir.
-- **Diğer bağlantılar kontrol edildi:** SubDL, SubSource, OpenSubtitles ve `altyazidb.com/api-docs.php` çalışıyor — dokunulmadı.
+**146 birim testi** · `tests/harness.py` TÜM TESTLER GEÇTİ · `tests/uosc_render_check.py` (alt çubukta 22 düğme; 5 sn butonlarının **yokluğu** ve taşınan 4 düğmenin **varlığı** test edilir) · Windows CI'da EXE derlendi, kurulum/kaldırma smoke testi geçti ve release varlıkları yüklendi.
 
 ### İndirilebilir dosyalar
-- **`mpv-trsub-setup-1.3.3.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
-- **`mpv-trsub-1.3.3.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
+- **`mpv-trsub-setup-1.3.4.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
+- **`mpv-trsub-1.3.4.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
+- Sürüm numarası `installer/mpv-trsub.nsi` içindeki `VERSION` satırından gelir; dosya adları `tools/version.py` ile oradan üretilir. Workflow girdisi boş bırakılırsa sürüm **oradan** okunur; girdi ile NSI uyuşmazsa CI hata verir (yanlış sürüm numarası yayınlanamaz).
 
 ---
 
 ## 🇬🇧 English
 
-### Changed: "Settings & tools" now only holds **subtitle** conveniences
-Non-subtitle groups moved to the mpv side: image profiles (`Alt+G`, `W`/`E`/`C`/`Alt+0` kept),
-night audio (`Alt+N`), scene bookmarks (`Alt+B`), intro skipping (`Alt+I`),
-watch history (`Alt+H`). Remaining in the menu: subtitle appearance, dual subtitles (TR+EN),
-smart next episode, system check. They are driven by `input.conf` → `script-message trsub-mpv <action>`,
-with `mpv.conf` holding the persistent settings (`resume-playback`, `hr-seek`, night-audio note).
+### What's in this release
+- **Simplified menu:** "Settings & tools" now only holds **subtitle** conveniences. Image profiles, night audio, scene bookmarks, intro skipping and watch history moved to the mpv side (shortcuts below).
+- **Right-click tool strip 9 → 7 buttons:** "Open subtitle folder" and "Delete selected subtitle" left the strip (both remain in the menu).
+- **5-second seek buttons removed from the bottom bar** (0.5 s buttons and menu shifting remain).
+- **AltyaziDB 404 fixed:** the 🔗 icon opens the verified login page and the text gives the real path (sign in → Profile → "Geliştirici API" → new key).
+- **Anizium moved:** `x.anizium.co` returns HTTP 500; web base, headers, menu link and the `trsub.conf` note now use **anizium.de** (API host `api.anizium.co` unchanged).
+- **Downloads carry the version in their name:** `mpv-trsub-setup-1.3.4.exe` and `mpv-trsub-1.3.4.zip`. The version lives in one place (`installer/mpv-trsub.nsi`) and all names are derived from it; the unversioned `mpv-trsub.zip` stays published so old links keep working.
 
-### Changed: right-click tool strip 9 → 7 buttons
-"Open subtitle folder" and "Delete selected subtitle" removed from the strip (still in the menu);
-`1`–`7` keys.
-
-### Changed: 5-second seek buttons removed from the bottom bar
-The 0.5 s buttons cover it and the 5 s pair crowded the bar. 5 s shifting still exists
-(menu > shift subtitle, `{` / `}`, or tool strip 5–6).
+### Shortcuts (what left the menu lives on the mpv side)
+| Action | Shortcut |
+|---|---|
+| Image profile | `Alt+G` — `W` / `E` / `C` / `Alt+0` unchanged |
+| Night audio and dialogue | `Alt+N` toggle, `Alt+Shift+N` off |
+| Scene bookmark | `Alt+B` set, list under menu > scene bookmarks |
+| Intro / credits skip | `Alt+I`; automatic via `trsub.conf > intro_skip_auto=yes` |
+| Watch history and favourites | `Alt+H`; `mpv.conf > resume-playback=yes` |
 
 ### Verification
-**144 unit tests** · `tests/harness.py` ALL TESTS PASSED · `tests/uosc_render_check.py` (22 buttons on the
-bottom bar; it asserts the 5-second pair is **gone** and the 4 moved buttons are **present**). Windows CI
-compiled the EXE, the install/uninstall smoke test passed and the release assets were uploaded. `publish_release` is now re-runnable: if `v1.3.3` exists it stops without touching assets, and `replace_existing_release=true` rebuilds the tag and assets from the current commit.
-
-### Why you saw that 404
-The 🔗 icon next to **"AltyaziDB resmî API anahtarı gir"** opened `https://altyazidb.com/profil`. **That path no longer exists** — AltyaziDB moved to a DLE-based site in 2026; profiles live at `altyazidb.com/user/<name>/` and require a login. Hence the plain **404 Not Found**. The URL was not invented, but it shipped **without a live check** — fixed now.
-
-### Fixed
-- **AltyaziDB 404 link:** the 🔗 icon opened `altyazidb.com/profil`, which no longer exists (the site moved to a DLE-based platform; profiles live under `altyazidb.com/user/<name>/` behind a login). It now opens the verified login page (`index.php?do=login`) and the menu/OSD text gives the real path: **sign in → Profile → "Geliştirici API" tab → new key**.
-- **Anizium moved:** `x.anizium.co` returns **HTTP 500** now; the site is **anizium.de**. Web base, provider `Referer`/`Origin` headers, the "open site" menu link and the `trsub.conf` note were updated. The API host (`api.anizium.co`) is unchanged and still overridable via `anizium_api_base=`.
-- **Other links checked:** SubDL, SubSource, OpenSubtitles and `altyazidb.com/api-docs.php` are alive — untouched.
-- **New regression test (`tests/test_dead_links.py`):** verified-dead URLs may never reappear in code, config or docs; key/session prompts must come from a single constant; `TRSUB_ONLINE=1` also checks real HTTP status codes. **144 tests** green.
-
-
-### Version number in file names
-Downloads now carry the version in their name:
-- **`mpv-trsub-setup-1.3.3.exe`** (was `mpv-trsub-setup.exe`)
-- **`mpv-trsub-1.3.3.zip`** (was `mpv-trsub.zip`)
-
-The version lives in **one place** (`installer/mpv-trsub.nsi`); the setup EXE, ZIP, CI artifact and release asset names are derived from it (`tools/version.py`). The unversioned `mpv-trsub.zip` is still published so old links keep working.
+**146 unit tests** · `tests/harness.py` ALL TESTS PASSED · `tests/uosc_render_check.py` (22 buttons on the bottom bar; asserts the 5-second pair is **gone** and the 4 moved buttons are **present**) · Windows CI compiled the EXE, the install/uninstall smoke test passed and the release assets were uploaded.
 
 ### Downloads
-- **`mpv-trsub-setup-1.3.3.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Install over the old one; `trsub.conf` is preserved.
-- **`mpv-trsub-1.3.3.zip`** — Portable full package (manual install + source).
+- **`mpv-trsub-setup-1.3.4.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Install over the old one; `trsub.conf` is preserved.
+- **`mpv-trsub-1.3.4.zip`** — Portable full package (manual install + source).
+- The version comes from the `VERSION` line in `installer/mpv-trsub.nsi`; file names are derived from it by `tools/version.py`. An empty workflow input reads it from there; a mismatch between input and NSI fails the build, so a wrong version can never be published.
 
 ---
 

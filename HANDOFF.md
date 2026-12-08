@@ -58,7 +58,12 @@ Sağlayıcı sonuçları ana ekranda değil, `Sonuçlar` alt menüsünde kaynak 
 - **Kara liste:** `~~/trsub_extras.json` → `blacklist` (`sağlayıcı|id`). `all_items`, `best_item`, `build_rows`, `build_uosc_menu` filtreler. Satır `⋯` → `blacklist`; `Sonuçlar → clear_blacklist` temizler. Yardımcılar `local save_extras` **ileri bildirimi** olmadan çalışmaz (Lua 5.1).
 - **Kararlı satır anahtarı:** `item_<sağlayıcı>_<sanitize(id|release)>` — sıra numarası yok, liste değişince tıklama kaymaz. Tanınmayan değer gelirse OSD ile uyarı (sessiz tıklama yok).
 - **ASS yedeği** (uosc yok): kaynak başına ilk 3 sonuç + `… +N sonuç (uosc menüsünde tamamı)`.
-- Testler: `test_local_subtitle_row_is_not_a_lua_error` alt menüleri özyinelemeli tarar. `pip install lupa` sonrası tam paket 146 test yeşil.
+- **Birleşik kart:** "Sıradaki sonucu dene" ayrı satır değil, "En iyi eşleşme" kartının eylemi (`value="best", action="try_next"`). Uosc-cb'de `value="try_next"` yolu geriye dönük uyum için korunur. **Kaynak durumu** ve **Kara liste** grupları `Sonuçlar` altına taşındı → ana ekran 8 satır.
+- **HI filtresi:** `S.hide_hi` (+`hide_hi` ayarı) · `hidden_by_filter(it)` tek yerden MT+HI süzer (menü, ASS listesi, `all_items`, sayaç).
+- **Kara liste yönetimi:** girdiler `{key,label,ts}`; eski düz metin anahtarlar okunur. `blacklist_entries()` / `blacklist_remove_at(idx)` / `clear_blacklist()`. Menüde `bl_<n>` + `unblacklist`.
+- **Puan hafızası + yükseltme:** indirme sonrası `~~/trsub_extras.json → scores[media]` yazılır; `auto_upgrade` (varsayılan **no**) + `auto_upgrade_margin` ile "belirgin daha iyi" sonuç otomatik indirilir (dosya başına bir kez, `S.upgraded_for`).
+- **Eşik altı otomatik eşitleme:** `auto_sync_below` (varsayılan 0 = kapalı). İndirme sonrası puan eşiğin altındaysa 1,5 sn sonra `sync_active_subtitle()` çağrılır.
+- Testler: `test_local_subtitle_row_is_not_a_lua_error` alt menüleri özyinelemeli tarar; `tests/test_ui_v14_features.py` kara liste + HI filtresini uçtan uca doğrular. `pip install lupa` sonrası tam paket **148 test** yeşil.
 
 ### Dokunurken dikkat
 - `main.lua` **Lua 5.1 uyumlu** kalmalı (goto yok, `for` değişkenine atama yok, integer bölme yok).

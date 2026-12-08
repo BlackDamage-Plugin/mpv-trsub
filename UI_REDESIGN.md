@@ -94,3 +94,27 @@ Kurallar:
 | **Kara listeyi tek tek yönet** | Bazarr | Şu an "temizle" var; satır satır silme menüsü eklenebilir (extras alt menüsü). |
 
 Bu maddelerin hiçbiri bu sürümde yapılmadı — bilerek tek turda "arayüz sadeleşsin, hiçbir şey kaybolmasın" hedefine odaklandım.
+
+
+---
+
+## 7. İkinci tur (aynı gün): "birkaç butonu bir bütün haline getir"
+
+Kullanıcı notu: *"gerekirse farklı bir yaklaşımla birkaç butonu bir bütün haline getir, yerden tasarruf et."*
+Yapılanlar — hiçbiri özellik kaybı değil:
+
+| Önce | Sonra |
+|---|---|
+| "En iyi eşleşme" + ayrı "Sıradaki sonucu dene" satırı | **Tek kart:** Enter indirir, `⋯` içinde *uyum ayrıntısı · sıradaki · sayfa · kara liste* |
+| Ayrı "Kaynak durumu (N)" ana satırı | `Sonuçlar → Kaynak durumu (N)` (aynı çocuklar, tıklama davranışı aynı) |
+| "Kara listeyi temizle (N)" tek satır | `Sonuçlar → Kara liste (N)`: her girdi kaynak + dosya adıyla, tek tek geri alınabilir |
+| Ana menü 30+ satır → 10 satır (1. tur) → **8 satır** | 8 satır, geri kalan her şey tek seviye derinde |
+
+Aynı turda eklenen yetenekler (hepsi varsayılanda güvenli/kapalı):
+
+- **HI filtresi** (`hide_hi`, menüden anlık): MT filtresinin kardeşi; "en iyi eşleşme" de HI olmayana kayar.
+- **Puan hafızası + otomatik yükseltme** (`auto_upgrade`, `auto_upgrade_margin`): Bazarr'ın "upgrade" mantığı; dosya başına bir kez, mevcut dosya silinmez.
+- **Eşik altı otomatik eşitleme** (`auto_sync_below`): puan düşükse indirme sonrası LAPSE/alass kendiliğinden çalışır.
+- **Kota göstergesi** yapılmadı: backend şu an `remaining` alanını döndürmüyor; sahte veri göstermemek için bilerek atlandı.
+
+Test: `tests/test_ui_v14_features.py` (kara liste turu + HI filtresi uçtan uca) eklendi → toplam **148 test yeşil**.

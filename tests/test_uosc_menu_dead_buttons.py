@@ -161,12 +161,17 @@ class UoscMenuDeadButtonTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ hata 1
     def test_try_next_row_is_not_a_lua_error(self):
-        """"Sıradaki sonucu dene" Lua hatasi vermemeli ve indirmeyi baslatmali."""
+        """"Sıradaki sonucu dene" Lua hatasi vermemeli ve indirmeyi baslatmali.
+
+        v1.4 birleşik kart: ayrı satır yerine "En iyi eşleşme" kartının
+        `try_next` eylemi; davranış aynı (value=best, action=try_next).
+        """
         menu = _open_menu_with_results(self.fake, self.L, self.S)
-        row = next((i, it) for i, it in enumerate(menu["items"], 1) if it.get("value") == "try_next")
-        self.assertIsNotNone(row, "Sıradaki sonucu dene satiri menude yok")
+        best = next(it for it in menu["items"] if it.get("value") == "best")
+        names = [a.get("name") for a in (best.get("actions") or [])]
+        self.assertIn("try_next", names, "Sıradaki sonucu dene eylemi kartta yok: %s" % names)
         self.fake.osd_log.clear()
-        reacted = self._activate(row[0], "try_next", "try_next")
+        reacted = self._activate(1, "best", "try_next")
         self.assertTrue(reacted, "Sıradaki sonucu dene hic tepki vermedi")
         text = " ".join(self.fake.osd_log)
         self.assertIn("İndiriliyor", text, "Sıradaki sonucu dene indirme baslatmadi: %s" % (self.fake.osd_log,))

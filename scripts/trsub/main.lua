@@ -27,6 +27,11 @@ local o = {
     auto_search = true,            -- dosya açılınca otomatik ara
     auto_download = "best",        -- best: en iyi sonucu otomatik indir | ask: menüyü aç | off: sadece bildir
     auto_min_score = 45,           -- otomatik indirme için en düşük puan (0-100+)
+    auto_upgrade = false,          -- açıkken: indirilenden belirgin daha iyi sonuç çıkarsa altyazıyı yükselt
+                                   -- (Bazarr mantığı; varsayılan KAPALI — ikinci bir .tr dosyası oluşur)
+    auto_upgrade_margin = 10,      -- "daha iyi" sayılması için gereken puan farkı
+    auto_sync_below = 0,           -- 0 = kapalı; ör. 60 → puanı bunun altındaysa indirdikten sonra otomatik eşitle
+    hide_hi = false,               -- HI (işitme engelli) etiketli sonuçları gizle
     skip_if_tr_exists = true,      -- gömülü/harici Türkçe altyazı zaten varsa arama yapma
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
@@ -74,6 +79,12 @@ local o = {
     debug = false,
 }
 options.read_options(o, "trsub")
+-- bool ayarlar metin gelebilir ("yes"/"no"); tek yerden yorumla
+local function opt_true(v)
+    if v == true then return true end
+    local t = tostring(v or ""):lower()
+    return t == "yes" or t == "true" or t == "1"
+end
 
 -- ---------------------------------------------------------------------------
 -- yardımcılar
@@ -200,6 +211,9 @@ local S = {
     sel = 1,
     sel_provider = nil,
     tried = {},         -- denenmiş sonuç anahtarları (provider|id); yeni aramada sıfırlanır
+    hide_mt = false,    -- makine çevirisi sonuçlarını listeden gizle (menüden değiştirilir)
+    hide_hi = false,    -- HI (işitme engelli) etiketli sonuçları listeden gizle
+    upgraded_for = nil, -- bu dosya için otomatik yükseltme bir kez yapıldı
     rows = {},
     click_lines = {},
     uosc_items = {},
@@ -234,6 +248,8 @@ local S = {
     next_ep_loading = false,
     next_ep_countdown = nil,
 }
+-- HI filtresi trsub.conf'tan başlar, menüden anlık değiştirilebilir.
+S.hide_hi = opt_true(o.hide_hi)
 local PY = nil
 local LABELS = {
     cache = "Yerel paket önbelleği", altyazidb = "AltyaziDB", altyazidb_api = "AltyaziDB (resmî API)",
@@ -687,6 +703,7 @@ local next_candidate, tool_close, tool_state, tool_ov
 -- Kara liste (Bazarr'dan): kötü senkronlu altyazıyı bir daha önerme.
 -- all_items/build_rows/build_uosc_menu bunları tanımlarından önce kullanır.
 local is_blacklisted, blacklist_item, blacklist_count, clear_blacklist
+local blacklist_entries, blacklist_remove_at
 
 local function norm_path(p)
     p = tostring(p or ""):gsub("\\", "/")
@@ -910,13 +927,23 @@ end
 -- ---------------------------------------------------------------------------
 -- sonuçlar
 -- ---------------------------------------------------------------------------
+-- Menüdeki görünürlük filtresi: MT (makine çevirisi) ve HI (işitme engelli)
+-- etiketli sonuçlar tek yerden gizlenir; indirme/sayım da aynı kuralı kullanır.
+local function hidden_by_filter(it)
+    if S.hide_mt and it.machine then return true end
+    if S.hide_hi and it.hi then return true end
+    return false
+end
+
 all_items = function()
     local out = {}
     for _, p in ipairs(enabled_providers()) do
         local r = S.results[p]
         if r and r.results then
             for _, it in ipairs(r.results) do
-                if not is_blacklisted(it) then out[#out + 1] = it end
+                if not is_blacklisted(it) and not hidden_by_filter(it) then
+                    out[#out + 1] = it
+                end
             end
         end
     end
@@ -1007,7 +1034,7 @@ local function build_rows()
             label = r.label or label
             local items = {}
             for _, it in ipairs(r.results or {}) do
-                if not is_blacklisted(it) then items[#items + 1] = it end
+                if not is_blacklisted(it) and not hidden_by_filter(it) then items[#items + 1] = it end
             end
             local head = string.format("%s (%d)", label, r.total or #items)
             if r.status == "error" then
@@ -1241,14 +1268,14 @@ local save_extras
 
 local function load_extras()
     if S.extras then return S.extras end
-    local ex = { bookmarks = {}, intro = {}, history = {}, favorites = {}, blacklist = {} }
+    local ex = { bookmarks = {}, intro = {}, history = {}, favorites = {}, blacklist = {}, scores = {} }
     local f = io.open(EXTRAS_PATH, "r")
     if f then
         local raw = f:read("*a")
         f:close()
         local t = raw and utils.parse_json(raw) or nil
         if type(t) == "table" then
-            for _, k in ipairs({ "bookmarks", "intro", "history", "favorites", "blacklist" }) do
+            for _, k in ipairs({ "bookmarks", "intro", "history", "favorites", "blacklist", "scores" }) do
                 if type(t[k]) == "table" then ex[k] = t[k] end
             end
         end
@@ -1258,15 +1285,33 @@ local function load_extras()
 end
 
 -- Kara liste anahtarı: sağlayıcı + sonuç kimliği (Bazarr "blacklist" mantığı).
+-- Girdiler {key=..., label=..., ts=...} tablosudur; eski sürümlerdeki düz
+-- metin anahtarlar da okunur (geriye dönük uyum).
 local function blacklist_key(it)
     return tostring(it and it.provider or "") .. "|" .. tostring(it and (it.id or it.release) or "")
+end
+
+local function bl_entry_key(e)
+    if type(e) == "table" then return tostring(e.key or "") end
+    return tostring(e or "")
+end
+
+blacklist_entries = function()
+    local out = {}
+    for _, e in ipairs(load_extras().blacklist or {}) do
+        out[#out + 1] = {
+            key = bl_entry_key(e),
+            label = (type(e) == "table" and e.label) or bl_entry_key(e),
+        }
+    end
+    return out
 end
 
 is_blacklisted = function(it)
     if not it then return false end
     local key = blacklist_key(it)
-    for _, k in ipairs(load_extras().blacklist or {}) do
-        if k == key then return true end
+    for _, e in ipairs(load_extras().blacklist or {}) do
+        if bl_entry_key(e) == key then return true end
     end
     return false
 end
@@ -1275,15 +1320,32 @@ blacklist_item = function(it)
     if not it then return end
     local ex = load_extras()
     local key = blacklist_key(it)
-    for _, k in ipairs(ex.blacklist or {}) do
-        if k == key then return end
+    for _, e in ipairs(ex.blacklist or {}) do
+        if bl_entry_key(e) == key then return end
     end
-    ex.blacklist[#(ex.blacklist or {}) + 1] = key
+    ex.blacklist[#(ex.blacklist or {}) + 1] = {
+        key = key,
+        label = tostring((it.label or LABELS[it.provider] or it.provider or "?") .. " · "
+            .. (it.release or it.title or "?")),
+        ts = os.time(),
+    }
     save_extras()
 end
 
 blacklist_count = function()
     return #(load_extras().blacklist or {})
+end
+
+-- Tek girdiyi sil (kara liste yönetimi alt menüsünden)
+blacklist_remove_at = function(idx)
+    local ex = load_extras()
+    local list = ex.blacklist or {}
+    if not list[idx] then return nil end
+    local removed = list[idx]
+    table.remove(list, idx)
+    save_extras()
+    if type(removed) == "table" then return tostring(removed.label or removed.key or "") end
+    return tostring(removed or "")
 end
 
 clear_blacklist = function()
@@ -2307,24 +2369,27 @@ local function build_uosc_menu()
             ass_safe_hint = bfit_txt and string.format("{\\1a&H00&\\b1\\1c&H70EE80&}[%s] %dp{\\b0}{\\1a&H24&\\1c&H%s&} · %s",
                 uosc_escape(blabel), bsc, bfit_col, uosc_escape(bfit_txt))
                 or string.format("{\\1a&H00&\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(bhint)),
-            actions = {
-                { name = "best_details", icon = "info_outline", label = "Uyum ayrıntısını göster: sürüm, kaynak, bölüm — senkron garantisi değildir" },
-            },
+            -- Tek satırda iki eylem: Enter = indir · ⋯ = ayrıntı / sıradaki / sayfa.
+            -- ("Sıradaki sonucu dene" ayrı satır değil, bu kartın eylemi.)
+            actions = (function()
+                local acts = {
+                    { name = "best_details", icon = "info_outline", label = "Uyum ayrıntısını göster: sürüm, kaynak, bölüm — senkron garantisi değildir" },
+                }
+                if total > 1 then
+                    acts[#acts + 1] = { name = "try_next", icon = "skip_next", label = "Senkron/kalite tutmadıysa bir sonraki en iyi altyazıyı indir" }
+                end
+                if (best.page and best.page ~= "") or (best.url and best.url ~= "") then
+                    acts[#acts + 1] = { name = "open_page", icon = "open_in_new", label = "Altyazının sayfasını tarayıcıda aç" }
+                end
+                if not best.downloaded then
+                    acts[#acts + 1] = { name = "blacklist", icon = "block", label = "Bu altyazıyı kara listeye al (bir daha önerme)" }
+                end
+                return acts
+            end)(),
             icon = "bolt",
             bold = true,
             value = "best",
             keep_open = false,
-        }
-    end
-    if total > 1 then
-        items[#items + 1] = {
-            title = "Sıradaki sonucu dene",
-            icon = "skip_next",
-            value = "try_next",
-            keep_open = true,
-            actions = {
-                { name = "try_next", icon = "skip_next", label = "Senkron/kalite tutmadıysa bir sonraki en iyi altyazıyı indir" },
-            },
         }
     end
     items[#items + 1] = {
@@ -2397,6 +2462,15 @@ local function build_uosc_menu()
                 keep_open = true,
                 actions = {
                     { name = "toggle_mt", icon = "translate", label = "MT (makine çevirisi) sonuçlarını listeden gizle veya geri getir" },
+                },
+            },
+            {
+                title = S.hide_hi and "HI altyazılar: GİZLİ (göster)" or "HI (işitme engelli) altyazıları gizle",
+                icon = "hearing",
+                value = "toggle_hi",
+                keep_open = true,
+                actions = {
+                    { name = "toggle_hi", icon = "hearing", label = "HI etiketli (işitme engelli) altyazıları listeden gizle veya geri getir" },
                 },
             },
             {
@@ -2572,7 +2646,7 @@ local function build_uosc_menu()
             label = r.label or label
             local list = {}
             for _, it in ipairs(r.results or {}) do
-                if not is_blacklisted(it) and not (S.hide_mt and it.machine) then
+                if not is_blacklisted(it) and not hidden_by_filter(it) then
                     list[#list + 1] = it
                 end
             end
@@ -2699,16 +2773,48 @@ local function build_uosc_menu()
             }
         end
     end
-    -- Kara liste doluysa tek satırla temizleme yolu (Sonuçlar'ın altında).
-    if blacklist_count() > 0 then
+    -- Kaynak durumu (hata/atlananlar) artık Sonuçlar'ın içinde: ana ekranda
+    -- tek satır tasarrufu; tıklayınca ayar/site açma davranışı aynı kalır.
+    if #others > 0 then
         results_items[#results_items + 1] = {
-            title = string.format("Kara listeyi temizle (%d)", blacklist_count()),
-            icon = "block",
+            title = string.format("Kaynak durumu (%d)", #others),
+            ass_safe_title = "{\\1c&H9AA4B4&}" .. string.format("Kaynak durumu (%d)", #others),
+            hint = "hata / atlananlar · tıkla: düzelt",
+            icon = "more_horiz",
+            items = others,
+        }
+    end
+
+    -- Kara liste yönetimi: satır satır silme + hepsini temizleme (Bazarr mantığı).
+    local bl_items = blacklist_entries()
+    if #bl_items > 0 then
+        local bl_rows = {}
+        for bi, e in ipairs(bl_items) do
+            bl_rows[#bl_rows + 1] = {
+                title = trunc(e.label, 62),
+                hint = "kara listede",
+                icon = "block",
+                value = "bl_" .. bi,
+                keep_open = true,
+                actions = {
+                    { name = "unblacklist", icon = "undo", label = "Kara listeden çıkar (yeniden önerilsin)" },
+                },
+            }
+        end
+        bl_rows[#bl_rows + 1] = {
+            title = string.format("Tümünü temizle (%d)", #bl_items),
+            icon = "restart_alt",
             value = "clear_blacklist",
             keep_open = true,
             actions = {
                 { name = "clear_blacklist", icon = "restart_alt", label = "Kara listedeki tüm altyazıları geri getir" },
             },
+        }
+        results_items[#results_items + 1] = {
+            title = string.format("Kara liste (%d)", #bl_items),
+            hint = "bir daha önerilmeyenler",
+            icon = "block",
+            items = bl_rows,
         }
     end
     -- "Sonuçlar" ana menüde tek satır: arama satırından sonra, eşitleme öncesi.
@@ -2738,18 +2844,6 @@ local function build_uosc_menu()
             separator = true,
         }
     end
-    if #others > 0 then
-        local otxt = string.format("Kaynak durumu (%d)", #others)
-        items[#items + 1] = {
-            title = otxt,
-            ass_safe_title = "{\\1c&H9AA4B4&}" .. otxt,
-            hint = "hata / atlananlar · tıkla: düzelt",
-            ass_safe_hint = "{\\1a&H35&\\1c&H9AA4B4&}hata / atlananlar · tıkla: düzelt",
-            icon = "more_horiz",
-            items = others,
-        }
-    end
-
     local out_menu = {
         type = "trsub-menu",
         title = "TR Altyazı — " .. trunc(title, 48),
@@ -2838,7 +2932,7 @@ render = function()
         for _, p in ipairs(enabled_providers()) do
             local r = S.results[p]
             for _, it in ipairs((r and r.results) or {}) do
-                if not is_blacklisted(it) and not (S.hide_mt and it.machine) then total = total + 1 end
+                if not is_blacklisted(it) and not hidden_by_filter(it) then total = total + 1 end
             end
         end
         status = string.format("%d sonuç", total)
@@ -3335,7 +3429,34 @@ mp.register_script_message("uosc-cb", function(raw)
             return
         end
         if val == "best" then
-            _G.trsub_download_best(false)
+            if ev.action == "try_next" then
+                _G.trsub_try_next()
+            elseif ev.action == "best_details" then
+                local b = best_item()
+                if not b then osd("Henüz sonuç yok — önce ara", 3) return end
+                local fit = b.fit or {}
+                local bits = {}
+                for _, line in ipairs(fit.lines or {}) do bits[#bits + 1] = trunc(line, 34) end
+                osd(string.format("[%s] %dp · %s · uyum senkron garantisi değildir",
+                    b.label or LABELS[b.provider] or b.provider or "?", tonumber(b.score) or 0,
+                    table.concat(bits, " · ")), 9)
+            elseif ev.action == "open_page" then
+                local best_now = best_item()
+                local target = best_now and (best_now.page or best_now.url) or nil
+                if target and target ~= "" then open_url(target) else osd("Bu sonucun açılacak sayfası yok", 4) end
+            elseif ev.action == "blacklist" then
+                local best_now = best_item()
+                if best_now then
+                    blacklist_item(best_now)
+                    osd("Kara listeye alındı (bir daha önerilmeyecek): " .. trunc(best_now.release or "?", 45), 4)
+                    render()
+                end
+            else
+                _G.trsub_download_best(false)
+            end
+        elseif val == "try_next" then
+            -- geriye dönük: eski menü/tuş bağları doğrudan bu değeri gönderir
+            _G.trsub_try_next()
         elseif val == "best_details" then
             local best, total = best_item()
             if not best then osd("Henüz sonuç yok — önce ara", 3) return end
@@ -3358,6 +3479,19 @@ mp.register_script_message("uosc-cb", function(raw)
             clear_blacklist()
             osd(string.format("Kara liste temizlendi (%d altyazı geri geldi)", n), 4)
             render()
+        elseif type(val) == "string" and val:match("^bl_%d+$") then
+            local idx = tonumber(val:sub(4)) or 0
+            if ev.action == "unblacklist" or ev.action == nil or ev.action == "" then
+                local label = blacklist_remove_at(idx)
+                if label then
+                    osd("Kara listeden çıkarıldı: " .. trunc(label, 45), 4)
+                else
+                    osd("Kara liste girdisi bulunamadı — menüyü yenile", 4)
+                end
+                render()
+            else
+                osd("Kara liste satırı · sağdaki ⋯ ile kaldır", 3)
+            end
         elseif val == "verify" then
             _G.trsub_start_search(true, S.last_title_override, true)
         elseif val == "research" then
@@ -3384,6 +3518,11 @@ mp.register_script_message("uosc-cb", function(raw)
             open_folder(p or CACHE_DIR)
         elseif val == "extract_embedded" then
             extract_embedded_sub()
+        elseif val == "toggle_hi" then
+            S.hide_hi = not S.hide_hi
+            S.notice = S.hide_hi and "HI (işitme engelli) altyazılar gizlendi" or "HI altyazılar gösteriliyor"
+            osd(S.notice, 3)
+            render()
         elseif val == "toggle_mt" then
             S.hide_mt = not S.hide_mt
             S.notice = S.hide_mt and "Makine çevirileri gizlendi (MT)" or "Makine çevirileri gösteriliyor"
@@ -3657,6 +3796,22 @@ download_item = function(it, auto)
             S.notice = nil
         end
         osd(msg, data.overwrite_protected and 7 or 5)
+        -- Puan hafızası: aynı dosya için sonraki aramada "daha iyi var mı" diye
+        -- karşılaştırılır (otomatik yükseltme, Bazarr mantığı).
+        do
+            local key = media_key()
+            if key then
+                local ex = load_extras()
+                ex.scores[key] = tonumber(it.score) or 0
+                save_extras()
+            end
+        end
+        -- Eşik altı puan → indirme sonrası otomatik eşitleme (istersen kapat).
+        local below = tonumber(o.auto_sync_below) or 0
+        if below > 0 and (tonumber(it.score) or 0) < below and not S.syncing then
+            osd(string.format("Puan %d < %d · altyazı otomatik eşitleniyor…", math.floor(tonumber(it.score) or 0), math.floor(below)), 5)
+            mp.add_timeout(1.5, function() pcall(sync_active_subtitle) end)
+        end
         if o.close_menu_after_download then close_menu() else render() end
     end, false)
 end
@@ -3758,7 +3913,24 @@ local function on_search_done()
         return
     end
     log(string.format("%d sonuç: %s · en iyi [%s] %s (%d)", count, S.display, best and (best.label or best.provider) or "-", best and best.release or "-", best and best.score or 0))
+    -- Otomatik yükseltme: dosyanın yanında zaten Türkçe altyazı var ama yeni
+    -- sonuç belirgin biçimde daha iyi puanlıysa onu indir (bir kez / dosya).
     if S.menu_open then render() return end
+    do
+        local key = media_key()
+        local prev = key and (load_extras().scores or {})[key]
+        local margin = tonumber(o.auto_upgrade_margin) or 10
+        if opt_true(o.auto_upgrade) and o.auto_download == "best" and key and prev and best
+            and S.upgraded_for ~= key and has_tr_sub()
+            and (tonumber(best.score) or 0) >= (tonumber(prev) or 0) + margin then
+            S.upgraded_for = key
+            osd(string.format("Daha iyi altyazı bulundu (%d → %d puan) · otomatik yükseltiliyor…",
+                math.floor(tonumber(prev) or 0), math.floor(tonumber(best.score) or 0)), 6)
+            log(string.format("otomatik yükseltme: %d -> %d (%s)", tonumber(prev) or 0, tonumber(best.score) or 0, tostring(best.release or "?")))
+            download_item(best, true)
+            return
+        end
+    end
     if o.auto_download == "best" and best and (best.score or 0) >= (tonumber(o.auto_min_score) or 45) and not has_tr_sub() then
         download_item(best, true)
     elseif o.auto_download == "ask" then

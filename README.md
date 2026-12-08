@@ -137,18 +137,18 @@ Ana ekran yalnızca karar vermeye yarayan satırları taşır; 16 kaynağın yü
 **tek bir "Sonuçlar" alt menüsünde**, kaynak kaynak gruplanmış olarak durur. Hiçbir özellik
 kaldırılmadı, yalnızca yer değiştirdi.
 
+**Toplam 8 satır** — hepsi bu. (Önceki sürüm 30+ satır açıyordu.)
+
 | Ana menü satırı | İçinde ne var |
 |---|---|
-| **En iyi eşleşme** | En yüksek puanlı sonuç + uyum özeti (sağdaki `⋯` → uyum ayrıntısı) |
-| **Sıradaki sonucu dene** | Senkron tutmadıysa bir sonraki adaya geçer (yalnız 2+ sonuç varsa görünür) |
+| **En iyi eşleşme** | En yüksek puanlı sonuç; Enter indirir. Sağdaki `⋯` → uyum ayrıntısı · **sıradaki sonucu dene** · sayfayı aç · kara listeye al (tek kart, dört eylem) |
 | **Film / dizi ara…** | Ayrı arama ekranı (elle başlık) |
-| **Sonuçlar (N)** | Kaynak başına alt menü: satırda en iyi puan; her sonuçta indir / sayfa / **kara liste** |
+| **Sonuçlar (N)** | Kaynak başına alt menü (satırda en iyi puan) · her sonuçta indir / sayfa / **kara liste** · sonda **Kaynak durumu** (hata/atlananlar) ve **Kara liste** yönetimi |
 | **Eşitleme durumu** | Seçili altyazı, aşama, motor, sonuç |
 | **Ayarlar ve araçlar** | Altyazı görünümü · iki altyazı · akıllı sonraki bölüm · sistem kontrolü |
-| **Diğer işlemler** | Kaynak kontrolü · yeniden ara · gömülü çıkar · kaydır · MT gizle · log · klasör |
+| **Diğer işlemler** | Kaynak kontrolü · yeniden ara · gömülü çıkar · kaydır · MT gizle · **HI gizle** · log · klasör |
 | **Ağ / API ayarları** | 5 API anahtarı · 3 DoH seçeneği · proxy |
 | **İndirilenler (N)** | Videonun yanındaki `.tr` altyazılar: seç / klasör / sil |
-| **Kaynak durumu (N)** | Hata ve atlanan kaynaklar: tıkla → ayarı aç veya siteyi aç |
 
 Ayrıca:
 
@@ -156,6 +156,19 @@ Ayrıca:
 - **Kara liste:** bir sonucun `⋯` menüsünden *"Bu altyazıyı kara listeye al"* — o satır bir daha önerilmez (bozuk senkronlu dosyalar için). `Sonuçlar → Kara listeyi temizle` ile geri alınır; kayıt `~~/trsub_extras.json` içindedir.
 - **Kararlı satır kimlikleri:** menü yenilendiğinde satır anahtarları kaymaz; tıklanan satır her zaman aynı altyazıyı indirir.
 - **Ölü tıklama yok:** geçersizleşmiş bir satıra tıklanırsa sessiz kalmaz, uyarı gösterir.
+- **Kara liste yönetimi:** `Sonuçlar → Kara liste (N)` altında her girdi kaynağı ve dosya adıyla listelenir; tek tek geri alınır ya da tümü temizlenir.
+- **HI filtresi:** `Diğer işlemler → HI altyazıları gizle` (varsayılan `hide_hi=no`). MT filtresiyle aynı mantık; gizli sonuçlar "en iyi eşleşme" seçiminden de düşer.
+
+### Akıllı davranışlar (isteğe bağlı)
+
+| Ayar | Varsayılan | Ne yapar |
+|---|---|---|
+| `auto_sync_below` | `0` (kapalı) | İndirilen altyazının puanı bu eşiğin altındaysa indirmeden hemen sonra otomatik eşitler (LAPSE/alass). Örn. `60` |
+| `auto_upgrade` | `no` | Aynı film için daha önce indirilenden **belirgin** daha iyi sonuç çıkarsa otomatik indirir (Bazarr'ın "upgrade" mantığı). Yeni dosya farklı adla yazılır, mevcut silinmez |
+| `auto_upgrade_margin` | `10` | "Daha iyi" sayılmak için gereken puan farkı |
+| `hide_hi` | `no` | HI (işitme engelli) sonuçlarını baştan gizli tut |
+
+Puan hafızası `~~/trsub_extras.json → scores` içinde dosya bazında tutulur; yükseltme karşılaştırması buradan yapılır.
 
 ### Yeni paneller (Ayarlar ve araçlar)
 

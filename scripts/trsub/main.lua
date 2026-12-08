@@ -36,7 +36,7 @@ local o = {
     max_results_per_provider = 15,
     -- API anahtarları / oturumlar
     subdl_api_key = "",            -- https://subdl.com/panel/api
-    subsource_api_key = "",        -- kişisel anahtar: https://subsource.net/api-docs
+    subsource_api_key = "",        -- kişisel anahtar: subsource.net → giriş → Dashboard/Profile → sayfanın EN ALTI
     altyazidb_api_key = "",         -- resmî API: altyazidb.com/profil → API anahtarı
     opensubtitles_api_key = "",    -- https://www.opensubtitles.com/consumers
     opensubtitles_username = "",
@@ -417,41 +417,96 @@ local function validate_and_save(name, value, label)
     save_setting(name, value, label)
 end
 
+-- Anahtar sayfası tarifi: SubSource anahtarı sitede EN ALtta ve yalnız giriş yapınca
+-- görünür; kullanıcıların çoğu bulamıyor, bu yüzden yolu menüde/adım adım gösteriyoruz.
+local KEY_HELP = {
+    subsource_api_key = {
+        url = "https://subsource.net/dashboard/profile",
+        site_label = "SubSource profil sayfasını aç",
+        steps = {
+            "1) subsource.net → sağ üst ‘Sign Up’ ile ücretsiz hesap aç (ya da giriş yap)",
+            "2) Giriş yaptıktan sonra sağ üstteki avatar → Dashboard → Profile",
+            "3) Açılan sayfada EN ALTA in: ‘API Key’ kutusu (yoksa ‘Create’/‘Generate’)",
+            "4) ‘Copy API Key’ → değeri buradaki alana yapıştır",
+            "Giriş yapmadan /dashboard adresi ana sayfaya atar — bu yüzden anahtar görünmez",
+        },
+    },
+    subdl_api_key = {
+        url = "https://subdl.com/panel/api",
+        site_label = "SubDL API panelini aç",
+        steps = { "1) subdl.com → üye ol → panele gir", "2) ‘API’ sekmesinden anahtarı kopyala" },
+    },
+    altyazidb_api = {
+        url = "https://altyazidb.com/profil",
+        site_label = "AltyaziDB profil sayfasını aç",
+        steps = { "1) altyazidb.com → üye ol", "2) Profil → API sekmesinden anahtarı kopyala" },
+    },
+    opensubtitles_api_key = {
+        url = "https://www.opensubtitles.com/consumers",
+        site_label = "OpenSubtitles consumer sayfasını aç",
+        steps = { "1) opensubtitles.com → üye ol", "2) ‘Consumers’ → ‘New consumer’ → API anahtarı" },
+    },
+}
+
 local function prompt_setting(name, prompt, label)
+    local help = KEY_HELP[name]
+    S.uosc_prompt_help = help and help.url or nil
+    local help_text = help and table.concat(help.steps, " · ") or nil
     if UOSC_ACTIVE then
         S.uosc_prompt = { name = name, label = label }
+        local items = {
+            {
+                title = "Kaydet ve kaynakları doğrula",
+                hint = "Tıkla veya Enter · girilen anahtar ekranda düz metin görünür",
+                icon = "save",
+                value = "setting-save",
+                keep_open = true,
+            },
+            {
+                title = "İptal — ayarı kaydetmeden geri dön",
+                hint = "Tıkla veya Esc",
+                icon = "arrow_back",
+                value = "setting-cancel",
+            },
+            {
+                title = "Değeri yukarıdaki alana yapıştır veya yaz",
+                hint = "Ardından ‘Kaydet ve kaynakları doğrula’yı tıkla",
+                icon = "info_outline",
+                muted = true,
+                selectable = false,
+            },
+        }
+        if help then
+            items[#items + 1] = {
+                title = help.site_label,
+                hint = "tarayıcıda aç",
+                icon = "open_in_new",
+                value = "setting-open-help",
+                keep_open = true,
+            }
+            for i, line in ipairs(help.steps) do
+                items[#items + 1] = {
+                    title = line,
+                    icon = "info_outline",
+                    muted = true,
+                    selectable = false,
+                    separator = (i == 1),
+                }
+            end
+        end
         local menu = {
             type = "trsub-setting",
             title = prompt,
-            footnote = "Yaz/yapıştır · ‘Kaydet ve kaynakları doğrula’ya tıkla veya Enter’a bas · Esc: iptal",
+            footnote = help_text
+                and (help_text .. " · Değeri yaz, sonra ‘Kaydet’e bas · Esc: iptal")
+                or "Yaz/yapıştır · ‘Kaydet ve kaynakları doğrula’ya tıkla veya Enter’a bas · Esc: iptal",
             search_style = "palette",
             search_suggestion = "",
             search_debounce = 0,
             selected_index = 1,
             on_search = "callback",
             callback = { SCRIPT_NAME, "uosc-setting-cb" },
-            items = {
-                {
-                    title = "Kaydet ve kaynakları doğrula",
-                    hint = "Tıkla veya Enter · girilen anahtar ekranda düz metin görünür",
-                    icon = "save",
-                    value = "setting-save",
-                    keep_open = true,
-                },
-                {
-                    title = "İptal — ayarı kaydetmeden geri dön",
-                    hint = "Tıkla veya Esc",
-                    icon = "arrow_back",
-                    value = "setting-cancel",
-                },
-                {
-                    title = "Değeri yukarıdaki alana yapıştır veya yaz",
-                    hint = "Ardından ‘Kaydet ve kaynakları doğrula’yı tıkla",
-                    icon = "info_outline",
-                    muted = true,
-                    selectable = false,
-                },
-            },
+            items = items,
         }
         S.uosc_prompt.query = ""
         local json = utils.format_json(menu)
@@ -483,7 +538,7 @@ local PROVIDER_SITES = {
     gestdown = "https://www.addic7ed.com",
     anizium = "https://x.anizium.co",
     subdl = "https://subdl.com/panel/api",
-    subsource = "https://subsource.net/api-docs",
+    subsource = "https://subsource.net/dashboard/profile",
     subtitlecat = "https://www.subtitlecat.com",
     subf2m = "https://subf2m.co",
     tvsubtitles = "https://www.tvsubtitles.net",
@@ -500,7 +555,7 @@ local function provider_action(provider, result)
     elseif provider == "altyazidb_api" and (not tostring(o.altyazidb_api_key or ""):match("%S") or low:find("anahtar", 1, true)) then
         prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı (altyazidb.com → üye ol → profil → API)", "AltyaziDB API anahtarı")
     elseif provider == "subsource" and (not tostring(o.subsource_api_key or ""):match("%S") or low:find("api anahtarı", 1, true)) then
-        prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı")
+        prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net → giriş → Dashboard/Profile → sayfanın EN ALTI → API Key)", "SubSource API anahtarı")
     elseif provider == "anizium" and (low:find("oturum", 1, true) or low:find("401", 1, true)) then
         prompt_setting("anizium_session", "Anizium özel user-session (paket varsayılanı reddedildiyse)", "Anizium oturumu")
     elseif provider == "opensubtitles" and (not tostring(o.opensubtitles_api_key or ""):match("%S") or low:find("401", 1, true) or low:find("api anahtarı", 1, true)) then
@@ -514,7 +569,7 @@ end
 
 _G.trsub_config_subdl = function() prompt_setting("subdl_api_key", "SubDL ücretsiz API anahtarı", "SubDL API anahtarı") end
 _G.trsub_config_altyazidb_api = function() prompt_setting("altyazidb_api_key", "AltyaziDB resmî API anahtarı (altyazidb.com → profil → API)", "AltyaziDB API anahtarı") end
-_G.trsub_config_subsource = function() prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net/api-docs)", "SubSource API anahtarı") end
+_G.trsub_config_subsource = function() prompt_setting("subsource_api_key", "SubSource kişisel API anahtarı (subsource.net → giriş → Dashboard/Profile → sayfanın EN ALTI → API Key)", "SubSource API anahtarı") end
 _G.trsub_config_anizium = function() prompt_setting("anizium_session", "Anizium özel user-session (paket varsayılanı reddedildiyse)", "Anizium oturumu") end
 _G.trsub_config_opensubtitles = function() prompt_setting("opensubtitles_api_key", "OpenSubtitles API anahtarı (ücretsiz)", "OpenSubtitles API anahtarı") end
 _G.trsub_config_dns = function() prompt_setting("dns_over_https", "DNS-over-HTTPS: cloudflare / google / off", "DNS-over-HTTPS ayarı") end
@@ -2293,12 +2348,14 @@ local function build_uosc_menu()
             {
                 title = "SubSource kişisel API anahtarı gir",
                 ass_safe_title = "{\\1c&H60C8FF&}SubSource kişisel API anahtarı gir",
-                hint = subsource_ok and "girildi · test et" or "gerekli · kişisel anahtar",
-                ass_safe_hint = subsource_ok and "{\\1a&H00&\\1c&H70EE80&}girildi · test et" or "{\\1a&H25&\\1c&H80C8FF&}gerekli · tıkla gir",
+                hint = subsource_ok and "girildi · test et" or "profil sayfasında EN ALTTA · giriş gerekli",
+                ass_safe_hint = subsource_ok and "{\\1a&H00&\\1c&H70EE80&}girildi · test et" or "{\\1a&H25&\\1c&H80C8FF&}profil → en alt → API Key",
                 icon = "key",
                 value = "cfg_subsource",
                 keep_open = true,
-                actions = { { name = "open_site", icon = "open_in_new", label = "SubSource API docs sayfasını aç" } },
+                actions = {
+                    { name = "open_site", icon = "open_in_new", label = "SubSource profil sayfasını aç (giriş yap → sayfanın en altında API Key)" },
+                },
             },
             {
                 title = "Anizium oturumu (isteğe bağlı)",
@@ -3137,7 +3194,7 @@ mp.register_script_message("uosc-cb", function(raw)
         elseif val == "cfg_altyazidb_api" then
             if ev.action == "open_site" then open_url("https://altyazidb.com/profil") else _G.trsub_config_altyazidb_api() end
         elseif val == "cfg_subsource" then
-            if ev.action == "open_site" then open_url("https://subsource.net/api-docs") else _G.trsub_config_subsource() end
+            if ev.action == "open_site" then open_url("https://subsource.net/dashboard/profile") else _G.trsub_config_subsource() end
         elseif val == "cfg_anizium" then
             if ev.action == "open_site" then open_url("https://x.anizium.co") else _G.trsub_config_anizium() end
         elseif val == "cfg_os" then
@@ -3274,10 +3331,16 @@ mp.register_script_message("uosc-setting-cb", function(raw)
         pr.query = tostring(ev.query or "")
     elseif ev.type == "activate" and ev.value == "setting-save" then
         S.uosc_prompt = nil
+        S.uosc_prompt_help = nil
         validate_and_save(pr.name, pr.query or "", pr.label)
         open_menu()
+    elseif ev.type == "activate" and ev.value == "setting-open-help" then
+        -- anahtar sayfasını tarayıcıda aç; giriş akışı bozulmasın (menü açık kalır)
+        if S.uosc_prompt_help then open_url(S.uosc_prompt_help) end
+        return
     elseif ev.type == "activate" and ev.value == "setting-cancel" or ev.type == "close" or ev.type == "back" then
         S.uosc_prompt = nil
+        S.uosc_prompt_help = nil
         open_menu()
     end
 end)

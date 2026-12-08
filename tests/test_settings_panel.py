@@ -134,6 +134,34 @@ class SettingsPanelTest(unittest.TestCase):
             self.skipTest("bu senaryoda sonuç yok")
         self.assertIn("senkron garantisi değildir", best.get("actions", [{}])[0].get("label", ""))
 
+    def test_api_key_prompt_explains_where_to_get_subsource_key(self):
+        """SubSource anahtarı sitede gizli bir yerde; prompt yolu adım adım göstermeli."""
+        self.fake.commands.clear()
+        self.L.eval("_G.trsub_config_subsource()")
+        self.fake.run()
+        opened = [c for c in self.fake.commands
+                  if c[:2] == ["script-message-to", "uosc"] and c[2] == "open-menu"]
+        self.assertTrue(opened, "anahtar menüsü açılmadı")
+        menu = json.loads(opened[-1][3])
+        blob = (menu.get("footnote") or "") + " " + " ".join(str(i.get("title")) for i in menu["items"])
+        self.assertIn("Dashboard", blob)
+        self.assertIn("Profile", blob)
+        self.assertIn("EN ALT", blob.upper())
+        self.assertIn("giriş yapmadan", blob.lower())
+        # profil sayfasına giden tek tık eylemi
+        help_rows = [i for i in menu["items"] if i.get("value") == "setting-open-help"]
+        self.assertTrue(help_rows, "profil sayfasını açan satır yok")
+        # eylem gerçekten tarayıcı açma komutu üretmeli
+        self.fake.commands.clear()
+        self.fake.subprocess_log.clear()
+        self.fake.osd_log.clear()
+        self.fake.messages["uosc-setting-cb"](json.dumps({"type": "activate", "value": "setting-open-help"}))
+        self.fake.run()
+        opened_urls = " ".join(" ".join(a) for a in self.fake.subprocess_log)
+        self.assertIn("subsource.net/dashboard/profile", opened_urls,
+                      "profil sayfası tarayıcıda açılmadı: %r" % opened_urls)
+        self.assertTrue(any("Tarayıcıda açılıyor" in o for o in self.fake.osd_log))
+
     def test_system_check_action_reports_osd(self):
         osd, cmds = self._activate("sys_run")
         self.assertTrue(any("kontrol" in o.lower() for o in osd), osd)

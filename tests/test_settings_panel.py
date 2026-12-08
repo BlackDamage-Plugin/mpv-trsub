@@ -28,11 +28,12 @@ except Exception:  # pragma: no cover
     _LUPA_OK = False
 
 
-def _make_scene():
+def _make_scene(with_uosc=True):
     tmp = tempfile.mkdtemp(prefix="trsub_settings_")
     conf = os.path.join(tmp, "mpv.net")
     os.makedirs(os.path.join(conf, "script-opts"))
-    os.makedirs(os.path.join(conf, "scripts", "uosc"))
+    if with_uosc:
+        os.makedirs(os.path.join(conf, "scripts", "uosc"))
     vd = os.path.join(tmp, "dizi")
     os.makedirs(vd)
     video = os.path.join(vd, "Show.S01E02.1080p.mkv")
@@ -189,6 +190,30 @@ class SettingsPanelTest(unittest.TestCase):
         self.assertTrue(any(c[0] == "loadfile" for c in cmds) or any("bulunamadı" in o for o in osd),
                         "sonraki bölüm ne açıldı ne de anlaşılır hata verdi")
 
+    def test_redownload_protects_existing_file(self):
+        """Aynı altyazıyı ikinci kez indirmek dosyayı çoğaltmamalı ve nedenini söylemeli."""
+        vdir = os.path.join(self.tmp, "dizi")
+        self.fake.messages["trsub-search"]("Show S01E02")
+        self.fake.run()
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        self.fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "best"}))
+        self.fake.run()
+        first = [o for o in self.fake.osd_log if "yüklendi" in o]
+        self.assertTrue(first, "ilk indirme bildirimi yok")
+        after_first = sorted(f for f in os.listdir(vdir) if f.endswith(".srt"))
+        self.assertTrue(after_first)
+
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        self.fake.messages["uosc-cb"](json.dumps({"type": "activate", "value": "best"}))
+        self.fake.run()
+        after_second = sorted(f for f in os.listdir(vdir) if f.endswith(".srt"))
+        self.assertEqual(after_first, after_second, "ikinci indirme yeni kopya oluşturdu")
+        second = [o for o in self.fake.osd_log if "yüklendi" in o][-1]
+        self.assertIn("zaten vardı", second)
+        self.assertIn("yeni kopya oluşturulmadı", second)
+
     def test_favorite_toggle_persists(self):
         osd, _ = self._activate("fav_toggle")
         self.assertTrue(any("avori" in o for o in osd), osd)
@@ -208,6 +233,20 @@ class SettingsPanelTest(unittest.TestCase):
         osd, _ = self._activate("dual_toggle")
         self.assertTrue(any("kapatıldı" in o for o in osd), osd)
         self.assertEqual(str(self.fake.props.get("secondary-sid")), "no")
+
+    def test_dual_subtitle_cycle_switches_track(self):
+        tracks = list(self.fake.props.get("track-list") or [])
+        for lang, tid in (("en", 3), ("de", 4)):
+            tracks.append({"type": "sub", "lang": lang, "external": True,
+                           "external-filename": "/tmp/Show.S01E02.%s.srt" % lang,
+                           "selected": False, "id": tid, "codec": "subrip"})
+        self.fake.props["track-list"] = tracks
+        self._activate("dual_toggle")
+        first = str(self.fake.props.get("secondary-sid"))
+        self._activate("dual_cycle")
+        second = str(self.fake.props.get("secondary-sid"))
+        self.assertNotEqual(first, second, "İkinci altyazı izi değişmedi")
+        self.assertIn(second, ("3", "4"))
 
     def test_dual_subtitle_positions_swapped(self):
         self.fake.props["secondary-sub-pos"] = 8
@@ -233,6 +272,59 @@ class SettingsPanelTest(unittest.TestCase):
         osd, cmds = self._activate("resume_pos")
         self.assertTrue(any("Kaldığın yerden" in o for o in osd), osd)
         self.assertTrue(any(c[0] == "seek" and c[1].startswith("600") for c in cmds), cmds)
+
+    def test_legacy_ass_menu_panels_are_reachable(self):
+        """uosc yokken (ASS yedek menü) Tab / Shift+Tab / Esc ile paneller açılmalı.
+
+        Hata sınıfı: bind_menu_keys() switch_pane'i tanımından önce çağırırsa
+        yalnız gerçek oynatmada patlar; bu test o bağı kilitler.
+        """
+        tmp, fake, L = _make_scene(with_uosc=False)
+        try:
+            fake.messages["trsub-menu"]()
+            fake.run()
+            self.assertTrue(fake.forced.get("trsub-m-tab"), "Tab tuşu bağlanmadı")
+            self.assertTrue(fake.forced.get("trsub-m-stab"), "Shift+Tab tuşu bağlanmadı")
+
+            fake.forced["trsub-m-tab"][1]()
+            fake.run()
+            text = fake.overlay_data[-1] or ""
+            self.assertIn("Seçili altyazı", text, "Tab eşitleme panelini açmadı")
+
+            fake.forced["trsub-m-stab"][1]()
+            fake.run()
+            text = fake.overlay_data[-1] or ""
+            self.assertIn("Görüntü profili", text, "Shift+Tab ayarlar panelini açmadı")
+
+            fake.forced["trsub-m-esc"][1]()
+            fake.run()
+            text = fake.overlay_data[-1] or ""
+            self.assertNotIn("Görüntü profili", text, "Esc ana menüye dönmedi")
+            self.assertIn("Eşitleme durumu", text, "Esc sonrası ana menü kısayolları yok")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_sync_panel_shows_elapsed_time_while_syncing(self):
+        """Eşitleme sürerken panel aşamayı, seçili ses izini ve geçen süreyi göstermeli."""
+        # eşitlemeyi başlat (motor yok → hata döner ama önce "sürüyor" durumu kurulur)
+        self.fake.messages["trsub-sync"]()
+        # geri çağrı kuyruğu çalışmadan paneli aç → S.syncing == true
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        opened = [c for c in self.fake.commands if c[:2] == ["script-message-to", "uosc"]]
+        self.assertTrue(opened)
+        menu = json.loads(opened[-1][3])
+        panel = next(i for i in menu["items"] if i.get("title") == "Eşitleme durumu")
+        rows = panel.get("items") or []
+        titles = " ".join(str(r.get("title")) for r in rows)
+        self.assertIn("Ses izi", titles)
+        self.assertIn("Gecikme", titles)
+        # eşitleme geri çağrısı henüz işlenmediği için "sürüyor" satırı görünmeli
+        sync_rows = [r for r in rows if "Eşitleme sürüyor" in str(r.get("title"))]
+        self.assertTrue(sync_rows, "eşitleme sürerken durum satırı yok: %r" % titles)
+        hint = str(sync_rows[0].get("hint"))
+        self.assertIn("geçen süre", hint)
+        self.assertIn("aşama", hint)
 
     def test_status_panel_rows(self):
         self.fake.messages["trsub-status"]()

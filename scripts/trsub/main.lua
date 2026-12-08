@@ -2691,6 +2691,9 @@ local function move(delta)
 end
 
 local KEYS = {}
+-- switch_pane dosyanın ilerisinde tanımlanır; tuş bağlamaları onu kullanır.
+local switch_pane
+
 local function bind_menu_keys()
     local function add(key, name, fn, opts)
         mp.add_forced_key_binding(key, "trsub-m-" .. name, fn, opts)
@@ -3381,13 +3384,22 @@ local function download_item(it, auto)
         if added == false then extra = extra .. "  (yüklüydü, seçildi)" end
         log("dosya koruması: " .. tostring(data.protection or "?"))
         log("yüklendi: " .. data.path .. extra)
-        osd("✓ Türkçe altyazı yüklendi: [" .. label .. "] " .. trunc(it.release or "", 45) .. extra, 5)
+        local msg = "✓ Türkçe altyazı yüklendi: [" .. label .. "] " .. trunc(it.release or "", 45) .. extra
+        if data.overwrite_protected or (data.same_content and data.created == false) then
+            -- koruma devreye girdiyse neden olduğunu OSD'de açıkça söyle
+            S.notice = (data.same_content and "Aynı altyazı zaten vardı; yeni kopya oluşturulmadı"
+                        or "Var olan altyazı korundu; yeni dosya farklı adla kaydedildi")
+            msg = msg .. " · " .. S.notice
+        else
+            S.notice = nil
+        end
+        osd(msg, data.overwrite_protected and 7 or 5)
         if o.close_menu_after_download then close_menu() else render() end
     end, false)
 end
 _G.trsub_download_item = download_item
 
-local function switch_pane(pane)
+function switch_pane(pane)
     S.pane = pane or "main"
     S.sel = 1
     if S.menu_open then render() end
@@ -3638,6 +3650,8 @@ local function reset_for_new_file()
     S.syncing = false
     S.sync_gen = S.sync_gen + 1
     S.sync_state = nil
+    S.last_sync_result = nil
+    S.sync_started = nil
     S.next_ep = nil
     S.intro_skipped_this_file = false
     S.resume_checked = false

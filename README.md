@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.3.1)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.3.2)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,

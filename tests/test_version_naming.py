@@ -11,6 +11,17 @@ import re
 import sys
 import unittest
 
+
+class _noop(object):
+    """contextlib.nullcontext yerine (py3.6 uyumu gerekmiyor ama basit tutuyoruz)."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
@@ -81,6 +92,26 @@ class VersionSourceTest(unittest.TestCase):
         with zipfile.ZipFile(archive) as zf:
             nested = [n for n in zf.namelist() if n.lower().endswith(".zip")]
         self.assertEqual(nested, [], "paket icinde baska bir zip var: %s" % nested)
+
+    def test_workflow_yaml_parses(self):
+        """Bozuk YAML = CI hic calismaz (1.3.3'te bir kez oldu: isimde ':' vardi)."""
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("pyyaml yok")
+        with _noop():
+            data = yaml.safe_load(read(WORKFLOW))
+        self.assertIn("jobs", data or {}, "workflow YAML okunamadi")
+        self.assertIn("build", data["jobs"])
+
+    def test_step_names_have_no_colon(self):
+        """Adim adlarinda ':' YAML'i bozar; parantezli aciklama kullan."""
+        wf = read(WORKFLOW)
+        for line in wf.splitlines():
+            m = re.match(r"\s*- name:\s*(.+)$", line)
+            if m:
+                self.assertNotIn(":", m.group(1).strip(),
+                                 "adim adinda ':' var (YAML bozulur): %s" % m.group(1))
 
     def test_artifact_and_zip_names_match_helpers(self):
         ver = versioninfo.version()

@@ -1,3 +1,25 @@
+# mpv-trsub v1.3.0 — Temiz ana dal: basılı tutmalı alt kontrol çubuğu ve güncel kaynaklar
+
+## 🇹🇷 Türkçe
+
+### Bu sürümde neler var?
+- **Ana dal (`main`) tamamen temizlendi ve son çalışan `mpv.net` kurulumuyla senkronize edildi:** Hatalı yüzen sağ-tık araç şeridi ve eski `TrsubToolsButton.lua` artıkları kaldırıldı.
+- **Basılı tutmalı alt kontrol çubuğu (`TrsubHoldButton.lua`):** Alt çubuktaki `<<` (-5 sn), `<|` (-0.5 sn), `|>` (+0.5 sn), `>>` (+5 sn) düğmeleri tek tıkla altyazı dosyasını kaydırır, basılı tutunca `sub-delay` ile hassas anlık önizleme yapar. Yanında doğrudan `restore` (yedekten geri yükle), `folder_open` (klasörü aç) ve `delete` (seçili harici altyazıyı sil) düğmeleri bulunur.
+- **Güncel sağlayıcılar ve `uosc` iyileştirmeleri:** `animekalesi_archive` sağlayıcısı, güncel `anizium.py`, `trsub.py`, `Controls.lua`, `cursor.lua` ve `menus.lua` ana dala aktarıldı.
+- **Doğrulama:** 69 birim testi, `tests/harness.py` ve gerçek `uosc` alt çubuk çizim testi (`tests/uosc_render_check.py`) sıfır hata ile geçti.
+
+---
+
+## 🇬🇧 English
+
+### Highlights
+- **Clean `main` branch synced to the latest working `mpv.net` setup:** Removed the broken floating right-click toolbar and legacy `TrsubToolsButton.lua` artifacts.
+- **Hold-to-preview bottom control bar (`TrsubHoldButton.lua`):** Dedicated `<<` (-5s), `<|` (-0.5s), `|>` (+0.5s), `>>` (+5s) buttons shift the subtitle file on click and preview fine `sub-delay` adjustments on hold, alongside direct `restore`, `folder_open`, and `delete` controls.
+- **Updated providers & `uosc` integration:** Added `animekalesi_archive` and synced updated `anizium.py`, `trsub.py`, `Controls.lua`, `cursor.lua`, and `menus.lua`.
+- **Verification:** All 69 unit tests, `tests/harness.py`, and real `uosc` bottom-bar rendering checks (`tests/uosc_render_check.py`) passed.
+
+---
+
 # mpv-trsub v1.2.9 — Yüzen araç şeridi, menü kontrastı ve kararlılık düzeltmeleri
 
 ## 🇹🇷 Türkçe

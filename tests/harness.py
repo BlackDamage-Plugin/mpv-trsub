@@ -702,30 +702,7 @@ def main():
     # --- yeni mekanikler: goemuelue cikarma / kaydirma / klasor ---
     others = quick_children
     assert others["extract_embedded"].get("actions", [{}])[0].get("name") == "run"
-    # Satırlarda HİÇ dağınık eylem ikonu olmamalı: araçlar alt çubuktaki ↻
-    # butonuna SAĞ TIK ile imlecin üstünde açılan panelden kullanılır.
-    def _walk(items):
-        for ch in items:
-            yield ch
-            for sub in _walk(ch.get("items") or []):
-                yield sub
-    # VAR OLAN HİÇBİR ŞEY SİLİNMEZ: altyazı satırlarındaki tek araç ikonu
-    # (sub_tools) ve "Diğer işlemler > Altyazı araçları" satırı yerinde olmalı.
-    _skip = {"open_subs_folder", "verify", "research", "extract_embedded",
-             "open_log", "toggle_mt", "manual", "best", "try_next", "tools_bar"}
-    tool_rows = 0
-    for ch in _walk(uosc_menu["items"]):
-        if ch.get("value") in _skip:
-            continue
-        names = [a.get("name") for a in (ch.get("actions") or [])]
-        if "sub_tools" in names:
-            tool_rows += 1
-        # eski sürümlerde VAR OLAN eylem ikonları da korunmalı
-        for bad in ("resync_plus", "resync_minus", "resync_plus_big", "resync_minus_big"):
-            assert bad not in names, ("Satırda eski kaydırma ikonu kaldı: %s (value=%s)"
-                                      % (bad, ch.get("value")))
-    assert tool_rows >= 1, "Altyazı satırlarındaki 'sub_tools' araç ikonu kaybolmuş"
-    assert "tools_bar" in quick_children, "Diğer işlemler > 'Altyazı araçları' satırı silinmiş"
+    assert "resync_menu" in quick_children, "Diğer işlemler > 'Altyazı kaydır' satırı eksik"
     assert others["open_subs_folder"].get("actions", [{}])[0].get("name") == "open_folder"
     assert others["open_log"].get("value") == "open_log"
     assert others["toggle_mt"].get("value") == "toggle_mt"
@@ -813,7 +790,5 @@ def main():
 if __name__ == "__main__":
     main()
     verify_controls_config_integrity()
-    verify_tools_bar()
     verify_uosc_detection()
-    verify_tools_alignment()
-    print("\n✓ araç şeridi + alt cubuk buton testleri geçti")
+    print("\n✓ alt cubuk + uosc dogrulama testleri geçti")

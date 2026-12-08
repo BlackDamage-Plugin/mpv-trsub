@@ -31,7 +31,7 @@ local o = {
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
     -- siteler (virgülle; sıra = menü sırası)
-    providers = "cache,altyazidb,thesubtitledb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat,subf2m,tvsubtitles,animekalesi",
+    providers = "cache,altyazidb,thesubtitledb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat,subf2m,tvsubtitles,animekalesi,animekalesi_archive",
     machine_translations = true,   -- makine çevirilerini de listele (SubtitleCat, SubDL AI)
     max_results_per_provider = 15,
     -- API anahtarları / oturumlar
@@ -177,19 +177,7 @@ if utils.file_info then
     local uosc_own = utils.join_path(utils.join_path(SCRIPT_DIR, "uosc"), "main.lua")
     if utils.file_info(uosc_dir) or utils.file_info(uosc_own) then UOSC_ACTIVE = true end
 end
-mp.register_script_message("uosc-version", function(ver)
-    if not UOSC_ACTIVE then
-        UOSC_ACTIVE = true
-        -- menü açıksa kendi ASS çizimini bırak, uosc'ye devret
-        if S and S.menu_open then
-            pcall(function() ov:remove() end)
-            pcall(function() unbind_menu_keys() end)
-            S.menu_open = false
-            pcall(function() open_menu() end)
-        end
-    end
-    dbg("uosc algılandı: v" .. tostring(ver))
-end)
+
 
 
 local S = {
@@ -230,16 +218,16 @@ local LABELS = {
     turkcealtyazi = "TürkçeAltyazı",
     yifysubtitles = "YIFY Subtitles", gestdown = "Gestdown (Addic7ed)", anizium = "Anizium",
     subdl = "SubDL", subsource = "SubSource (deneysel)", opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
-    subf2m = "SubF2M", tvsubtitles = "TVsubtitles.net", animekalesi = "AnimeKalesi",
+    subf2m = "SubF2M", tvsubtitles = "TVsubtitles.net", animekalesi = "AnimeKalesi", animekalesi_archive = "AnimeKalesi Arşiv",
 }
 
 local ACTIVE_PROVIDERS = {
     cache = true, altyazidb = true, altyazidb_api = true, thesubtitledb = true, opensubtitles = true, turkcealtyazi = true,
     yifysubtitles = true, gestdown = true, anizium = true,
     subdl = true, subsource = true, subtitlecat = true,
-    subf2m = true, tvsubtitles = true, animekalesi = true,
+    subf2m = true, tvsubtitles = true, animekalesi = true, animekalesi_archive = true,
 }
-local DEFAULT_PROVIDERS = { "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi" }
+local DEFAULT_PROVIDERS = { "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi", "animekalesi_archive" }
 local function enabled_providers()
     local out, seen = {}, {}
     for _, name in ipairs(split(o.providers, ",")) do
@@ -478,6 +466,7 @@ local PROVIDER_SITES = {
     subf2m = "https://subf2m.co",
     tvsubtitles = "https://www.tvsubtitles.net",
     animekalesi = "https://animekalesi.com",
+    animekalesi_archive = "https://github.com/ewgsta/animekalesi",
 }
 
 local function provider_action(provider, result)
@@ -523,11 +512,12 @@ local function open_url(url)
     osd("Tarayıcıda açılıyor…", 2)
 end
 
-function open_folder(path)
+local function open_folder(path)
     if not path or path == "" then return end
     local dir = path
     -- dosya verildiyse klasörünü al
-    if (dir:match("%.[%w]+$")) then
+    local info = utils.file_info and utils.file_info(dir)
+    if (not info or info.is_file or info.type == "file") and dir:match("%.[%w]+$") then
         local d = utils.split_path(dir)
         if d and d ~= "" then dir = d end
     end
@@ -574,8 +564,8 @@ local function collect_media()
 end
 
 local all_items, render, close_menu
-local resync_active, restore_backup, open_folder, resync_subtitle, load_sub
-local open_tools, tools_hit_test, close_tools
+local resync_active, restore_backup, resync_subtitle, load_sub
+local sync_active_subtitle, undo_sync_subtitle
 
 local function norm_path(p)
     p = tostring(p or ""):gsub("\\", "/")
@@ -837,12 +827,6 @@ end
 -- ---------------------------------------------------------------------------
 local ov = mp.create_osd_overlay("ass-events")
 
--- ---------------------------------------------------------------------------
--- Altyazı araçları: imlecin ÜSTÜNDE açılan yüzen şerit
--- (alt menü değil; menüyü kapatmadan, üstte belirir)
--- ---------------------------------------------------------------------------
-local tov = mp.create_osd_overlay("ass-events")
-
 local function build_rows()
     local rows = {}
     for _, p in ipairs(enabled_providers()) do
@@ -1099,11 +1083,15 @@ local function build_uosc_menu()
                 },
             },
             {
-                title = "Altyazı araçları (kaydır · eşitle · klasör · sil)",
-                icon = "tune",
-                value = "tools_bar",
+                title = "Altyazıyı kaydır (senkron düzelt)", icon = "sync", value = "resync_menu", keep_open = true,
                 actions = {
-                    { name = "open_tools", icon = "tune", label = "İmlecin üstünde araç panelini aç" },
+                    { name = "delay_later", icon = "add", label = "Geçici gecikme +0,1 sn" },
+                    { name = "delay_earlier", icon = "remove", label = "Geçici gecikme -0,1 sn" },
+                    { name = "delay_reset", icon = "restart_alt", label = "Geçici gecikmeyi sıfırla" },
+                    { name = "resync_plus", icon = "fast_forward", label = "Dosyayı 0,5 sn ileri kaydır" },
+                    { name = "resync_minus", icon = "fast_rewind", label = "Dosyayı 0,5 sn geri kaydır" },
+                    { name = "resync_plus_big", icon = "keyboard_double_arrow_right", label = "Dosyayı 5 sn ileri kaydır" },
+                    { name = "resync_minus_big", icon = "keyboard_double_arrow_left", label = "Dosyayı 5 sn geri kaydır" },
                 },
             },
             {
@@ -1265,10 +1253,9 @@ local function build_uosc_menu()
                 active = loc.active,
                 value = lkey,
                 keep_open = true,
-                -- Tek ikon: tıklayınca kaydırma/klasör/sil paneli açılır
-                -- (alt çubuktaki ↻ butonuna sağ tık da aynı paneli açar)
                 actions = {
-                    { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" },
+                    { name = "open_folder", icon = "folder_open", label = "Altyazının klasörünü aç" },
+                    { name = "delete_sub", icon = "delete", label = "Altyazıyı diskten sil" },
                 },
             }
         end
@@ -1325,9 +1312,10 @@ local function build_uosc_menu()
                     }
                     local row_actions = {}
                     if it.downloaded and it.downloaded_path and it.downloaded_path ~= "" then
-                        row_actions[#row_actions + 1] = { name = "sub_tools", icon = "tune", label = "Senkron ve altyazı araçları (kaydır, klasör, sil)" }
+                        row_actions[#row_actions + 1] = { name = "open_folder", icon = "folder_open", label = "Altyazının klasörünü aç" }
+                        row_actions[#row_actions + 1] = { name = "delete_sub", icon = "delete", label = "Altyazıyı diskten sil" }
                     end
-                    if (it.page and it.page ~= "") or (it.url and it.url ~= "") then
+                    if not it.downloaded and ((it.page and it.page ~= "") or (it.url and it.url ~= "")) then
                         row_actions[#row_actions + 1] = { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" }
                     end
                     if #row_actions > 0 then row.actions = row_actions end
@@ -1541,336 +1529,6 @@ render = function()
     ov:update()
 end
 
--- ---------------------------------------------------------------------------
--- Yüzen araç şeridi: imlecin üstünde, menü kapanmadan çalışır
--- ---------------------------------------------------------------------------
--- İkonlar ASS çizim (font/glyph sorunu olmadan her yerde görünür)
--- glifler MERKEZE GÖRE yerel koordinatta üretilir, \pos ile taşınır
-local function fp(x, y) return string.format("%.1f %.1f", x, y) end
-
-local function arc_pts(r, a0, a1, steps)
-    local t = {}
-    for i = 0, steps do
-        local a = a0 + (a1 - a0) * (i / steps)
-        t[#t + 1] = { math.cos(a) * r, math.sin(a) * r }
-    end
-    return t
-end
-
--- halka dilimi: dış yay + ters iç yay
-local function ring(r_out, r_in, a0, a1, steps)
-    local pts = arc_pts(r_out, a0, a1, steps)
-    local inner = arc_pts(r_in, a1, a0, steps)
-    for _, p in ipairs(inner) do pts[#pts + 1] = p end
-    return pts
-end
-
--- yönlü ok başı: (px,py) taban, (dx,dy) yön
-local function arrow(px, py, dx, dy, s)
-    local len = math.sqrt(dx * dx + dy * dy)
-    if len < 1e-6 then len = 1 end
-    dx, dy = dx / len, dy / len
-    local nx, ny = -dy, dx
-    return {
-        { px + dx * s * 1.05, py + dy * s * 1.05 },
-        { px - dx * s * 0.55 + nx * s * 0.92, py - dy * s * 0.55 + ny * s * 0.92 },
-        { px - dx * s * 0.55 - nx * s * 0.92, py - dy * s * 0.55 - ny * s * 0.92 },
-    }
-end
-
-local function rect(x0, y0, x1, y1)
-    return { { x0, y0 }, { x1, y0 }, { x1, y1 }, { x0, y1 } }
-end
-
-local function glyph(kind, size)
-    local r = size / 2
-    local g = {}
-    if kind == "auto" then              -- ↻↺ eşitle
-        local a0, a1 = math.rad(202), math.rad(336)
-        g[#g + 1] = ring(r, r * 0.74, a0, a1, 16)
-        g[#g + 1] = arrow(math.cos(a1) * r * 0.87, math.sin(a1) * r * 0.87,
-                          -math.sin(a1), math.cos(a1), r * 0.52)
-        local b0, b1 = math.rad(22), math.rad(156)
-        g[#g + 1] = ring(r, r * 0.74, b0, b1, 16)
-        g[#g + 1] = arrow(math.cos(b1) * r * 0.87, math.sin(b1) * r * 0.87,
-                          -math.sin(b1), math.cos(b1), r * 0.52)
-    elseif kind == "undo" then          -- ters yönlü yay ok (geri al)
-        local a0, a1 = math.rad(-24), math.rad(196)
-        g[#g + 1] = ring(r, r * 0.72, a0, a1, 18)
-        g[#g + 1] = arrow(math.cos(a1) * r * 0.86, math.sin(a1) * r * 0.86,
-                          -math.sin(a1), math.cos(a1), r * 0.56)
-    elseif kind == "minus" then         -- ◀ 0,5 sn geri
-        g[#g + 1] = { { -r * 0.75, 0 }, { r * 0.55, -r * 0.82 }, { r * 0.55, r * 0.82 } }
-        g[#g + 1] = rect(r * 0.72, -r * 0.86, r * 0.98, r * 0.86)
-    elseif kind == "plus" then          -- ▶ 0,5 sn ileri
-        g[#g + 1] = { { r * 0.75, 0 }, { -r * 0.55, -r * 0.82 }, { -r * 0.55, r * 0.82 } }
-        g[#g + 1] = rect(-r * 0.98, -r * 0.86, -r * 0.72, r * 0.86)
-    elseif kind == "big" then           -- ▶▶ 5 sn ileri
-        g[#g + 1] = { { r * 0.95, 0 }, { -r * 0.05, -r * 0.82 }, { -r * 0.05, r * 0.82 } }
-        g[#g + 1] = { { r * 0.30, 0 }, { -r * 0.70, -r * 0.82 }, { -r * 0.70, r * 0.82 } }
-    elseif kind == "big_minus" then     -- ◀◀ 5 sn geri
-        g[#g + 1] = { { -r * 0.95, 0 }, { r * 0.05, -r * 0.82 }, { r * 0.05, r * 0.82 } }
-        g[#g + 1] = { { -r * 0.30, 0 }, { r * 0.70, -r * 0.82 }, { r * 0.70, r * 0.82 } }
-    elseif kind == "restore" then       -- saat: yedeğe dön
-        g[#g + 1] = ring(r, r * 0.74, 0, math.pi * 2, 26)
-        g[#g + 1] = rect(-r * 0.10, -r * 0.60, r * 0.10, r * 0.06)   -- akrep
-        g[#g + 1] = rect(-r * 0.02, -r * 0.10, r * 0.52, r * 0.10)   -- yelkovan
-    elseif kind == "folder" then        -- klasör
-        -- sekme (klasörün kapağı) + gövde: tek parça, sekme belirgin
-        g[#g + 1] = { { -r, -r * 0.12 }, { -r, -r * 0.86 }, { -r * 0.20, -r * 0.86 },
-                      { r * 0.10, -r * 0.34 }, { r, -r * 0.34 }, { r, r * 0.82 }, { -r, r * 0.82 } }
-    elseif kind == "delete" then        -- çöp kutusu
-        g[#g + 1] = rect(-r * 0.92, -r * 0.66, r * 0.92, -r * 0.50)  -- kapak
-        g[#g + 1] = rect(-r * 0.26, -r * 0.94, r * 0.26, -r * 0.72)  -- sap
-        g[#g + 1] = { { -r * 0.74, -r * 0.42 }, { r * 0.74, -r * 0.42 },
-                      { r * 0.58, r * 0.92 }, { -r * 0.58, r * 0.92 } }
-    else
-        g[#g + 1] = rect(-r * 0.6, -r * 0.6, r * 0.6, r * 0.6)
-    end
-    local out = {}
-    for _, poly in ipairs(g) do
-        local seg = { " m " .. fp(poly[1][1], poly[1][2]) .. " l " }
-        local rest = {}
-        for i = 2, #poly do rest[#rest + 1] = fp(poly[i][1], poly[i][2]) end
-        seg[#seg + 1] = table.concat(rest, " ")
-        out[#out + 1] = table.concat(seg)
-    end
-    return table.concat(out)
-end
-
-local TOOLS = {
-    { key = "auto_sync",        g = "auto",      label = "Otomatik eşitle (Alt+S)", act = "auto" },
-    { key = "undo_sync",        g = "undo",      label = "Eşitlemeyi geri al (Alt+Z)", act = "undo" },
-    { key = "resync_minus",     g = "minus",     label = "0.5 sn geri",          act = "minus" },
-    { key = "resync_plus",      g = "plus",      label = "0.5 sn ileri",         act = "plus" },
-    { key = "resync_minus_big", g = "big_minus", label = "5 sn geri",            act = "big_minus" },
-    { key = "resync_plus_big",  g = "big",       label = "5 sn ileri",           act = "big" },
-    { key = "restore_backup",   g = "restore",   label = "Kaydırmayı geri al",   act = "restore" },
-    { key = "open_folder",      g = "folder",    label = "Klasörü aç (O)",       act = "folder" },
-    { key = "delete_sub",       g = "delete",    label = "Sil",                  act = "delete" },
-}
-local TOOL_W, TOOL_H, TOOL_GAP = 64, 42, 8
-
-local function tools_geometry()
-    local count = #TOOLS
-    local total_w = count * TOOL_W + (count - 1) * TOOL_GAP
-    local screen_w = mp.get_property_native("osd-width") or mp.get_property_number("osd-width") or 1280
-    local screen_h = mp.get_property_native("osd-height") or mp.get_property_number("osd-height") or 720
-    -- Yatay: panel imlecin (dolayısıyla tıklanan butonun) ÜSTÜNE ortalanır,
-    -- ama ekran kenarlarından taşmaz.
-    local anchor_x = S.tools_anchor_x
-    if not anchor_x then
-        local mpos = mp.get_property_native("mouse-pos")
-        anchor_x = (type(mpos) == "table" and (mpos.x or mpos[1])) or (screen_w / 2)
-    end
-    local x = math.floor(anchor_x - total_w / 2)
-    local max_x = screen_w - total_w - 10
-    if x > max_x then x = max_x end
-    if x < 10 then x = 10 end
-    -- imlecin ÜSTÜNDE: şerit AÇILDIĞI andaki fare y'sine sabitlenir,
-    -- aksi halde fareyi takip eder ve imleç hiçbir zaman butona binemez
-    local my = S.tools_anchor_y
-    if not my then
-        local pos = mp.get_property_native("mouse-pos")
-        my = (type(pos) == "table" and (pos.y or pos[2])) or (screen_h * 0.5)
-    end
-    local y = math.floor(my - TOOL_H - 14)   -- imlecin HEMEN üstü
-    if y < 10 then y = 10 end                 -- üst kenara çarpınca aşağı kaydır
-    return x, y, screen_w, screen_h, total_w
-end
-
-tools_hit_test = function(mx, my)
-    if not S.tools_open then return nil end
-    local x, y = tools_geometry()
-    if not my or my < y or my > y + TOOL_H then return nil end
-    local i = math.floor((mx - x) / (TOOL_W + TOOL_GAP)) + 1
-    local local_x = mx - (x + (i - 1) * (TOOL_W + TOOL_GAP))
-    if i >= 1 and i <= #TOOLS and local_x >= 0 and local_x <= TOOL_W then
-        return TOOLS[i]
-    end
-    return nil
-end
-
-local function draw_tools(hover_index)
-    local x, y = tools_geometry()
-    local total_w = #TOOLS * TOOL_W + (#TOOLS - 1) * TOOL_GAP
-    local parts = {}
-
-    -- 1) tek parça arka plan (yuvarlak köşesiz, tek poligon)
-    local pad = 10
-    parts[#parts + 1] = string.format(
-        "{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&H12161C&\\1a&H18&\\p1}m 0 0 l %d 0 %d %d 0 %d{\\p0}",
-        x - pad, y - pad, total_w + pad * 2, total_w + pad * 2, TOOL_H + pad * 2, TOOL_H + pad * 2)
-
-    for i, t in ipairs(TOOLS) do
-        local bx = x + (i - 1) * (TOOL_W + TOOL_GAP)
-        -- 2) seçili/hover buton zemini
-        if i == hover_index then
-            parts[#parts + 1] = string.format(
-                "{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&H2F4A38&\\1a&H00&\\p1}m 0 0 l %d 0 %d %d 0 %d{\\p0}",
-                bx, y, TOOL_W, TOOL_W, TOOL_H, TOOL_H)
-        end
-        -- 3) ikon (ASS çizim, \an5 ile (-r..+r) merkezli glif tam düğme ortasına oturur)
-        local col = (i == hover_index) and "&H70EE80&" or "&HD8DEE8&"
-        parts[#parts + 1] = string.format(
-            "{\\an5\\pos(%d,%d)\\bord0\\shad0\\1c%s\\1a&H00&\\p1}%s{\\p0}",
-            bx + math.floor(TOOL_W / 2), y + math.floor(TOOL_H / 2), col, glyph(t.g, 22))
-    end
-
-    -- 4) fare üstündeki aracın adı: şeridin üstünde küçük etiket
-    if hover_index and TOOLS[hover_index] then
-        local bx = x + (hover_index - 1) * (TOOL_W + TOOL_GAP)
-        local lx = math.min(math.max(bx + TOOL_W / 2, 90), (mp.get_property_native("osd-width") or 1280) - 90)
-        parts[#parts + 1] = string.format(
-            "{\\an2\\pos(%d,%d)\\bord1.2\\shad0\\3c&H000000&\\1c&HFFFFFF&\\fs17\\b1}%s",
-            lx, y - pad - 8, TOOLS[hover_index].label)
-    end
-
-    tov.data = table.concat(parts, "\n")
-    tov:update()
-end
-
-local TOOLS_TIMER = nil
-close_tools = function()
-    S.tools_open = false
-    S.tools_path = nil
-    S.tools_hover = nil
-    S.tools_anchor_y = nil
-    S.tools_anchor_x = nil
-    if TOOLS_TIMER then TOOLS_TIMER:kill() TOOLS_TIMER = nil end
-    if _G.trsub_tools_unbind then _G.trsub_tools_unbind() end
-    pcall(function() tov:remove() end)
-end
-
--- İLERİ BİLDİRİM (forward declaration):
--- Bu fonksiyonlar dosyanın ilerisinde (satır ~2600) tanımlanıyor ama araç şeridi
--- ve ↻ butonu onları DAHA ÖNCE çağırıyor. `local function` ile tanımlandıkları
--- için o noktada nil oluyorlardı -> sol tık/eşitle butonu Lua hatası veriyordu.
-local sync_active_subtitle, undo_sync_subtitle
--- resync_subtitle (satır 718) ve restore_backup (satır 2230) global tanımlı,
--- ileri bildirim gerekmiyor.
-
-local function run_tool(t)
-    local p = S.tools_path or active_sub_path()
-    local step = tonumber(o.resync_step) or 0.5
-    if t.act == "auto" then sync_active_subtitle()
-    elseif t.act == "undo" then undo_sync_subtitle()
-    elseif t.act == "plus" then resync_subtitle(p, step)
-    elseif t.act == "minus" then resync_subtitle(p, -step)
-    elseif t.act == "big" then resync_subtitle(p, step * 10)
-    elseif t.act == "big_minus" then resync_subtitle(p, -step * 10)
-    elseif t.act == "restore" then restore_backup(p)
-    elseif t.act == "folder" then open_folder(p)
-    elseif t.act == "delete" then delete_subtitle_file(p, nil) close_tools()
-    end
-end
-
--- şerit açıkken fare hareketini izle (hover + tıklama)
-local function tools_pointer_watcher()
-    if not S.tools_open then return end
-    local pos = mp.get_property_native("mouse-pos")
-    if type(pos) == "table" then
-        local mx, my = pos.x or pos[1], pos.y or pos[2]
-        local hit = tools_hit_test(mx, my)
-        local idx = nil
-        if hit then
-            for i, t in ipairs(TOOLS) do if t == hit then idx = i end end
-        end
-        if idx ~= S.tools_hover then
-            S.tools_hover = idx
-            draw_tools(idx)
-        end
-    end
-end
-
-local TOOL_KEYS = {}
-function unbind_tool_keys()
-    for _, n in ipairs(TOOL_KEYS) do pcall(mp.remove_key_binding, n) end
-    TOOL_KEYS = {}
-end
-_G.trsub_tools_unbind = unbind_tool_keys
-
-local function bind_tool_keys()
-    unbind_tool_keys()
-    local function add(key, name, fn)
-        mp.add_forced_key_binding(key, "trsub-t-" .. name, fn)
-        TOOL_KEYS[#TOOL_KEYS + 1] = "trsub-t-" .. name
-    end
-    add("MBTN_LEFT", "click", function()
-        local pos = mp.get_property_native("mouse-pos")
-        if type(pos) ~= "table" then return end
-        local hit = tools_hit_test(pos.x or pos[1], pos.y or pos[2])
-        if hit then run_tool(hit) else close_tools() end
-    end)
-    add("MBTN_RIGHT", "rclick", function() close_tools() end)
-    add("ESC", "esc", function() close_tools() end)
-    -- klavye ile de erişim: 1..9 sıradaki aracı çalıştırır
-    for i = 1, #TOOLS do
-        add(tostring(i), "k" .. i, function()
-            local t = TOOLS[i]
-            if t then run_tool(t) end
-        end)
-    end
-    add("e", "e", function() run_tool(TOOLS[1]) end)
-end
-
-open_tools = function(path)
-    if S.tools_open then close_tools() return end
-    -- uosc menüsü açıksa kapat: şerit menünün ÜSTÜNDE tek başına görünsün
-    if UOSC_ACTIVE then
-        pcall(mp.commandv, "script-message-to", "uosc", "close-menu")
-        S.menu_open = false
-    end
-    S.tools_path = path
-    S.tools_open = true
-    S.tools_hover = nil
-    -- açılış anındaki fare y'si: şerit buraya sabitlenir (imlecin üstünde)
-    local pos = mp.get_property_native("mouse-pos")
-    if type(pos) == "table" then
-        S.tools_anchor_y = pos.y or pos[2]
-        S.tools_anchor_x = pos.x or pos[1]
-    else
-        S.tools_anchor_y = nil
-        S.tools_anchor_x = nil
-    end
-    draw_tools(nil)
-    bind_tool_keys()
-    if not TOOLS_TIMER then
-        TOOLS_TIMER = mp.add_periodic_timer(0.08, tools_pointer_watcher)
-    end
-end
-_G.trsub_tools = open_tools
-_G.trsub_tools_close = close_tools
-
--- ---------------------------------------------------------------------------
--- Alt kontrol çubuğundaki ↻ butonu (uosc/elements/TrsubToolsButton.lua)
---   sol tık  -> trsub-sync-toggle : otomatik eşitle
---   sağ tık  -> trsub-tools-open  : imlecin hemen üstünde araç panelini aç
--- ---------------------------------------------------------------------------
-mp.register_script_message("trsub-sync-toggle", function()
-    sync_active_subtitle()
-end)
-mp.register_script_message("trsub-tools-open", function()
-    -- panel zaten açıksa kapat (butona tekrar sağ tıklama)
-    if S.tools_open then close_tools() return end
-    local p = active_sub_path()
-    if not p then p = S.downloaded_files and S.downloaded_files[#S.downloaded_files] end
-    if not p then
-        osd("Araçlar için önce bir altyazı gerekiyor (indir ya da dosya seç)", 4)
-        return
-    end
-    open_tools(p)
-end)
--- test kancaları: şerit geometrisi (sabitlenme) ve buton x'i
-_G.trsub_tools__geometry_snapshot = function()
-    local gx, gy, sw, sh, tw = tools_geometry()
-    return { x = gx, y = gy, screen_w = sw, screen_h = sh, total_w = tw }
-end
-_G.trsub_tools__button_x = function(i)
-    local gx = tools_geometry()
-    return gx + (i - 1) * (TOOL_W + TOOL_GAP)
-end
-
 local function move(delta)
     local idx = selectable_indices()
     if #idx == 0 then return end
@@ -1897,26 +1555,11 @@ local function bind_menu_keys()
     add("PGDWN", "pgdn", function() move(tonumber(o.max_rows) or 14) end, { repeatable = true })
     add("HOME", "home", function() move(-100000) end)
     add("END", "end", function() move(100000) end)
-    add("MBTN_RIGHT", "rclick", function()
-        -- Şerit açıksa sağ tık onu kapatır.
-        if S.tools_open then close_tools() return end
-        -- Menü açıkken sağ tıka DOKUNMA: uosc'nin menü kapanma animasyonu
-        -- varken buradan close_menu()+open_tools() çağırmak arayüzü
-        -- kilitliyordu (iki overlay + zorunlu tuş bağlamaları çakışıyordu).
-        -- Araç şeridi menüden açılır: Diğer işlemler → Altyazı araçları.
-    end)
     add("MBTN_LEFT", "mouse", function()
         local pos = mp.get_property_native("mouse-pos")
         local mx = type(pos) == "table" and (pos.x or pos[1]) or nil
         local y = type(pos) == "table" and (pos.y or pos[2]) or nil
         if not y then return end
-        -- önce yüzen şeride çarptı mı?
-        if S.tools_open then
-            local hit = tools_hit_test(mx, y)
-            if hit then run_tool(hit) return end
-            -- şeridin dışına tıklandıysa kapat
-            close_tools()
-        end
         local line_height = (tonumber(o.font_size) or 20) * 1.35
         for row_index, line_index in pairs(S.click_lines or {}) do
             local top = 20 + (line_index - 1) * line_height
@@ -1950,7 +1593,6 @@ local function bind_menu_keys()
     add("r", "research", function() _G.trsub_start_search(true) end)
     add("/", "manual", function() _G.trsub_manual_search() end)
     add("ESC", "esc", function()
-        if S.tools_open then close_tools() return end
         _G.trsub_close_menu()
     end)
     add("q", "q", function() _G.trsub_close_menu() end)
@@ -1973,7 +1615,6 @@ end
 _G.trsub_close_menu = close_menu
 
 local function open_menu()
-    if S.tools_open then close_tools() end
     if UOSC_ACTIVE then
         local was_open = S.menu_open
         S.menu_open = true
@@ -1985,6 +1626,20 @@ local function open_menu()
     bind_menu_keys()
     render()
 end
+
+mp.register_script_message("uosc-version", function(ver)
+    if not UOSC_ACTIVE then
+        UOSC_ACTIVE = true
+        -- menü açıksa kendi ASS çizimini bırak, uosc'ye devret
+        if S and S.menu_open then
+            pcall(function() ov:remove() end)
+            pcall(function() unbind_menu_keys() end)
+            S.menu_open = false
+            pcall(function() open_menu() end)
+        end
+    end
+    dbg("uosc algılandı: v" .. tostring(ver))
+end)
 
 mp.register_script_message("uosc-cb", function(raw)
     local ev = utils.parse_json(raw or "")
@@ -2040,41 +1695,15 @@ mp.register_script_message("uosc-cb", function(raw)
             else
                 osd("Log dosyası henüz yok: " .. trunc(LOG_PATH, 60), 5)
             end
-        elseif type(val) == "string" and val:match("^tool_") then
-            local p = S.tools_path or active_sub_path()
-            local step = tonumber(o.resync_step) or 0.5
-            if val == "tool_auto_sync" then
-                sync_active_subtitle()
-            elseif val == "tool_undo_sync" then
-                undo_sync_subtitle()
-            elseif val == "tool_resync_plus" then
-                resync_subtitle(p, step)
-            elseif val == "tool_resync_minus" then
-                resync_subtitle(p, -step)
-            elseif val == "tool_resync_plus_big" then
-                resync_subtitle(p, step * 10)
-            elseif val == "tool_resync_minus_big" then
-                resync_subtitle(p, -step * 10)
-            elseif val == "tool_restore_backup" then
-                restore_backup(p)
-            elseif val == "tool_open_folder" then
-                open_folder(p)
-            elseif val == "tool_delete_sub" then
-                delete_subtitle_file(p, nil)
-            end
-        elseif val == "tools_bar" then
-            -- satırın kendisine veya sağdaki "tune" ikonuna tıklama: aynı panel
-            local ap = S.tools_path or active_sub_path()
-            if not ap then ap = S.downloaded_files and S.downloaded_files[#S.downloaded_files] end
-            if not ap then
-                osd("Araçlar için önce bir altyazı gerekiyor (indir ya da dosya seç)", 4)
-            elseif S.tools_open then
-                close_tools()
-            else
-                open_tools(ap)
-            end
         elseif val == "resync_menu" then
-            if ev.action == "resync_plus" then resync_active("plus")
+            if ev.action == "delay_later" or ev.action == "delay_earlier" or ev.action == "delay_reset" then
+                local delay = mp.get_property_number("sub-delay") or 0
+                if ev.action == "delay_reset" then delay = 0
+                elseif ev.action == "delay_later" then delay = delay + 0.1
+                else delay = delay - 0.1 end
+                mp.set_property_number("sub-delay", delay)
+                osd(string.format("Geçici altyazı gecikmesi: %+.1f sn", delay), 3)
+            elseif ev.action == "resync_plus" then resync_active("plus")
             elseif ev.action == "resync_minus" then resync_active("minus")
             elseif ev.action == "resync_plus_big" then resync_active("big")
             elseif ev.action == "resync_minus_big" then resync_active("big_minus")
@@ -2102,9 +1731,7 @@ mp.register_script_message("uosc-cb", function(raw)
             end
         elseif type(val) == "string" and S.uosc_locals[val] then
             local p = S.uosc_locals[val]
-            if ev.action == "sub_tools" then
-                open_tools(p)
-            elseif ev.action == "delete_sub" then
+            if ev.action == "delete_sub" then
                 delete_subtitle_file(p, nil)
             elseif ev.action == "restore_backup" then
                 restore_backup(p)
@@ -2123,9 +1750,7 @@ mp.register_script_message("uosc-cb", function(raw)
             end
         elseif type(val) == "string" and S.uosc_items[val] then
             local it = S.uosc_items[val]
-            if ev.action == "sub_tools" and it.downloaded_path then
-                open_tools(it.downloaded_path)
-            elseif ev.action == "delete_sub" and it.downloaded_path then
+            if ev.action == "delete_sub" and it.downloaded_path then
                 delete_subtitle_file(it.downloaded_path, it)
             elseif ev.action == "restore_backup" and it.downloaded_path then
                 restore_backup(it.downloaded_path)
@@ -2135,6 +1760,10 @@ mp.register_script_message("uosc-cb", function(raw)
                 resync_subtitle(it.downloaded_path, tonumber(o.resync_step) or 0.5)
             elseif ev.action == "resync_minus" and it.downloaded_path then
                 resync_subtitle(it.downloaded_path, -(tonumber(o.resync_step) or 0.5))
+            elseif ev.action == "resync_plus_big" and it.downloaded_path then
+                resync_subtitle(it.downloaded_path, (tonumber(o.resync_step) or 0.5) * 10)
+            elseif ev.action == "resync_minus_big" and it.downloaded_path then
+                resync_subtitle(it.downloaded_path, -(tonumber(o.resync_step) or 0.5) * 10)
             elseif ev.action == "open_page" then
                 open_url(it.page or it.url)
             else
@@ -2502,7 +2131,6 @@ end
 local function reset_for_new_file()
     abort_all()
     close_menu()
-    if S.tools_open then close_tools() end
     S.gen = S.gen + 1
     S.results = {}
     S.query = nil
@@ -2602,7 +2230,7 @@ local function find_active_tracks()
     return active_sub, audio_ordinal
 end
 
-function sync_active_subtitle()
+sync_active_subtitle = function()
     if S.syncing then
         if S.sync_handle then pcall(mp.abort_async_command, S.sync_handle) S.sync_handle = nil end
         S.syncing = false
@@ -2632,21 +2260,46 @@ function sync_active_subtitle()
     local sub_ff = sub["ff-index"]
     local sub_codec = sub.codec or ""
 
+    -- Mark the job before asynchronous Python detection to prevent double starts
+    -- and to invalidate pending detection on cancel or file change.
+    S.syncing = true
+    S.sync_gen = S.sync_gen + 1
+    local sgen = S.sync_gen
+    local fgen = S.gen
+    local started = mp.get_time()
+    local function selection_unchanged()
+        local current_sub, current_audio = find_active_tracks()
+        return mp.get_property("path") == vpath and current_sub and
+            current_sub.id == orig_sid and current_audio == audio_idx and
+            (mp.get_property_number("sub-delay") or 0) == orig_delay
+    end
     detect_python(function(ok)
+        if sgen ~= S.sync_gen or fgen ~= S.gen then return end
         if not ok then
+            S.syncing = false
             osd("Python bulunamadı — eşitleme çalıştırılamadı", 6)
             return
         end
-        S.syncing = true
-        S.sync_gen = S.sync_gen + 1
-        local sgen = S.sync_gen
-        local fgen = S.gen
+        if not selection_unchanged() then
+            S.syncing = false
+            osd("Ses veya altyazı değişti; eşitleme başlatılmadı", 5)
+            return
+        end
         local fsize = mp.get_property_number("file-size") or 0
         if fsize >= 10 * 1024 * 1024 * 1024 then
             osd(string.format("Büyük dosya (%.1f GB) eşitleniyor — disk hızına göre birkaç dakika sürebilir… tekrar bas: iptal", fsize / (1024 * 1024 * 1024)), 8)
         else
             osd("Altyazı eşitleniyor (LAPSE/alass)… tekrar bas: iptal", 6)
         end
+        local progress_timer
+        progress_timer = mp.add_periodic_timer(15, function()
+            if sgen ~= S.sync_gen or fgen ~= S.gen or not S.syncing then
+                progress_timer:kill()
+                return
+            end
+            local elapsed = math.floor(mp.get_time() - started)
+            osd(string.format("Eşitleme sürüyor · %02d:%02d · Alt+S: iptal", math.floor(elapsed / 60), elapsed % 60), 4)
+        end)
         local cfg = backend_config()
         cfg.sync_timeout = tonumber(o.sync_timeout) or 360
         S.sync_handle = run_backend({
@@ -2663,6 +2316,10 @@ function sync_active_subtitle()
             if sgen ~= S.sync_gen or fgen ~= S.gen then return end
             S.syncing = false
             S.sync_handle = nil
+            if not selection_unchanged() then
+                osd("Ses, altyazı veya gecikme değişti; sonuç uygulanmadı", 6)
+                return
+            end
             if not data then
                 osd("Eşitleme hatası: " .. trunc(tostring(err), 90), 7)
                 return
@@ -2680,9 +2337,13 @@ function sync_active_subtitle()
                 osd("Eşitleme çıktı dosyası üretemedi", 6)
                 return
             end
-            mp.set_property_number("sub-delay", 0)
             local eng = tostring(data.engine or "sync")
-            mp.commandv("sub-add", outp, "select", "[trsub-sync] " .. eng, "tr")
+            local added = mp.commandv("sub-add", outp, "select", "[trsub-sync] " .. eng, "tr")
+            if not added then
+                osd("Eşitlenmiş altyazı yüklenemedi; orijinal korundu", 6)
+                return
+            end
+            mp.set_property_number("sub-delay", 0)
             local new_sid = nil
             for _, t in ipairs(mp.get_property_native("track-list") or {}) do
                 if t.type == "sub" and t.selected then
@@ -2697,12 +2358,12 @@ function sync_active_subtitle()
                 synced_sid = new_sid,
                 engine = eng,
             }
-            osd("✓ " .. tostring(data.summary or "Altyazı eşitlendi") .. " · Geri al: Alt+Z", 7)
+            osd("✓ " .. tostring(data.summary or "Altyazı eşitlendi") .. string.format(" · %.0f sn · Geri al: Alt+Z", mp.get_time() - started), 7)
         end, true)
     end)
 end
 
-function undo_sync_subtitle()
+undo_sync_subtitle = function()
     local st = S.sync_state
     if not st then
         osd("Geri alınacak altyazı eşitlemesi yok", 3)
@@ -2734,6 +2395,28 @@ mp.add_key_binding(o.key_sync, "sync", sync_active_subtitle)
 mp.add_key_binding(o.key_sync_undo, "sync-undo", undo_sync_subtitle)
 mp.register_script_message("trsub-sync", sync_active_subtitle)
 mp.register_script_message("trsub-sync-undo", undo_sync_subtitle)
+mp.register_script_message("trsub-control", function(action)
+    if action == "minus" or action == "plus" or action == "big_minus" or action == "big" then
+        resync_active(action)
+    elseif action == "restore" then
+        local p = active_sub_path()
+        if p then restore_backup(p) else osd("Geri alınacak harici altyazı yok", 4) end
+    elseif action == "folder" then
+        local p = active_sub_path() or (S.media and S.media.dir)
+        if p and p ~= "" then open_folder(p) else osd("Altyazı klasörü bulunamadı", 4) end
+    elseif action == "delete" then
+        -- Never delete a stale downloaded file when an embedded track is selected.
+        local selected
+        for _, track in ipairs(mp.get_property_native("track-list") or {}) do
+            if track.type == "sub" and track.selected and track.external and track["external-filename"] then
+                selected = track["external-filename"]
+                break
+            end
+        end
+        if selected then delete_subtitle_file(selected, nil)
+        else osd("Silinecek seçili harici altyazı yok", 4) end
+    end
+end)
 
 mp.add_key_binding(o.key_menu, "menu", toggle_menu)
 mp.add_key_binding(o.key_research, "research", function()

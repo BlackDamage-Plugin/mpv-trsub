@@ -233,80 +233,60 @@ layout_items = [c for c in controls.layout.values()]
 kinds = [c["kind"] for c in layout_items]
 print("yerlesimdeki kontrol sayisi:", len(layout_items))
 
-# 1) trsub butonu yerlesimde OLMALI
-assert "toolbar" in kinds, (
-    "trsub (↻) butonu alt cubuk yerlesiminde YOK! controls= satirinda "
-    "'trsub-sync' bozulmus olabilir (virgul/parametre hatasi)."
-)
-
-# 2) onceki surumlerde VAR OLAN butonlarin hepsi yerinde olmali
-required = {"menu": "menu", "subtitles": "subtitles", "command": "translate"}
+# 1) Alt cubuktaki tum gerekli trsub ve uosc butonlari yerinde olmali
 icons_present = {c["element"].icon for c in layout_items if c["element"] is not None}
-for need in ("menu", "subtitles", "translate", "arrow_back_ios", "arrow_forward_ios",
+for need in ("menu", "subtitles", "translate", "sync", "undo",
+             "fast_rewind", "skip_previous", "skip_next", "fast_forward",
+             "restore", "folder_open", "delete",
+             "arrow_back_ios", "arrow_forward_ios",
              "aspect_ratio", "crop", "fit_screen", "crop_free"):
     assert need in icons_present, "alt cubuktan kaybolan buton: %s (mevcut: %s)" % (need, sorted(icons_present))
 
-# 3) trsub butonu: bul, kutusu gecerli mi, GERCEKTEN ciziliyor mu?
-toolbar = None
+# 2) trsub-sync butonu: bul, kutusu gecerli mi, GERCEKTEN ciziliyor mu?
+sync_btn = None
+hold_btns = []
 for c in controls.controls.values():
-    if c["kind"] == "toolbar":
-        toolbar = c["element"]
-assert toolbar is not None, "toolbar elemani hic olusmamis"
-assert toolbar.icon == "sync", "trsub butonunun ikonu 'sync' degil: %r" % (toolbar.icon,)
-assert toolbar.enabled, "trsub butonu enabled=False (tiklanamaz)"
-assert (toolbar.bx - toolbar.ax) > 0 and (toolbar.by - toolbar.ay) > 0, \
-    "trsub butonunun kutusu sifir: %s" % ((toolbar.ax, toolbar.ay, toolbar.bx, toolbar.by),)
+    el = c["element"]
+    if el is not None and getattr(el, "icon", None) == "sync":
+        sync_btn = el
+    if el is not None and getattr(el, "hold_delta", None) is not None:
+        hold_btns.append(el)
 
-# gorunurluk: fare uzerine gelince gorunur olmali
-L.eval("function(t) t.min_visibility = 1 end")(toolbar)
-vis = L.eval("function(t) return t:get_visibility() end")(toolbar)
-assert vis > 0, "trsub butonu gorunmuyor (visibility=%s)" % (vis,)
+assert sync_btn is not None, "trsub-sync butonu olusmamis"
+assert len(hold_btns) == 4, "4 adet TrsubHoldButton bekleniyordu, bulunan: %d" % len(hold_btns)
+assert sync_btn.enabled, "trsub-sync butonu enabled=False (tiklanamaz)"
+assert (sync_btn.bx - sync_btn.ax) > 0 and (sync_btn.by - sync_btn.ay) > 0, \
+    "trsub-sync butonunun kutusu sifir: %s" % ((sync_btn.ax, sync_btn.ay, sync_btn.bx, sync_btn.by),)
 
-# EN KRITIK TEST: render() ass DONDURMELI.
-# uosc `local result = element:render(); if result then ass:merge(result) end`
-# yapiyor; nil donerse buton hic cizilmez (v1.2.6 ve oncesi).
-out = L.eval("function(t) return t:render() end")(toolbar)
-assert out is not None, (
-    "TrsubToolsButton:render() nil donduruyor -> uosc bu butonu HIC CIZMEZ. "
-    "Button.render(self) sonucunu return etmelisin."
-)
+L.eval("function(t) t.min_visibility = 1 end")(sync_btn)
+out = L.eval("function(t) return t:render() end")(sync_btn)
+assert out is not None, "trsub-sync render() nil dondurdu"
 text = out["text"] if hasattr(out, "keys") else ""
-assert text and len(text) > 20, "trsub butonu icin ASS ciktisi bos: %r" % (text,)
-assert "sync" in text, "trsub ikonu cizime yazilmamis: %r" % (text[:200],)
-assert "\\pos(" in text, "cizimde konum yok: %r" % (text[:200],)
-# buton konumu ekran icinde olmali
-assert 0 <= toolbar.ax < toolbar.bx <= DW, "buton yatayda ekran disi: %s" % ((toolbar.ax, toolbar.bx),)
-assert 0 <= toolbar.ay < toolbar.by <= DH, "buton dikeyde ekran disi: %s" % ((toolbar.ay, toolbar.by),)
+assert text and len(text) > 20 and "sync" in text and "\\pos(" in text, \
+    "trsub-sync ASS ciktisi eksik: %r" % (text[:200],)
+assert 0 <= sync_btn.ax < sync_btn.bx <= DW, "buton yatayda ekran disi: %s" % ((sync_btn.ax, sync_btn.bx),)
+assert 0 <= sync_btn.ay < sync_btn.by <= DH, "buton dikeyde ekran disi: %s" % ((sync_btn.ay, sync_btn.by),)
 
-print("  trsub butonu: icon=%s kutu=(%d,%d,%d,%d)" % (
-    toolbar.icon, toolbar.ax, toolbar.ay, toolbar.bx, toolbar.by))
-print("  render() -> %d karakterlik ASS cizimi (ikon + konum dogru)" % len(text))
-print("\n\u2713 uosc GERCEKTEN calisti: trsub butonu ciziliyor ve butun butonlar yerinde")
+# 3) TrsubHoldButton render() bos donmemeli
+for hb in hold_btns:
+    L.eval("function(t) t.min_visibility = 1 end")(hb)
+    hout = L.eval("function(t) return t:render() end")(hb)
+    assert hout is not None and len(hout["text"]) > 20, "TrsubHoldButton render() bos dondu"
 
-# Sayisal ozet: ekranda kac buton var
+print("  trsub-sync butonu: icon=%s kutu=(%d,%d,%d,%d)" % (
+    sync_btn.icon, sync_btn.ax, sync_btn.ay, sync_btn.bx, sync_btn.by))
+print("  TrsubHoldButton sayisi: %d (hepsi render ediyor)" % len(hold_btns))
+print("\n\u2713 uosc GERCEKTEN calisti: tum alt cubuk butonlari ciziliyor")
 print("  ekrandaki butonlar:", " ".join(sorted(i for i in icons_present if i)))
 
 # ---------------- TIKLAMA DOGRULAMASI ----------------
-# Kullanici "butona basilmiyor" dedigi icin: sol tik ve sag tik gercekten
-# script-message gonderiyor mu? uosc'nin zone mekanizmasini taklit ediyoruz.
 LOG.clear()
-toolbar.on_click()
-L.execute("-- kuyruktaki timeout'lari calistir")
-sent = [l for l in LOG if l[0] == "commandv"]
-click_msgs = [c[1] for c in sent if len(c[1]) >= 3 and c[1][0] == "script-message-to"]
-assert any("trsub-sync-toggle" in m[2] for m in click_msgs), \
-    "SOL TIK trsub'a 'trsub-sync-toggle' gondermiyor: %s" % (click_msgs,)
-print("  sol tik ->", [m for m in click_msgs if "trsub-sync-toggle" in m[2]])
+sync_btn.on_click()
+sent = [l for l in LOG if l[0] in ("commandv", "command")]
+assert any("trsub-sync" in str(s) for s in sent), \
+    "trsub-sync butonu 'trsub-sync' gondermiyor: %s" % (sent,)
+print("  sync butonu ->", [s for s in sent if "trsub-sync" in str(s)])
 
-LOG.clear()
-toolbar.on_right_click()
-sent = [l for l in LOG if l[0] == "commandv"]
-right_msgs = [c[1] for c in sent if len(c[1]) >= 3 and c[1][0] == "script-message-to"]
-assert any("trsub-tools-open" in m[2] for m in right_msgs), \
-    "SAG TIK trsub'a 'trsub-tools-open' gondermiyor: %s" % (right_msgs,)
-print("  sag tik ->", [m for m in right_msgs if "trsub-tools-open" in m[2]])
-
-# Ceviri butonu (translate) dogru script-message'i gonderiyor mu?
 tr = None
 for c in controls.controls.values():
     el = c["element"]

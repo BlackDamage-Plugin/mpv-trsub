@@ -30,6 +30,7 @@ ALL = [
     "subf2m",
     "tvsubtitles",
     "animekalesi",
+    "animekalesi_archive",
 ]
 
 _loaded = {}

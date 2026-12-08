@@ -233,7 +233,7 @@ function cursor:decide_keybinds()
 	self.is_dragging_prevented = false
 
 	-- Check global events.
-	for name, handlers in ipairs(self.handlers) do
+	for name, handlers in pairs(self.handlers) do
 		local binding = self.event_binding_map[name]
 		if binding then
 			new_levels[binding] = math.max(new_levels[binding], #handlers > 0 and 1 or 0)
@@ -476,7 +476,9 @@ mp.set_key_bindings({
 	{
 		'mbtn_right',
 		cursor:create_handler('secondary_up', create_shortcut('secondary_up')),
-		cursor:create_handler('secondary_down', create_shortcut('secondary_down')),
+		cursor:create_handler('secondary_down', create_shortcut('secondary_down'), function()
+			handle_mouse_pos(nil, mp.get_property_native('mouse-pos'))
+		end),
 	},
 }, 'mbtn_right', 'force')
 mp.set_key_bindings({

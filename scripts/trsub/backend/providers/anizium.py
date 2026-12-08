@@ -78,16 +78,9 @@ def _api_json(http, url, cfg):
 
 def _is_tr_lang(lang, label=""):
     low = ("%s %s" % (lang or "", label or "")).strip().lower()
-    if not low:
-        return True
     if any(k in low for k in ("türkçe", "turkce", "turkish", "tr-tr", "tr_tr")):
         return True
-    tokens = re.findall(r"[a-z]+", low)
-    if any(t in ("tr", "tur") for t in tokens):
-        return True
-    if any(t in ("en", "eng", "english", "ingilizce", "jp", "jpn", "japanese", "ar", "es", "fr", "de") for t in tokens):
-        return False
-    return True
+    return any(t in ("tr", "tur") for t in re.findall(r"[a-z]+", low))
 
 
 def _vtt_to_srt(raw_bytes):

@@ -40,11 +40,62 @@ function open_command_menu(data, opts)
 end
 
 ---@param opts? OpenCommandMenuOptions
+-- Extend the existing mpv.net/uosc menu instead of replacing the user's menu.
+-- Titles differ across mpv.net languages and custom input.conf files.
+local function add_trsub_menu_items(items)
+    local function section(names, fallback)
+        for _, item in ipairs(items) do
+            for _, name in ipairs(names) do
+                if item.title == name and item.items then return item.items end
+            end
+        end
+        local created = {title = fallback, items = {}}
+        items[#items + 1] = created
+        return created.items
+    end
+    local function add_unique(target, entry)
+        for _, item in ipairs(target) do
+            if item.value == entry.value and entry.value then return end
+            if item.title == entry.title and item.items then return end
+        end
+        target[#target + 1] = entry
+    end
+    local subtitles = section({'Altyazı', 'Subtitles', 'Subtitle'}, 'Altyazı')
+    add_unique(subtitles, {title = 'Türkçe altyazı ara ve seç', value = 'script-message trsub-menu'})
+    add_unique(subtitles, {title = 'Otomatik altyazı eşitle / iptal', value = 'script-message trsub-sync'})
+    add_unique(subtitles, {title = 'Otomatik eşitlemeyi geri al', value = 'script-message trsub-sync-undo'})
+    add_unique(subtitles, {title = 'Altyazı zamanlaması', items = {
+        {title = 'Dosyayı 0,5 sn geri kaydır', value = 'script-message trsub-control minus'},
+        {title = 'Dosyayı 0,5 sn ileri kaydır', value = 'script-message trsub-control plus'},
+        {title = 'Dosyayı 5 sn geri kaydır', value = 'script-message trsub-control big_minus'},
+        {title = 'Dosyayı 5 sn ileri kaydır', value = 'script-message trsub-control big'},
+        {title = 'Geçici gecikme -0,1 sn', value = 'add sub-delay -0.1'},
+        {title = 'Geçici gecikme +0,1 sn', value = 'add sub-delay 0.1'},
+        {title = 'Geçici gecikmeyi sıfırla', value = 'set sub-delay 0'},
+        {title = 'Dosya kaydırmasını yedekten geri al', value = 'script-message trsub-control restore'},
+    }})
+    add_unique(subtitles, {title = 'Altyazı klasörünü aç', value = 'script-message trsub-control folder'})
+    local video = section({'Video', 'Görüntü', 'Video tracks'}, 'Video')
+    add_unique(video, {title = 'Görüntü boyutu ve siyah bar', items = {
+        {title = 'Ekrana uzat', value = 'script-binding crop_stretch/toggle_stretch'},
+        {title = 'Kırparak doldur', value = 'script-binding crop_stretch/toggle_crop'},
+        {title = 'Siyah barları otomatik kırp', value = 'script-binding crop_stretch/toggle_autocrop'},
+        {title = 'Görüntüyü varsayılana döndür', value = 'script-binding crop_stretch/reset_all'},
+        {title = 'Dikey boyutu artır', value = 'add video-scale-y 0.01'},
+        {title = 'Dikey boyutu azalt', value = 'add video-scale-y -0.01'},
+        {title = 'Yatay boyutu artır', value = 'add video-scale-x 0.01'},
+        {title = 'Yatay boyutu azalt', value = 'add video-scale-x -0.01'},
+        {title = 'Yakınlaştır', value = 'add video-zoom 0.02'},
+        {title = 'Uzaklaştır', value = 'add video-zoom -0.02'},
+    }})
+    return items
+end
+
 function toggle_menu_with_items(opts)
 	if Menu:is_open('menu') then
 		Menu:close()
 	else
-		open_command_menu({type = 'menu', items = get_menu_items(), search_submenus = true}, opts)
+		open_command_menu({type = 'menu', items = add_trsub_menu_items(get_menu_items()), search_submenus = true}, opts)
 	end
 end
 

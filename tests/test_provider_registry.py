@@ -20,7 +20,7 @@ class ProviderRegistryTests(unittest.TestCase):
             [
                 "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi",
                 "yifysubtitles", "gestdown", "anizium",
-                "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi",
+                "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi", "animekalesi_archive",
             ],
         )
         for retired in ("anisub", "planetdp", "onsraman", "podnapisi"):

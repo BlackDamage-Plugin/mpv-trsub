@@ -9,7 +9,13 @@
 - **Sağ tık araç şeridi geri geldi:** README'de belgelenen ve bir ara koddan düşen ↻ butonuna sağ tık ile açılan 9 butonlu araç şeridi yeniden uygulandı (`trsub-tools-open`). İmlecin üstünde, butona göre yatay ortalanmış, açılış y'sine sabit; `1`–`9` tuşları ve fareyle tıklama çalışır, fareyle üzerine gelince araç adı görünür, `Esc` / dışına tıklama kapatır.
 - **Sessiz kalan her yol cevap veriyor:** var olmayan klasör, sayfası olmayan sonuç, bilinmeyen eylem ve tarayıcı açılamaması durumlarında artık OSD mesajı var. "Altyazıyı kaydır" satırına düz tıklama da ne yapılacağını söylüyor.
 - **Eşitleme sonrası Geri Al tutarlı:** "zaten senkron" sonucu da geri alınabilir durum kaydediyor.
-- **Doğrulama:** 89 birim testi (menü ölü butonları + araç şeridi için 20 yeni regresyon testi), `tests/harness.py`, `tests/uosc_render_check.py` sıfır hata ile geçti.
+- **Doğrulama:** 91 birim testi (menü ölü butonları + araç şeridi için 21 yeni regresyon testi), `tests/harness.py`, `tests/uosc_render_check.py` sıfır hata ile geçti.
+
+### İndirilebilir dosyalar
+- **`mpv-trsub-setup.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Çift tıkla, `mpv.net` klasörünü seç, bitti.
+- **`mpv-trsub.zip`** — Kurulum EXE'si istemeyenler için taşınabilir tam paket (elle kurulum + kaynak).
+
+> Bu sürümdeki menü ve sağ tık düzeltmeleri **yalnızca** bu iki dosyada var. Eski `v1.3.0` EXE'sini kurduysan üzerine kurman yeterli; `script-opts/trsub.conf` korunur.
 
 ---
 
@@ -22,7 +28,14 @@
 - **Right-click tool strip restored:** the documented (but missing) 9-button strip behind right-click on the ↻ button is implemented again (`trsub-tools-open`): above the cursor, horizontally centered on the button, fixed to its opening Y, driven by `1`–`9` and by mouse clicks, with hover labels, closed by `Esc` or an outside click.
 - **Every silent path now answers:** missing folder, result without a page, unknown action and browser launch failures all produce an OSD message; a plain click on the "shift subtitle" row explains what to do.
 - **Sync undo is consistent:** an "already synced" result is now also undoable.
-- **Verification:** 89 unit tests (20 new regressions for dead menu rows and the tool strip), `tests/harness.py`, and `tests/uosc_render_check.py` all pass.
+- **Verification:** 91 unit tests (21 new regressions for dead menu rows and the tool strip), `tests/harness.py`, and `tests/uosc_render_check.py` all pass.
+
+
+### Downloads
+- **`mpv-trsub-setup.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Double-click, pick your `mpv.net` folder, done.
+- **`mpv-trsub.zip`** — Portable full package for people who don't want the EXE installer (manual install + source).
+
+> The menu and right-click fixes in this release exist **only** in these two files. If you installed the old `v1.3.0` EXE, just install over it — `script-opts/trsub.conf` is preserved.
 
 ---
 

@@ -1,5 +1,5 @@
 # mpv-trsub v1.3.3 — Menü sadeleşti + kaynak düzeltmeleri (AltyaziDB 404 · Anizium)
-> v1.3.2'nin üzerine kurulur; tüm düzeltmeler ve özellikler içinde.
+> v1.3.2'nin üzerine kurulur; v1.3.2'deki sistem kontrolü, eşitleme paneli ve izleme kolaylıkları içinde — tüm düzeltmeler ve yeni özellikler dahil.
 
 ## 🇹🇷 Türkçe
 
@@ -25,18 +25,18 @@ düğmeleri çubuktan çıkarıldı. 0,5 sn ileri/geri (basılı tutunca hassas 
 5 sn kaydırma hâlâ mümkün: menü > Altyazıyı kaydır, `{` / `}`, veya araç şeridi 5–6.
 
 ### Doğrulama
-125 birim testi · `tests/harness.py` TÜM TESTLER GEÇTİ · `tests/uosc_render_check.py`
+**143 birim testi** · `tests/harness.py` TÜM TESTLER GEÇTİ · `tests/uosc_render_check.py`
 (alt çubukta 22 düğme; 5 sn butonlarının **yokluğu** ve taşınan 4 düğmenin **varlığı** test edilir).
+Windows CI'da EXE derlendi, kurulum/kaldırma smoke testi geçti ve release varlıkları yüklendi. `publish_release` artık tekrar çalıştırılabilir: `v1.3.3` zaten varsa varlıklara dokunmadan durur, `replace_existing_release=true` ile etiketi ve varlıkları bu commit'ten yeniden üretir.
 
-> v1.3.2'nin üzerine kurulur (v1.3.2'deki sistem kontrolü, eşitleme paneli ve izleme kolaylıkları içinde).
 ### Düzeltildi: kaynaklar
-- **AltyaziDB 404** bağlantı hatası giderildi.
-- **Anizium** güncel adrese taşındı.
+- **AltyaziDB 404 bağlantısı:** 🔗 ikonu `altyazidb.com/profil` adresini açıyordu; bu yol artık yok (site DLE tabanlı yeni siteye geçti, profil `altyazidb.com/user/<ad>/` altında ve giriş istiyor). Artık doğrulanmış giriş sayfasına (`index.php?do=login`) gidiyor ve menü/OSD metni doğru akışı söylüyor: **giriş yap → Profil → "Geliştirici API" sekmesi → yeni anahtar**.
+- **Anizium taşındı:** `x.anizium.co` artık **HTTP 500** dönüyor; site **anizium.de**. Web tabanı, `Referer`/`Origin` başlıkları, menüdeki "siteyi aç" bağlantısı ve `trsub.conf` notu güncellendi. API host'u (`api.anizium.co`) aynı; `anizium_api_base=` ile hâlâ değiştirilebilir.
+- **Diğer bağlantılar kontrol edildi:** SubDL, SubSource, OpenSubtitles ve `altyazidb.com/api-docs.php` çalışıyor — dokunulmadı.
 
 ### İndirilebilir dosyalar
 - **`mpv-trsub-setup-1.3.3.exe`** — Windows x64 tam paket kurulum (trsub + uosc 5.13.0 + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
 - **`mpv-trsub-1.3.3.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
->>>>>>> origin/main
 
 ---
 
@@ -57,11 +57,16 @@ with `mpv.conf` holding the persistent settings (`resume-playback`, `hr-seek`, n
 The 0.5 s buttons cover it and the 5 s pair crowded the bar. 5 s shifting still exists
 (menu > shift subtitle, `{` / `}`, or tool strip 5–6).
 
+### Verification
+**143 unit tests** · `tests/harness.py` ALL TESTS PASSED · `tests/uosc_render_check.py` (22 buttons on the
+bottom bar; it asserts the 5-second pair is **gone** and the 4 moved buttons are **present**). Windows CI
+compiled the EXE, the install/uninstall smoke test passed and the release assets were uploaded. `publish_release` is now re-runnable: if `v1.3.3` exists it stops without touching assets, and `replace_existing_release=true` rebuilds the tag and assets from the current commit.
+
 ### Why you saw that 404
 The 🔗 icon next to **"AltyaziDB resmî API anahtarı gir"** opened `https://altyazidb.com/profil`. **That path no longer exists** — AltyaziDB moved to a DLE-based site in 2026; profiles live at `altyazidb.com/user/<name>/` and require a login. Hence the plain **404 Not Found**. The URL was not invented, but it shipped **without a live check** — fixed now.
 
 ### Fixed
-- **AltyaziDB key link:** points at the verified login page (`index.php?do=login`) and the menu/OSD text now gives the real path: **sign in → Profile → "Geliştirici API" tab → new key** (as documented by AltyaziDB's own Kodi plugin guide).
+- **AltyaziDB 404 link:** the 🔗 icon opened `altyazidb.com/profil`, which no longer exists (the site moved to a DLE-based platform; profiles live under `altyazidb.com/user/<name>/` behind a login). It now opens the verified login page (`index.php?do=login`) and the menu/OSD text gives the real path: **sign in → Profile → "Geliştirici API" tab → new key**.
 - **Anizium moved:** `x.anizium.co` returns **HTTP 500** now; the site is **anizium.de**. Web base, provider `Referer`/`Origin` headers, the "open site" menu link and the `trsub.conf` note were updated. The API host (`api.anizium.co`) is unchanged and still overridable via `anizium_api_base=`.
 - **Other links checked:** SubDL, SubSource, OpenSubtitles and `altyazidb.com/api-docs.php` are alive — untouched.
 - **New regression test (`tests/test_dead_links.py`):** verified-dead URLs may never reappear in code, config or docs; key/session prompts must come from a single constant; `TRSUB_ONLINE=1` also checks real HTTP status codes. **143 tests** green.
@@ -77,7 +82,6 @@ The version lives in **one place** (`installer/mpv-trsub.nsi`); the setup EXE, Z
 ### Downloads
 - **`mpv-trsub-setup-1.3.3.exe`** — Full Windows x64 installer (trsub + uosc 5.13.0 + bundled LAPSE and alass/FFmpeg). Install over the old one; `trsub.conf` is preserved.
 - **`mpv-trsub-1.3.3.zip`** — Portable full package (manual install + source).
->>>>>>> origin/main
 
 ---
 

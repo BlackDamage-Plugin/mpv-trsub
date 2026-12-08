@@ -50,6 +50,16 @@ pip install lupa && python tests/harness.py
 2. Windows'ta gerçek mpv.net ile kurulum ve uçtan uca test; NSIS workflow'undan artifact üret, gerçek mpv.net kurulumunu sınayıp ancak ondan sonra EXE'yi yayınla. `±0.1 sn` hassas kaydırma ve geçen süre sayacı da bu turda doğrulanmalı.
 3. Aktif sağlayıcıları gerçek ağda ve gerekli API anahtarlarıyla doğrula (SubSource hâlâ canlı test bekliyor); sonuçlara göre `auto_min_score` ince ayarı.
 
+### v1.4 — arayüz sadeleştirmesi (2026-12-08)
+Ana menü artık **10 satır**: en iyi eşleşme · sıradaki sonucu dene · film/dizi ara · **Sonuçlar (N)** · eşitleme durumu · ayarlar ve araçlar · diğer işlemler · ağ/API ayarları · **İndirilenler (N)** · **Kaynak durumu (N)**.
+Sağlayıcı sonuçları ana ekranda değil, `Sonuçlar` alt menüsünde kaynak kaynak gruplanır (`Sonuçlar > AltyaziDB (9) > satır`); yerel `.tr` dosyaları `İndirilenler` altında; hata/atlanan kaynaklar `Kaynak durumu` altında. Ayrıntılı gerekçe: `UI_REDESIGN.md`.
+
+- **Menü araması:** `search_style="palette"`, `search_submenus=true` → yazmaya başlayınca tüm alt menülerde filtre. `on_search` callback'i ile birlikte kullanılmaz.
+- **Kara liste:** `~~/trsub_extras.json` → `blacklist` (`sağlayıcı|id`). `all_items`, `best_item`, `build_rows`, `build_uosc_menu` filtreler. Satır `⋯` → `blacklist`; `Sonuçlar → clear_blacklist` temizler. Yardımcılar `local save_extras` **ileri bildirimi** olmadan çalışmaz (Lua 5.1).
+- **Kararlı satır anahtarı:** `item_<sağlayıcı>_<sanitize(id|release)>` — sıra numarası yok, liste değişince tıklama kaymaz. Tanınmayan değer gelirse OSD ile uyarı (sessiz tıklama yok).
+- **ASS yedeği** (uosc yok): kaynak başına ilk 3 sonuç + `… +N sonuç (uosc menüsünde tamamı)`.
+- Testler: `test_local_subtitle_row_is_not_a_lua_error` alt menüleri özyinelemeli tarar. `pip install lupa` sonrası tam paket 146 test yeşil.
+
 ### Dokunurken dikkat
 - `main.lua` **Lua 5.1 uyumlu** kalmalı (goto yok, `for` değişkenine atama yok, integer bölme yok).
 - **İleri bildirim kuralı:** Menü/tuş geri çağrılarında kullanılan yerel fonksiyonlar, tanımlarından önce `local a, b, c` satırıyla bildirilmeli. Aksi halde çağrı `nil`'e gider, hata log kuyruğunda kaybolur ve kullanıcı için "buton çalışmıyor" olarak görünür. `python3 -m unittest tests.test_uosc_menu_dead_buttons` bunu kaynaktan yakalar.

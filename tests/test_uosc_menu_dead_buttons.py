@@ -251,13 +251,26 @@ class UoscMenuDeadButtonTest(unittest.TestCase):
 
     # ------------------------------------------------------------------ hata 3
     def test_local_subtitle_row_is_not_a_lua_error(self):
-        """Yerel altyazi satirina tiklamak Lua hatasi vermemeli (select_local_sub)."""
+        """Yerel altyazi satirina tiklamak Lua hatasi vermemeli (select_local_sub).
+
+        v1.4 UI sadeleştirme: yerel altyazılar ana menüde değil,
+        "İndirilenler (N)" alt menüsündedir; arama özyinelemeli yapılır.
+        """
         menu = _open_menu_with_results(self.fake, self.L, self.S)
-        locals_ = [it for it in menu["items"] if str(it.get("value", "")).startswith("local_")]
-        self.assertTrue(locals_, "indirilen yerel altyazi satiri menude yok")
+
+        def find_locals(items):
+            found = []
+            for it in items:
+                if str(it.get("value", "")).startswith("local_"):
+                    found.append(it)
+                if it.get("items"):
+                    found.extend(find_locals(it["items"]))
+            return found
+
+        locals_ = find_locals(menu["items"])
+        self.assertTrue(locals_, "indirilen yerel altyazi satiri menude yok (İndirilenler alt menüsü)")
         self.fake.osd_log.clear()
-        idx = next(i for i, it in enumerate(menu["items"], 1) if it is locals_[0])
-        reacted = self._activate(idx, locals_[0]["value"])
+        reacted = self._activate(1, locals_[0]["value"])
         self.assertTrue(reacted, "yerel altyazi satiri tepki vermedi")
         self.assertIn("Altyazı", " ".join(self.fake.osd_log))
 

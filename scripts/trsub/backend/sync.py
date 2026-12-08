@@ -205,7 +205,8 @@ def locate_engines(cfg=None):
 def extract_cue_starts_ms(path):
     """SRT/VTT veya ASS/SSA dosyasındaki satır başlangıç zamanlarını ms listesi olarak döndürür."""
     try:
-        raw = open(path, "rb").read()
+        with open(path, "rb") as fh:
+            raw = fh.read()
     except OSError:
         return []
     text = raw.decode("utf-8-sig", "replace")
@@ -235,7 +236,8 @@ def validate_synced_file(orig_path, synced_path):
 
     ext = os.path.splitext(orig_path)[1].lower()
     if ext in (".ass", ".ssa"):
-        head = open(synced_path, "rb").read(4096).decode("utf-8-sig", "replace")
+        with open(synced_path, "rb") as fh:
+            head = fh.read(4096).decode("utf-8-sig", "replace")
         if "[Events]" not in head and "[Script Info]" not in head:
             return False, "ASS/SSA başlığı kayboldu", len(orig_cues), len(out_cues)
 

@@ -684,6 +684,9 @@ local sync_active_subtitle, undo_sync_subtitle
 -- uosc menüsündeki satırlar sessizce ölü kalıyordu.
 local download_item, select_local_sub, extract_embedded_sub, delete_subtitle_file
 local next_candidate, tool_close, tool_state, tool_ov
+-- Kara liste (Bazarr'dan): kötü senkronlu altyazıyı bir daha önerme.
+-- all_items/build_rows/build_uosc_menu bunları tanımlarından önce kullanır.
+local is_blacklisted, blacklist_item, blacklist_count, clear_blacklist
 
 local function norm_path(p)
     p = tostring(p or ""):gsub("\\", "/")
@@ -912,7 +915,9 @@ all_items = function()
     for _, p in ipairs(enabled_providers()) do
         local r = S.results[p]
         if r and r.results then
-            for _, it in ipairs(r.results) do out[#out + 1] = it end
+            for _, it in ipairs(r.results) do
+                if not is_blacklisted(it) then out[#out + 1] = it end
+            end
         end
     end
     return out
@@ -992,12 +997,18 @@ local function build_rows()
         end
         return rows
     end
+    -- ASS yedeği (uosc yokken): her kaynakta ilk 3 sonuç + "+N daha" notu.
+    -- uosc menüsünde tamamı "Sonuçlar > kaynak" alt menüsündedir; ASS liste
+    -- 240 satıra şişmesin diye burada kısaltılır (kaynak başlıkları korunur).
     for _, p in ipairs(enabled_providers()) do
         local r = S.results[p]
         local label = LABELS[p] or p
         if r then
             label = r.label or label
-            local items = r.results or {}
+            local items = {}
+            for _, it in ipairs(r.results or {}) do
+                if not is_blacklisted(it) then items[#items + 1] = it end
+            end
             local head = string.format("%s (%d)", label, r.total or #items)
             if r.status == "error" then
                 head = head .. "  ✗ " .. trunc(r.error or "hata", 70)
@@ -1011,7 +1022,16 @@ local function build_rows()
                 kind = actionable and "action" or "header", text = head, status = r.status,
                 empty = (#items == 0), provider = p, result = r,
             }
-            for _, it in ipairs(items) do rows[#rows + 1] = { kind = "item", item = it } end
+            local shown = 0
+            for _, it in ipairs(items) do
+                shown = shown + 1
+                if shown > 3 then break end
+                rows[#rows + 1] = { kind = "item", item = it }
+            end
+            if #items > 3 then
+                rows[#rows + 1] = { kind = "header",
+                    text = string.format("   … +%d sonuç (uosc menüsünde tamamı)", #items - 3) }
+            end
         elseif S.pending[p] then
             rows[#rows + 1] = { kind = "header", text = label .. "  … aranıyor", status = "pending", empty = true }
         end
@@ -1066,15 +1086,24 @@ end
 -- ---------------------------------------------------------------------------
 -- uosc yerel tıklanabilir menü (renkli başlık/buton + alt satırda dosya adı)
 -- ---------------------------------------------------------------------------
--- ASS BGR renk kodları (&HBBGGRR&)
+-- ASS BGR renk kodları (&HBBGGRR&) — her kaynak kendi renginde (sade tarama).
 local PROV_COLORS = {
     cache = "70E890",
     altyazidb = "40B8FF",
+    altyazidb_api = "40B8FF",
+    thesubtitledb = "FFD466",
     opensubtitles = "FFBA55",
     turkcealtyazi = "6B7BFF",
+    yifysubtitles = "FF99DD",
+    gestdown = "70EE80",
+    anizium = "FF88CC",
     subdl = "D8E248",
     subsource = "60C8FF",
     subtitlecat = "B0B0C0",
+    subf2m = "88DDFF",
+    tvsubtitles = "FFCC66",
+    animekalesi = "FF7777",
+    animekalesi_archive = "FF9999",
 }
 
 local function uosc_escape(s)
@@ -1207,16 +1236,19 @@ end
 -- ---------------------------------------------------------------------------
 local EXTRAS_PATH = utils.join_path(CONF_HOME, "trsub_extras.json")
 
+-- İleri bildirim: kara liste yardımcıları (yukarıda tanımlı) bu ikisini çağırır.
+local save_extras
+
 local function load_extras()
     if S.extras then return S.extras end
-    local ex = { bookmarks = {}, intro = {}, history = {}, favorites = {} }
+    local ex = { bookmarks = {}, intro = {}, history = {}, favorites = {}, blacklist = {} }
     local f = io.open(EXTRAS_PATH, "r")
     if f then
         local raw = f:read("*a")
         f:close()
         local t = raw and utils.parse_json(raw) or nil
         if type(t) == "table" then
-            for _, k in ipairs({ "bookmarks", "intro", "history", "favorites" }) do
+            for _, k in ipairs({ "bookmarks", "intro", "history", "favorites", "blacklist" }) do
                 if type(t[k]) == "table" then ex[k] = t[k] end
             end
         end
@@ -1225,7 +1257,41 @@ local function load_extras()
     return ex
 end
 
-local function save_extras()
+-- Kara liste anahtarı: sağlayıcı + sonuç kimliği (Bazarr "blacklist" mantığı).
+local function blacklist_key(it)
+    return tostring(it and it.provider or "") .. "|" .. tostring(it and (it.id or it.release) or "")
+end
+
+is_blacklisted = function(it)
+    if not it then return false end
+    local key = blacklist_key(it)
+    for _, k in ipairs(load_extras().blacklist or {}) do
+        if k == key then return true end
+    end
+    return false
+end
+
+blacklist_item = function(it)
+    if not it then return end
+    local ex = load_extras()
+    local key = blacklist_key(it)
+    for _, k in ipairs(ex.blacklist or {}) do
+        if k == key then return end
+    end
+    ex.blacklist[#(ex.blacklist or {}) + 1] = key
+    save_extras()
+end
+
+blacklist_count = function()
+    return #(load_extras().blacklist or {})
+end
+
+clear_blacklist = function()
+    load_extras().blacklist = {}
+    save_extras()
+end
+
+save_extras = function()
     local ex = load_extras()
     local f = io.open(EXTRAS_PATH, "w")
     if f then
@@ -2206,22 +2272,24 @@ local function build_uosc_menu()
     S.uosc_providers = {}
     local best, total = best_item()
     local title = S.display ~= "" and S.display or (S.media and S.media.filename or "")
+    -- Sade alt bilgi: tek satır, ne yapacağını söyler (detay alt menülerde).
     local footnote
     if S.downloading then
-        footnote = "⏳ Altyazı indiriliyor ve yükleniyor…"
+        footnote = "⏳ Altyazı indiriliyor…"
     elseif S.running > 0 then
-        footnote = string.format("Aranıyor… (%d site bekleniyor) · Sonuç satırına tıkla: indir+yükle", S.running)
+        footnote = string.format("Aranıyor… (%d site) · yazarak filtrele", S.running)
     else
         local errors, skipped = 0, 0
         for _, result in pairs(S.results) do
             if result.status == "error" then errors = errors + 1
             elseif result.status == "skipped" then skipped = skipped + 1 end
         end
-        footnote = string.format("%d sonuç · satıra tıkla: indir+yükle · ⋮: işlem · Esc: kapat", total)
+        footnote = string.format("%d sonuç · Enter: indir+yükle · Esc: kapat", total)
         if errors + skipped > 0 then
-            footnote = footnote .. string.format(" · kaynak durumu: %d hata, %d atlandı · sorunlu satıra tıkla: ayar/website", errors, skipped)
-            footnote = footnote .. " · API/DNS sorunu: satıra tıkla · bot/403/bakım dış servis/ağ kaynaklı olabilir"
+            footnote = footnote .. string.format(" · %d kaynak hatası", errors + skipped)
         end
+        local bl = blacklist_count()
+        if bl > 0 then footnote = footnote .. string.format(" · %d kara listede", bl) end
     end
     if S.notice and S.notice ~= "" then footnote = S.notice .. " · " .. footnote end
 
@@ -2456,23 +2524,16 @@ local function build_uosc_menu()
         },
     }
 
-    -- İndirilen / videonun yanındaki yerel Türkçe altyazılar (üzerine gelince 🗑️ sil butonu çıkar)
+    -- İndirilen / videonun yanındaki yerel Türkçe altyazılar — tek alt menüde
+    -- (ana ekranı şişirmez; satırda 🗑️ sil / klasör eylemleri korunur).
     local locals = local_tr_subs()
     if #locals > 0 then
-        local lhead = string.format("▸ İndirilen Türkçe Altyazılar (%d)", #locals)
-        items[#items + 1] = {
-            title = lhead,
-            ass_safe_title = string.format("{\\b1\\1c&H70EE80&}%s{\\b0}", uosc_escape(lhead)),
-            icon = "folder_open",
-            bold = true,
-            selectable = false,
-            separator = true,
-        }
+        local litems = {}
         for li, loc in ipairs(locals) do
             local lkey = "local_" .. li
             S.uosc_locals[lkey] = loc.path
             local lhint = loc.active and "✓ AKTİF" or "hazır"
-            items[#items + 1] = {
+            litems[#litems + 1] = {
                 title = trunc(loc.name, 62),
                 ass_safe_title = string.format(
                     "{\\fscx92\\fscy86}%s\\N{\\fscx76\\fscy72\\alpha&H48&}↳ %s",
@@ -2489,33 +2550,46 @@ local function build_uosc_menu()
                 },
             }
         end
+        items[#items + 1] = {
+            title = string.format("İndirilenler (%d)", #locals),
+            ass_safe_title = string.format("{\\b1\\1c&H70EE80&}İndirilenler (%d){\\b0}", #locals),
+            hint = "videonun yanındaki .tr altyazılar",
+            icon = "folder_open",
+            items = litems,
+        }
     end
 
+    -- Sonuçlar: her kaynak kendi alt menüsünde (ana ekran 10 satırda kalır).
+    -- uosc iç içe menüleri destekler; kullanıcı "Sonuçlar > AltyaziDB" açar.
     local idx = 0
     local others = {}
+    local results_items = {}
     for _, p in ipairs(enabled_providers()) do
         local r = S.results[p]
         local label = LABELS[p] or p
         local pcol = PROV_COLORS[p] or "40B8FF"
         if r then
             label = r.label or label
-            local list = r.results or {}
+            local list = {}
+            for _, it in ipairs(r.results or {}) do
+                if not is_blacklisted(it) and not (S.hide_mt and it.machine) then
+                    list[#list + 1] = it
+                end
+            end
             if #list > 0 then
-                local head_plain = string.format("▸ %s (%d)", label, r.total or #list)
-                items[#items + 1] = {
-                    title = head_plain,
-                    ass_safe_title = string.format("{\\b1\\1c&H%s&}%s{\\b0}", pcol, uosc_escape(head_plain)),
-                    hint = "kaynak",
-                    ass_safe_hint = string.format("{\\1a&H45&\\1c&H%s&}%d sonuç", pcol, #list),
-                    icon = "subtitles",
-                    bold = true,
-                    selectable = false,
-                    separator = true,
-                }
+                local best_sc = 0
                 for _, it in ipairs(list) do
-                    if not (S.hide_mt and it.machine) then
+                    if (it.score or 0) > best_sc then best_sc = it.score or 0 end
+                end
+                local prov_items = {}
+                for _, it in ipairs(list) do
+                    -- KARARLI anahtar: sıra numarası yerine sağlayıcı + sonuç
+                    -- kimliği. Kara listeden bir satır düşünce diğer satırların
+                    -- anahtarı kaymaz (tıklama yanlış altyazıyı indirmez).
                     idx = idx + 1
-                    local key = "item_" .. idx
+                    local raw_key = tostring(p) .. "-" .. tostring(it.id or it.release or idx)
+                    local key = "item_" .. tostring(p) .. "_" .. raw_key:gsub("[^%w]", ""):sub(1, 40)
+                    if S.uosc_items[key] then key = key .. "_" .. idx end
                     S.uosc_items[key] = it
                     local ico = "subtitles"
                     if it.downloaded then ico = "check_circle"
@@ -2558,10 +2632,21 @@ local function build_uosc_menu()
                     if not it.downloaded and ((it.page and it.page ~= "") or (it.url and it.url ~= "")) then
                         row_actions[#row_actions + 1] = { name = "open_page", icon = "open_in_new", label = "Sayfayı tarayıcıda aç" }
                     end
-                    if #row_actions > 0 then row.actions = row_actions end
-                    items[#items + 1] = row
+                    if not it.downloaded then
+                        row_actions[#row_actions + 1] = { name = "blacklist", icon = "block", label = "Bu altyazıyı kara listeye al (bir daha önerme)" }
                     end
+                    if #row_actions > 0 then row.actions = row_actions end
+                    prov_items[#prov_items + 1] = row
                 end
+                local head_plain = string.format("%s (%d)", label, r.total or #list)
+                results_items[#results_items + 1] = {
+                    title = head_plain,
+                    ass_safe_title = string.format("{\\b1\\1c&H%s&}%s{\\b0}", pcol, uosc_escape(head_plain)),
+                    hint = string.format("en iyi %dp", best_sc),
+                    ass_safe_hint = string.format("{\\1a&H45&\\1c&H%s&}en iyi %dp", pcol, best_sc),
+                    icon = "subtitles",
+                    items = prov_items,
+                }
             else
                 local st = "sonuç yok"
                 local ico = "remove_circle_outline"
@@ -2603,17 +2688,44 @@ local function build_uosc_menu()
                 others[#others + 1] = orow
             end
         elseif S.pending[p] then
-            items[#items + 1] = {
+            results_items[#results_items + 1] = {
                 title = label,
-                ass_safe_title = string.format("{\\b1\\1c&H%s&}▸ %s{\\b0}", pcol, uosc_escape(label)),
+                ass_safe_title = string.format("{\\b1\\1c&H%s&}%s{\\b0}", pcol, uosc_escape(label)),
                 hint = "aranıyor…",
                 ass_safe_hint = "{\\1a&H20&\\1c&H60C8FF&}aranıyor…",
                 icon = "spinner",
                 muted = true,
                 selectable = false,
-                separator = true,
             }
         end
+    end
+    -- Kara liste doluysa tek satırla temizleme yolu (Sonuçlar'ın altında).
+    if blacklist_count() > 0 then
+        results_items[#results_items + 1] = {
+            title = string.format("Kara listeyi temizle (%d)", blacklist_count()),
+            icon = "block",
+            value = "clear_blacklist",
+            keep_open = true,
+            actions = {
+                { name = "clear_blacklist", icon = "restart_alt", label = "Kara listedeki tüm altyazıları geri getir" },
+            },
+        }
+    end
+    -- "Sonuçlar" ana menüde tek satır: arama satırından sonra, eşitleme öncesi.
+    if #results_items > 0 then
+        local results_menu = {
+            title = string.format("Sonuçlar (%d)", total),
+            ass_safe_title = string.format("{\\b1\\1c&HFFD466&}Sonuçlar (%d){\\b0}", total),
+            hint = "kaynaklara göre gruplanmış",
+            icon = "subtitles",
+            items = results_items,
+        }
+        local sync_idx = nil
+        for k, it in ipairs(items) do
+            if it.title == "Eşitleme durumu" then sync_idx = k break end
+        end
+        if sync_idx then table.insert(items, sync_idx, results_menu)
+        else items[#items + 1] = results_menu end
     end
 
     if total == 0 and S.running == 0 then
@@ -2627,15 +2739,13 @@ local function build_uosc_menu()
         }
     end
     if #others > 0 then
-        local otxt = string.format("Diğer kaynaklar (%d)", #others)
+        local otxt = string.format("Kaynak durumu (%d)", #others)
         items[#items + 1] = {
             title = otxt,
             ass_safe_title = "{\\1c&H9AA4B4&}" .. otxt,
-            hint = "durum / atlananlar",
-            ass_safe_hint = "{\\1a&H35&\\1c&H9AA4B4&}durum / atlananlar",
+            hint = "hata / atlananlar · tıkla: düzelt",
+            ass_safe_hint = "{\\1a&H35&\\1c&H9AA4B4&}hata / atlananlar · tıkla: düzelt",
             icon = "more_horiz",
-            muted = true,
-            separator = true,
             items = others,
         }
     end
@@ -2644,7 +2754,10 @@ local function build_uosc_menu()
         type = "trsub-menu",
         title = "TR Altyazı — " .. trunc(title, 48),
         footnote = footnote,
-        search_style = "on_demand",
+        -- Arama paleti (command_palette mantığı): yazarak tüm alt menülerde
+        -- ara; "YTS" yazınca ilgili sürüm satırları anında filtrelenir.
+        search_style = "palette",
+        search_submenus = true,
         callback = { SCRIPT_NAME, "uosc-cb" },
         items = items,
     }
@@ -2713,13 +2826,25 @@ render = function()
     clamp_sel()
     local fs = tonumber(o.font_size) or 20
     local lines = {}
-    local total = 0
-    for _, r in ipairs(S.rows) do if r.kind == "item" then total = total + 1 end end
+    local shown = 0
+    for _, r in ipairs(S.rows) do if r.kind == "item" then shown = shown + 1 end end
     local status
     if S.running > 0 then
         status = string.format("aranıyor… %d site bekleniyor", S.running)
     else
+        -- Gerçek sonuç sayısı (kaynak başına kısaltmadan ÖNCE); ASS listesi
+        -- kaynak başına 3 satır gösterdiği için farkı da yaz.
+        local total = 0
+        for _, p in ipairs(enabled_providers()) do
+            local r = S.results[p]
+            for _, it in ipairs((r and r.results) or {}) do
+                if not is_blacklisted(it) and not (S.hide_mt and it.machine) then total = total + 1 end
+            end
+        end
         status = string.format("%d sonuç", total)
+        if shown < total then
+            status = status .. string.format(" · %d satır (kaynak başına ilk 3)", shown)
+        end
     end
     local title = S.display ~= "" and S.display or (S.media and S.media.filename or "")
     lines[#lines + 1] = string.format("{\\b1}{\\1c&H00D7FF&}TR Altyazı{\\1c&HFFFFFF&}  %s{\\b0}  {\\1c&HAAAAAA&}· %s", ass_escape(trunc(title, 60)), status)
@@ -3228,6 +3353,11 @@ mp.register_script_message("uosc-cb", function(raw)
             osd("Eşitleme durumu paneli — Esc: ana menü", 3)
         elseif val == "try_next" then
             _G.trsub_try_next()
+        elseif val == "clear_blacklist" then
+            local n = blacklist_count()
+            clear_blacklist()
+            osd(string.format("Kara liste temizlendi (%d altyazı geri geldi)", n), 4)
+            render()
         elseif val == "verify" then
             _G.trsub_start_search(true, S.last_title_override, true)
         elseif val == "research" then
@@ -3346,9 +3476,16 @@ mp.register_script_message("uosc-cb", function(raw)
                 local target = it.page or it.url
                 if target and target ~= "" then open_url(target)
                 else osd("Bu sonucun açılacak bir sayfası yok", 4) end
+            elseif ev.action == "blacklist" then
+                blacklist_item(it)
+                osd("Kara listeye alındı (bir daha önerilmeyecek): " .. trunc(it.release or "?", 45), 4)
+                render()
             else
                 download_item(it, false)
             end
+        elseif val ~= "" then
+            -- Sessiz tıklama olmasın: satır bayatsa (menü yenilenmiş) söyle.
+            osd("Bu satır artık geçerli değil — menüyü kapatıp yeniden aç (r: yeniden ara)", 4)
         end
     end
 end)

@@ -74,7 +74,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 3. **Tek tık EXE:** Başarılı Windows CI çalışması **`mpv-trsub-setup-<sürüm>.exe`** ve **`mpv-trsub-<sürüm>.zip`** üretir (ör. `mpv-trsub-setup-1.3.4.exe`). Sürüm numarası `installer/mpv-trsub.nsi` içindeki `VERSION` satırından gelir; dosya adları `tools/version.py` ile oradan üretilir. EXE kullanıcı hesabına trsub + uosc arayüzü + yardımcı oynatıcı betikleriyle tam paketi kurar; mevcut `trsub.conf` korunur, `mpv.conf` / `input.conf` / `uosc.conf` varsa `.bak` olarak yedeklenir. Güncel EXE'yi Release sayfasından indir; CI artifact'ı yalnız derleme ve kurulum/kaldırma testleri geçince yüklenir.
    Manuel kurulumda `scripts\trsub` klasörünü (içindeki `main.lua` ile birlikte) `%APPDATA%\mpv.net\scripts\` içine, `script-opts\trsub.conf` dosyasını `%APPDATA%\mpv.net\script-opts\` içine koy. Eski `scripts\trsub.lua` / `scripts\uosc.lua` shim dosyalarını kullanma; gerçek mpv bunları otomatik yüklerken çakışabilir.
    (Win+R → `%APPDATA%\mpv.net` yaz → Enter ile klasör açılır. Normal mpv için `%APPDATA%\mpv`.)
-4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç; **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, isteğe bağlı Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
+4. İstersen ayarları oynatıcı menüsünden yap: `Ctrl+T` ile altyazı menüsünü aç. Menü artık **tek ekran / 10 satır**: en iyi eşleşme, **Sonuçlar** (kaynaklara göre alt menü), **İndirilenler**, **Ayarlar ve araçlar**, **Diğer işlemler**, **Ağ / API ayarları**. **Film / dizi ara…** satırı ayrı arama ekranını açar. **Diğer işlemler** altında kaynak kontrolü ve yeniden arama bulunur; ilgili ikonun açıklaması üzerine gelince görünür. **Ağ / API ayarları** menüsünden API anahtarlarını, isteğe bağlı Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle. Girilen değer `script-opts/trsub.conf` dosyasına kaydedilir.
 5. mpv.net'i yeniden başlatıp bir film aç. Hata/servis durumları menüde görünür kalır; çözülebilir ayarlar aynı menüden yapılır.
 
 Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/trsub.conf` → `~/.config/mpv/script-opts/`. Eski tek dosyalı shim'leri (`scripts/trsub.lua`, `scripts/uosc.lua`) kullanma. RAR için `unrar` veya `7z`.
@@ -130,6 +130,32 @@ Dosya adından başlık / yıl / sezon-bölüm / kaynak (BluRay, WEB-DL…) / ç
 birebir sürüm adı **+60**, aynı kaynak (BluRay↔BluRay) **+15**, yanlış kaynak **−20**, aynı grup **+15**,
 doğru bölüm **+25**, yanlış bölüm **−60**, fps uyumu **±8/−10**, hash eşleşmesi **+40**, makine çevirisi **−25**,
 insan çevirisi siteleri küçük bonus. Yani 60+ "aynı sürüm", 45 civarı "doğru film/bölüm ama senkron garanti değil".
+
+### Menü düzeni (v1.4 — sade arayüz)
+
+Ana ekran yalnızca karar vermeye yarayan satırları taşır; 16 kaynağın yüzlerce sonucu
+**tek bir "Sonuçlar" alt menüsünde**, kaynak kaynak gruplanmış olarak durur. Hiçbir özellik
+kaldırılmadı, yalnızca yer değiştirdi.
+
+| Ana menü satırı | İçinde ne var |
+|---|---|
+| **En iyi eşleşme** | En yüksek puanlı sonuç + uyum özeti (sağdaki `⋯` → uyum ayrıntısı) |
+| **Sıradaki sonucu dene** | Senkron tutmadıysa bir sonraki adaya geçer (yalnız 2+ sonuç varsa görünür) |
+| **Film / dizi ara…** | Ayrı arama ekranı (elle başlık) |
+| **Sonuçlar (N)** | Kaynak başına alt menü: satırda en iyi puan; her sonuçta indir / sayfa / **kara liste** |
+| **Eşitleme durumu** | Seçili altyazı, aşama, motor, sonuç |
+| **Ayarlar ve araçlar** | Altyazı görünümü · iki altyazı · akıllı sonraki bölüm · sistem kontrolü |
+| **Diğer işlemler** | Kaynak kontrolü · yeniden ara · gömülü çıkar · kaydır · MT gizle · log · klasör |
+| **Ağ / API ayarları** | 5 API anahtarı · 3 DoH seçeneği · proxy |
+| **İndirilenler (N)** | Videonun yanındaki `.tr` altyazılar: seç / klasör / sil |
+| **Kaynak durumu (N)** | Hata ve atlanan kaynaklar: tıkla → ayarı aç veya siteyi aç |
+
+Ayrıca:
+
+- **Arama paleti:** menü açıkken yazmaya başla; tüm alt menülerde (sonuçlar dahil) filtreler. `Abyss` yazınca yalnız o sürümün satırları kalır.
+- **Kara liste:** bir sonucun `⋯` menüsünden *"Bu altyazıyı kara listeye al"* — o satır bir daha önerilmez (bozuk senkronlu dosyalar için). `Sonuçlar → Kara listeyi temizle` ile geri alınır; kayıt `~~/trsub_extras.json` içindedir.
+- **Kararlı satır kimlikleri:** menü yenilendiğinde satır anahtarları kaymaz; tıklanan satır her zaman aynı altyazıyı indirir.
+- **Ölü tıklama yok:** geçersizleşmiş bir satıra tıklanırsa sessiz kalmaz, uyarı gösterir.
 
 ### Yeni paneller (Ayarlar ve araçlar)
 

@@ -1,4 +1,4 @@
-# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.3.2)
+# trsub — mpv / mpv.net için otomatik Türkçe altyazı (v1.3.3)
 
 Film, dizi veya animeyi açtığında etkin altyazı kaynaklarını paralel sorgulamayı dener,
 sonuçları **siteye göre gruplanmış** bir menüde listeler, Enter'a bastığında indirir, RAR/ZIP'i açar,
@@ -90,7 +90,7 @@ Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/t
 | `Enter` | Seçili altyazıyı indir + yükle; hata satırında ilgili ayarı aç |
 | Fare ile hata satırına tıkla | API anahtarı / DNS / proxy düzeltme akışını aç |
 | Fareyle **Film / dizi ara…** | Ayrı arama ekranında ad/yıl/bölüm ara; elle arama otomatik indirme yapmaz |
-| **Alt çubuktaki ↻ senkron butonuna SAĞ TIK** | İmlecin **hemen üstünde** 9 butonlu araç şeridi açılır: 1 otomatik eşitle · 2 eşitlemeyi geri al · 3 0,5 sn geri · 4 0,5 sn ileri · 5 5 sn geri · 6 5 sn ileri · 7 yedeğe dön · 8 klasörü aç · 9 seçili altyazıyı sil. Şerit tıkladığın butona göre yatay ortalanır ve **açılış anındaki yüksekliğe sabitlenir** (fareyi takip etmez, yoksa imleç butona binemez). `1`–`9` tuşları araçları çalıştırır, fareyle tıklamak da çalışır, fareyle üzerine gelince araç adı görünür; şerit dışına tıklamak veya `Esc` kapatır. Aynı butona **sol tık** = otomatik eşitle |
+| **Alt çubuktaki ↻ senkron butonuna SAĞ TIK** | İmlecin **hemen üstünde** 7 butonlu araç şeridi açılır: 1 otomatik eşitle · 2 eşitlemeyi geri al · 3 0,5 sn geri · 4 0,5 sn ileri · 5 5 sn geri · 6 5 sn ileri · 7 yedeğe dön. Şerit tıkladığın butona göre yatay ortalanır ve **açılış anındaki yüksekliğe sabitlenir** (fareyi takip etmez, yoksa imleç butona binemez). `1`–`7` tuşları araçları çalıştırır, fareyle tıklamak da çalışır, fareyle üzerine gelince araç adı görünür; şerit dışına tıklamak veya `Esc` kapatır. Aynı butona **sol tık** = otomatik eşitle. (Klasör aç / sil şeritten kaldırıldı; ikisi de menüde durur.) |
 | **Diğer işlemler → Kaynakları kontrol et** | Arama yapıp kaynak durumlarını gösterir; indirme yapmaz. İkon üzerindeki kısa açıklama fareyle görünür |
 | **Diğer işlemler → Yeniden ara** | Tüm etkin kaynakları yeniden tarar; açıklama ikon üzerine gelince görünür |
 | Fareyle **Ağ / API ayarları** | API anahtarlarını, Anizium oturumunu, DNS-over-HTTPS ve HTTP proxy'yi düzenle; site bağlantıları alt menüdeki ikonlardadır |
@@ -105,6 +105,11 @@ Linux/macOS (mpv): `scripts/trsub/` → `~/.config/mpv/scripts/`, `script-opts/t
 | **Eşitleme durumu** satırı / `Alt+D` | Seçili altyazı, ses izi, `sub-delay`, pozisyon, eşitleme aşaması ve geçen süre, son sonucu gösteren ayrıntılı panel (`Tab` ile de açılır) |
 | **Ayarlar ve araçlar** satırı / `Shift+Tab` | Görüntü profili, altyazı görünümü, iki altyazı (TR+EN), gece sesi, sonraki bölüm, sahne işaretleri, intro atlama, geçmiş/favori, sistem kontrolü |
 | `Alt+K` | Sistem kontrolü: Python, FFmpeg, arşiv araçları, eşitleme motorları, disk alanı ve yazma izni |
+| `Alt+G` | Görüntü profili menüsü (orijinal / sığdır / doldur / uzat) — W / E / C / Alt+0 aynen çalışır |
+| `Alt+N` | Gece sesi aç/kapat · `Alt+Shift+N` kapat |
+| `Alt+B` | Sahne işareti ekle (liste: menü > Sahne işaretleri) |
+| `Alt+I` | Kayıtlı intro/jeneriği atla |
+| `Alt+H` | İzleme geçmişi ve favoriler |
 
 Varsayılan davranış: dosya açılınca otomatik arar; **puanı 45+** olan bir sonuç varsa otomatik indirip yükler, yoksa
 "N altyazı bulundu · Ctrl+T ile seç" der. Zaten Türkçe altyazı (gömülü veya yanında `.tr.srt`) varsa hiç aramaz.

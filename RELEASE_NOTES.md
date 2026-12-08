@@ -1,3 +1,54 @@
+# mpv-trsub v1.3.3 — Menü sadeleşti, altyazı dışı ayarlar mpv tarafına taşındı
+> v1.3.2'nin üzerine kurulur; tüm düzeltmeler ve özellikler içinde.
+
+## 🇹🇷 Türkçe
+
+### Değişti: "Ayarlar ve araçlar" artık yalnızca **altyazı** ile ilgili
+Menüde altyazıyla ilgisi olmayan gruplar kaldırıldı, mpv tarafına taşındı:
+| Kaldırılan grup | Yeni yeri |
+|---|---|
+| Görüntü profili | `Alt+G` (veya alt çubuktaki yeni 🖼️ düğmesi) — `W` / `E` / `C` / `Alt+0` aynen |
+| Gece sesi ve diyalog | `Alt+N` aç/kapat, `Alt+Shift+N` kapat (veya 🌙 düğmesi) |
+| Sahne işaretleri | `Alt+B` işaretle; liste menü > Sahne işaretleri (🔖 düğmesi) |
+| İntro / jenerik atlama | `Alt+I` atla; otomatik atlama `trsub.conf > intro_skip_auto=yes` |
+| İzleme geçmişi ve favoriler | `Alt+H` (veya 🕘 düğmesi); `mpv.conf > resume-playback=yes` |
+
+Menüde **kalanlar**: Altyazı görünümü · İki altyazı aynı anda (TR+EN) · Akıllı sonraki bölüm · Sistem kontrolü.
+
+### Değişti: sağ tık araç şeridi 9 → 7 buton
+Kullanıcı isteğiyle **"Altyazı klasörünü aç"** ve **"Seçili altyazıyı sil"** şeritten çıkarıldı.
+İkisi de menüde duruyor (Diğer işlemler / yerel altyazı satırı `⋮`). Artık `1`–`7` tuşları.
+
+### Değişti: alt çubuktaki 5 sn geri/ileri butonları kaldırıldı
+0,5 sn butonları yeterli olduğu ve çubuğu fazla kapladıkları için `fast_rewind` / `fast_forward`
+düğmeleri çubuktan çıkarıldı. 0,5 sn ileri/geri (basılı tutunca hassas gecikme) duruyor.
+5 sn kaydırma hâlâ mümkün: menü > Altyazıyı kaydır, `{` / `}`, veya araç şeridi 5–6.
+
+### Doğrulama
+125 birim testi · `tests/harness.py` TÜM TESTLER GEÇTİ · `tests/uosc_render_check.py`
+(alt çubukta 22 düğme; 5 sn butonlarının **yokluğu** ve taşınan 4 düğmenin **varlığı** test edilir).
+
+---
+
+## 🇬🇧 English
+
+### Changed: "Settings & tools" now only holds **subtitle** conveniences
+Non-subtitle groups moved to the mpv side: image profiles (`Alt+G`, `W`/`E`/`C`/`Alt+0` kept),
+night audio (`Alt+N`), scene bookmarks (`Alt+B`), intro skipping (`Alt+I`),
+watch history (`Alt+H`). Remaining in the menu: subtitle appearance, dual subtitles (TR+EN),
+smart next episode, system check. They are driven by `input.conf` → `script-message trsub-mpv <action>`,
+with `mpv.conf` holding the persistent settings (`resume-playback`, `hr-seek`, night-audio note).
+
+### Changed: right-click tool strip 9 → 7 buttons
+"Open subtitle folder" and "Delete selected subtitle" removed from the strip (still in the menu);
+`1`–`7` keys.
+
+### Changed: 5-second seek buttons removed from the bottom bar
+The 0.5 s buttons cover it and the 5 s pair crowded the bar. 5 s shifting still exists
+(menu > shift subtitle, `{` / `}`, or tool strip 5–6).
+
+---
+
 # mpv-trsub v1.3.2 — Sistem kontrolü, ayrıntılı eşitleme paneli ve izleme kolaylıkları
 > Bu sürüm, **v1.3.1 EXE'sindeki menü/sağ tık düzeltmelerinin üzerine** kurulur; hepsi içinde.
 

@@ -51,11 +51,11 @@ pip install lupa && python tests/harness.py
 3. Aktif sağlayıcıları gerçek ağda ve gerekli API anahtarlarıyla doğrula (SubSource hâlâ canlı test bekliyor); sonuçlara göre `auto_min_score` ince ayarı.
 
 ### v1.4 — arayüz sadeleştirmesi (2026-12-08)
-Ana menü artık **10 satır**: en iyi eşleşme · sıradaki sonucu dene · film/dizi ara · **Sonuçlar (N)** · eşitleme durumu · ayarlar ve araçlar · diğer işlemler · ağ/API ayarları · **İndirilenler (N)** · **Kaynak durumu (N)**.
-Sağlayıcı sonuçları ana ekranda değil, `Sonuçlar` alt menüsünde kaynak kaynak gruplanır (`Sonuçlar > AltyaziDB (9) > satır`); yerel `.tr` dosyaları `İndirilenler` altında; hata/atlanan kaynaklar `Kaynak durumu` altında. Ayrıntılı gerekçe: `UI_REDESIGN.md`.
+Ana menü **8 satır**: en iyi eşleşme · film/dizi ara · **Sonuçlar (N)** · eşitleme durumu · ayarlar ve araçlar · diğer işlemler · ağ/API ayarları · **İndirilenler (N)**.
+Sağlayıcı sonuçları ana ekranda değil, `Sonuçlar` alt menüsünde kaynak kaynak gruplanır (`Sonuçlar > AltyaziDB (9) > satır`); yerel `.tr` dosyaları `İndirilenler` altında; hata/atlanan kaynaklar (`Kaynak durumu`) ve kara liste yönetimi `Sonuçlar` altında. Ayrıntılı gerekçe: `UI_REDESIGN.md`.
 
 - **Menü araması:** `search_style="palette"`, `search_submenus=true` → yazmaya başlayınca tüm alt menülerde filtre. `on_search` callback'i ile birlikte kullanılmaz.
-- **Kara liste:** `~~/trsub_extras.json` → `blacklist` (`sağlayıcı|id`). `all_items`, `best_item`, `build_rows`, `build_uosc_menu` filtreler. Satır `⋯` → `blacklist`; `Sonuçlar → clear_blacklist` temizler. Yardımcılar `local save_extras` **ileri bildirimi** olmadan çalışmaz (Lua 5.1).
+- **Kara liste:** `~~/trsub_extras.json` → `blacklist` (girdi: `{key="sağlayıcı|id", label, ts}`; eski düz metin anahtarlar okunur). `all_items`, `best_item`, `build_rows`, `build_uosc_menu` filtreler. Satır `⋯` → `blacklist`; `Sonuçlar → Kara liste (N)` içinde `bl_<n>` + `unblacklist` ve `clear_blacklist`. Yardımcılar `local save_extras` **ileri bildirimi** olmadan çalışmaz (Lua 5.1).
 - **Kararlı satır anahtarı:** `item_<sağlayıcı>_<sanitize(id|release)>` — sıra numarası yok, liste değişince tıklama kaymaz. Tanınmayan değer gelirse OSD ile uyarı (sessiz tıklama yok).
 - **ASS yedeği** (uosc yok): kaynak başına ilk 3 sonuç + `… +N sonuç (uosc menüsünde tamamı)`.
 - **Birleşik kart:** "Sıradaki sonucu dene" ayrı satır değil, "En iyi eşleşme" kartının eylemi (`value="best", action="try_next"`). Uosc-cb'de `value="try_next"` yolu geriye dönük uyum için korunur. **Kaynak durumu** ve **Kara liste** grupları `Sonuçlar` altına taşındı → ana ekran 8 satır.

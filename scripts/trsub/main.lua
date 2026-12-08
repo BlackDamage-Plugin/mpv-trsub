@@ -703,7 +703,7 @@ local next_candidate, tool_close, tool_state, tool_ov
 -- Kara liste (Bazarr'dan): kötü senkronlu altyazıyı bir daha önerme.
 -- all_items/build_rows/build_uosc_menu bunları tanımlarından önce kullanır.
 local is_blacklisted, blacklist_item, blacklist_count, clear_blacklist
-local blacklist_entries, blacklist_remove_at
+local blacklist_entries, blacklist_remove_at, blacklist_remove_key
 
 local function norm_path(p)
     p = tostring(p or ""):gsub("\\", "/")
@@ -927,6 +927,16 @@ end
 -- ---------------------------------------------------------------------------
 -- sonuçlar
 -- ---------------------------------------------------------------------------
+-- Kararlı satır kimliği için küçük hash (Lua 5.1: sayılar double, 2^32 sınırı güvenli).
+local function short_hash(text)
+    local h = 5381
+    local t = tostring(text or "")
+    for i = 1, #t do
+        h = (h * 33 + t:byte(i)) % 4294967296
+    end
+    return string.format("%x", h)
+end
+
 -- Menüdeki görünürlük filtresi: MT (makine çevirisi) ve HI (işitme engelli)
 -- etiketli sonuçlar tek yerden gizlenir; indirme/sayım da aynı kuralı kullanır.
 local function hidden_by_filter(it)
@@ -1336,7 +1346,23 @@ blacklist_count = function()
     return #(load_extras().blacklist or {})
 end
 
--- Tek girdiyi sil (kara liste yönetimi alt menüsünden)
+-- Tek girdiyi sil (kara liste yönetimi alt menüsünden) — anahtarla, sırayla değil;
+-- böylece menü yenilenmeden iki satıra tıklansa bile yanlış kayıt silinmez.
+blacklist_remove_key = function(want_key)
+    local ex = load_extras()
+    local list = ex.blacklist or {}
+    for i, e in ipairs(list) do
+        if bl_entry_key(e) == tostring(want_key or "") then
+            table.remove(list, i)
+            save_extras()
+            if type(e) == "table" then return tostring(e.label or e.key or "") end
+            return tostring(e or "")
+        end
+    end
+    return nil
+end
+
+-- Sıra numarasıyla silme (eski çağrılar için korunur)
 blacklist_remove_at = function(idx)
     local ex = load_extras()
     local list = ex.blacklist or {}
@@ -2603,8 +2629,9 @@ local function build_uosc_menu()
     local locals = local_tr_subs()
     if #locals > 0 then
         local litems = {}
-        for li, loc in ipairs(locals) do
-            local lkey = "local_" .. li
+        for _, loc in ipairs(locals) do
+            -- Kararlı anahtar: liste sırası değişse de tıklama doğru dosyaya gider.
+            local lkey = "local_" .. short_hash(loc.path)
             S.uosc_locals[lkey] = loc.path
             local lhint = loc.active and "✓ AKTİF" or "hazır"
             litems[#litems + 1] = {
@@ -2789,12 +2816,12 @@ local function build_uosc_menu()
     local bl_items = blacklist_entries()
     if #bl_items > 0 then
         local bl_rows = {}
-        for bi, e in ipairs(bl_items) do
+        for _, e in ipairs(bl_items) do
             bl_rows[#bl_rows + 1] = {
                 title = trunc(e.label, 62),
                 hint = "kara listede",
                 icon = "block",
-                value = "bl_" .. bi,
+                value = "bl_" .. short_hash(e.key),
                 keep_open = true,
                 actions = {
                     { name = "unblacklist", icon = "undo", label = "Kara listeden çıkar (yeniden önerilsin)" },
@@ -2820,9 +2847,11 @@ local function build_uosc_menu()
     -- "Sonuçlar" ana menüde tek satır: arama satırından sonra, eşitleme öncesi.
     if #results_items > 0 then
         local results_menu = {
-            title = string.format("Sonuçlar (%d)", total),
-            ass_safe_title = string.format("{\\b1\\1c&HFFD466&}Sonuçlar (%d){\\b0}", total),
-            hint = "kaynaklara göre gruplanmış",
+            -- Sonuç yoksa başlık "Kaynaklar" olur (yalnız durum/kara liste var).
+            title = total > 0 and string.format("Sonuçlar (%d)", total) or "Kaynaklar",
+            ass_safe_title = total > 0 and string.format("{\\b1\\1c&HFFD466&}Sonuçlar (%d){\\b0}", total)
+                or "{\\b1\\1c&H9AA4B4&}Kaynaklar{\\b0}",
+            hint = total > 0 and "kaynaklara göre gruplanmış" or "sonuç yok · kaynak durumu",
             icon = "subtitles",
             items = results_items,
         }
@@ -3479,12 +3508,15 @@ mp.register_script_message("uosc-cb", function(raw)
             clear_blacklist()
             osd(string.format("Kara liste temizlendi (%d altyazı geri geldi)", n), 4)
             render()
-        elseif type(val) == "string" and val:match("^bl_%d+$") then
-            local idx = tonumber(val:sub(4)) or 0
+        elseif type(val) == "string" and val:match("^bl_%w+$") then
+            local want = val:sub(4)
             if ev.action == "unblacklist" or ev.action == nil or ev.action == "" then
-                local label = blacklist_remove_at(idx)
-                if label then
-                    osd("Kara listeden çıkarıldı: " .. trunc(label, 45), 4)
+                local target_key, label = nil, nil
+                for _, e in ipairs(blacklist_entries()) do
+                    if short_hash(e.key) == want then target_key, label = e.key, e.label end
+                end
+                if target_key and blacklist_remove_key(target_key) then
+                    osd("Kara listeden çıkarıldı: " .. trunc(label or "", 45), 4)
                 else
                     osd("Kara liste girdisi bulunamadı — menüyü yenile", 4)
                 end
@@ -3802,7 +3834,14 @@ download_item = function(it, auto)
             local key = media_key()
             if key then
                 local ex = load_extras()
-                ex.scores[key] = tonumber(it.score) or 0
+                local scores = ex.scores or {}
+                -- Sınırsız büyümeyi önle: 300 dosyayı geçince haritayı sıfırla
+                -- (yalnız "yükseltme" karşılaştırması için tutuluyor).
+                local n = 0
+                for _ in pairs(scores) do n = n + 1 end
+                if n > 300 then scores = {} end
+                scores[key] = tonumber(it.score) or 0
+                ex.scores = scores
                 save_extras()
             end
         end

@@ -129,3 +129,8 @@ Not: Anahtarsız Stremio altyapısı eklendi (`core.resolve_imdb_id` Cinemeta + 
 8. Türkçe altyazısı gömülü bir dosya aç → "zaten Türkçe altyazı var" ile aramamalı (`skip_if_tr_exists`).
 9. Python'u PATH'ten çıkar → OSD'de anlaşılır uyarı; `python_path=` ile düzelmeli.
 10. `%APPDATA%\mpv.net\trsub.log` içinde her sağlayıcı için `status n sonuç t s` satırları olmalı.
+
+## Küçük temizlik adayları (2026-12-08 taraması)
+
+- Ölü yardımcı fonksiyonlar (hiç çağrılmıyor): `night_audio_items`, `bookmark_items`, `intro_items`, `set_sub_appearance` — özellikleri mpv tarafına (input.conf) taşındıktan sonra kalmış. Silinmesi davranışı değiştirmez.
+- `mpv-trsub.zip` / `mpv-trsub-1.3.4.zip` repoda eski sürümü paketliyor; yeni sürüm yayınlanırken `tools/version.py` ile yeniden üretilmeli.

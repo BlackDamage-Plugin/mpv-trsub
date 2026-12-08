@@ -113,6 +113,14 @@ class VersionSourceTest(unittest.TestCase):
                 self.assertNotIn(":", m.group(1).strip(),
                                  "adim adinda ':' var (YAML bozulur): %s" % m.group(1))
 
+    def test_publish_step_is_idempotent(self):
+        """Ayni tag icin tekrar publish etmek CI'yi kirmiyor (release varsa durur)."""
+        wf = read(WORKFLOW)
+        self.assertIn("replace_existing_release", wf,
+                      "release varsa duran kacis yolu (replace_existing_release) yok")
+        self.assertIn("gh release view", wf, "publish adimi release var mi diye bakmiyor")
+        self.assertIn("already exists", wf, "mevcut release durumu kullaniciya soylenmiyor")
+
     def test_artifact_and_zip_names_match_helpers(self):
         ver = versioninfo.version()
         self.assertEqual(versioninfo.setup_name(), "mpv-trsub-setup-%s.exe" % ver)

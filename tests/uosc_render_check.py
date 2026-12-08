@@ -236,11 +236,16 @@ print("yerlesimdeki kontrol sayisi:", len(layout_items))
 # 1) Alt cubuktaki tum gerekli trsub ve uosc butonlari yerinde olmali
 icons_present = {c["element"].icon for c in layout_items if c["element"] is not None}
 for need in ("menu", "subtitles", "translate", "sync", "undo",
-             "fast_rewind", "skip_previous", "skip_next", "fast_forward",
+             "skip_previous", "skip_next",
              "restore", "folder_open", "delete",
              "arrow_back_ios", "arrow_forward_ios",
-             "aspect_ratio", "crop", "fit_screen", "crop_free"):
-    assert need in icons_present, "alt cubuktan kaybolan buton: %s (mevcut: %s)" % (need, sorted(icons_present))
+             "aspect_ratio", "crop", "fit_screen", "crop_free",
+             # kullanici istegiyle menuden cikarilip alt cubuga tasinanlar
+             "image", "nightlight", "bookmark", "history"):
+    assert need in icons_present, "alt cubuktan kaybolan buton: %s (mevcut: %s)" % (need, sorted(i for i in icons_present if i))
+# Kullanici istegi: 5 sn geri/ileri butonlari cubukta YER ALMAZ (0,5 sn yetiyor).
+for gone in ("fast_rewind", "fast_forward"):
+    assert gone not in icons_present, "5 sn butonu hala alt cubukta: %s" % gone
 
 # 2) trsub-sync butonu: bul, kutusu gecerli mi, GERCEKTEN ciziliyor mu?
 sync_btn = None
@@ -253,7 +258,7 @@ for c in controls.controls.values():
         hold_btns.append(el)
 
 assert sync_btn is not None, "trsub-sync butonu olusmamis"
-assert len(hold_btns) == 4, "4 adet TrsubHoldButton bekleniyordu, bulunan: %d" % len(hold_btns)
+assert len(hold_btns) == 2, "2 adet TrsubHoldButton bekleniyordu (0,5 sn ileri/geri), bulunan: %d" % len(hold_btns)
 assert sync_btn.enabled, "trsub-sync butonu enabled=False (tiklanamaz)"
 assert (sync_btn.bx - sync_btn.ax) > 0 and (sync_btn.by - sync_btn.ay) > 0, \
     "trsub-sync butonunun kutusu sifir: %s" % ((sync_btn.ax, sync_btn.ay, sync_btn.bx, sync_btn.by),)

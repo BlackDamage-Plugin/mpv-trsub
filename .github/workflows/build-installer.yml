@@ -31,6 +31,11 @@ on:
         type: boolean
         required: false
         default: false
+      replace_existing_release:
+        description: If the tag already exists, delete and recreate it from this commit
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -233,6 +238,7 @@ jobs:
         shell: pwsh
         env:
           APP_VERSION: ${{ inputs.version || steps.ver.outputs.version }}
+          REPLACE_EXISTING: ${{ inputs.replace_existing_release }}
           TARGET_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -241,6 +247,17 @@ jobs:
           $zip = "mpv-trsub-$env:APP_VERSION.zip"
           foreach ($f in @($setup, $zip)) {
             if (-not (Test-Path $f)) { throw "release asset missing: $f" }
+          }
+          # Var olan tag: varsayilan olarak dur (CI yeniden calisinca patlamasin).
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            if ($env:REPLACE_EXISTING -ne "true") {
+              Write-Output "::notice::Release $tag already exists; assets left untouched (set replace_existing_release=true to rebuild it)"
+              exit 0
+            }
+            Write-Output "::notice::Replacing existing release $tag (tag and assets follow this commit)"
+            gh release delete $tag --yes --cleanup-tag
+            if ($LASTEXITCODE -ne 0) { throw "Could not delete existing release $tag (exit $LASTEXITCODE)" }
           }
           # Surumlu adlar + eski surumsuz zip (eski indirme baglantilari kirilmasin)
           gh release create $tag $setup $zip mpv-trsub.zip --target $env:TARGET_SHA --title "mpv-trsub $tag" --notes-file RELEASE_NOTES.md

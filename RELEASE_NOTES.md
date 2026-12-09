@@ -1,3 +1,41 @@
+# mpv-trsub v1.4.1 — Altyazı menüsü düğmesi kilitlenme/açılmama düzeltmesi
+
+## 🇹🇷 Türkçe
+
+### Sorun ve Kesin Düzeltme
+- **Altyazı menüsü düğmesinin (`文A` / `Ctrl+T`) kendi kendine bozulup açılmama sorunu giderildi:**
+  - `trsub`, menünün açık olup olmadığını yalnızca kendi içindeki `S.menu_open` değişkeniyle takip ediyordu. `uosc` menüsü dışarıdan kapandığında, başka bir alt menü (`trsub-history`, `trsub-search`, `trsub-setting`, `subtitles` vb.) açıldığında, fadeout kapanış geri çağrısı yarıştığında veya JSON üretimi başarısız olduğunda `S.menu_open` `true` takılı kalıyor ve düğmeye basıldığında menü açılmadan geri dönüyordu.
+  - Artık `trsub`, `uosc`'nin gerçek canlı menü durumunu (`user-data/uosc/menu/type`) doğrudan dinliyor. `trsub-menu` gerçekten ekranda değilse düğmeye basıldığında her koşulda menü açılır.
+  - `uosc-search-cb` ve `uosc-setting-cb` içindeki `close` olayında menüyü zorla yeniden açma döngüsü/yarışı kaldırıldı; `close_menu()` artık tüm `trsub-*` menü tiplerini temizce kapatıyor.
+  - `toggle_menu()` ve `uosc_push_menu()` `pcall` korumasına alındı; beklenmeyen bir hata olursa sessizce yutmak yerine `trsub.log`'a yazılır, OSD'de bildirilir ve `S.menu_open` asla takılı kalmaz.
+- **Ek düzeltmeler:**
+  - `mpv.conf` içindeki geçersiz `resume-playback-check-msg=no` satırı kaldırıldı (her açılışta oluşan mpv yapılandırma hatası giderildi).
+  - Geçmiş konum takibindeki `mp.get_time()` hatası gerçek oynatma konumu (`time-pos`) ile düzeltildi.
+
+### İndirilebilir dosyalar
+- **`mpv-trsub-setup-1.4.1.exe`** — Windows x64 tam paket kurulum (`trsub` + `uosc 5.13.0` + dahili LAPSE ve alass/FFmpeg). Üzerine kur, `trsub.conf` korunur.
+- **`mpv-trsub-1.4.1.zip`** — Taşınabilir tam paket (elle kurulum + kaynak).
+
+---
+
+## 🇬🇧 English
+
+### Root Cause & Fix
+- **Fixed the subtitle menu button (`文A` / `Ctrl+T`) intermittently stopping / failing to open:**
+  - Previously, `trsub` relied solely on an internal `S.menu_open` boolean. Whenever `uosc` closed or replaced a menu without delivering a matching callback, when switching from secondary menus (`trsub-history`, `trsub-search`, `trsub-setting`, `subtitles`), during fadeout close races, or on JSON/build errors, `S.menu_open` stayed stuck at `true` and clicking the button returned early without opening the menu.
+  - `trsub` now observes `uosc`'s authoritative live menu state (`user-data/uosc/menu/type`). If `trsub-menu` is not actually open on screen, clicking the button always opens it cleanly.
+  - Removed the `ev.type == "close"` force-reopen race in `uosc-search-cb` and `uosc-setting-cb`, and updated `close_menu()` to close whichever `trsub-*` menu type is currently open.
+  - Wrapped `toggle_menu()` and `uosc_push_menu()` in `pcall` with explicit logging to `trsub.log`, OSD error feedback, and guaranteed `S.menu_open = false` recovery so the button can never fail silently.
+- **Additional fixes:**
+  - Removed invalid `resume-playback-check-msg=no` option from `mpv.conf` (eliminated startup mpv config error).
+  - Fixed history position tracking to record playback `time-pos` instead of process uptime (`mp.get_time()`).
+
+### Downloads
+- **`mpv-trsub-setup-1.4.1.exe`** — Windows x64 full-bundle installer (`trsub` + `uosc 5.13.0` + bundled LAPSE and alass/FFmpeg). Safe to install over an existing setup; preserves `trsub.conf`.
+- **`mpv-trsub-1.4.1.zip`** — Portable full bundle (manual install + source).
+
+---
+
 # mpv-trsub v1.3.4 — Menü sadeleşti + kaynak düzeltmeleri (AltyaziDB 404 · Anizium) + sürümlü dosya adları
 
 ## 🇹🇷 Türkçe

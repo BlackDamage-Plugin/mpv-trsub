@@ -98,6 +98,48 @@ class UiClicksTest(unittest.TestCase):
         closed = [c for c in self._uosc_msgs() if c[2] == "close-menu"]
         self.assertTrue(closed, "ikinci basis menuyu kapatmadi (olu buton)")
 
+    def _set_uosc_menu_type(self, val):
+        self.fake.props["user-data/uosc/menu/type"] = val
+        for fn in list(self.fake.observers.get("user-data/uosc/menu/type", [])):
+            fn("user-data/uosc/menu/type", val)
+
+    def test_translate_button_recovers_from_desynced_uosc_state(self):
+        """uosc menusu disaridan kapandiysa (ornek: kayip close), buton yine acmali."""
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        self._set_uosc_menu_type("trsub-menu")
+        self._set_uosc_menu_type("")
+        self.fake.commands.clear()
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        opened = [c for c in self._uosc_msgs() if c[2] == "open-menu"]
+        self.assertTrue(opened, "uosc menu kapali iken buton menuyu acmadi (desync)")
+
+    def test_translate_button_opens_when_history_menu_is_open(self):
+        """trsub-history acikken ceviri butonuna basinca trsub-menu acilmali."""
+        self.fake.messages["trsub-mpv"]("history")
+        self.fake.run()
+        self._set_uosc_menu_type("trsub-history")
+        self.fake.commands.clear()
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        opened = [c for c in self._uosc_msgs() if c[2] == "open-menu"]
+        self.assertTrue(opened, "trsub-history acikken ceviri butonu ana menuyu acmadi")
+        payload = json.loads(opened[-1][3])
+        self.assertEqual(payload.get("type"), "trsub-menu")
+
+    def test_search_close_does_not_force_reopen_menu(self):
+        """Arama paleti Esc/dis tikla kapaninca trsub-menu zorla geri acilmamali."""
+        self.fake.messages["trsub-menu"]()
+        self.fake.run()
+        self._set_uosc_menu_type("trsub-search")
+        self._set_uosc_menu_type("")
+        self.fake.commands.clear()
+        self.fake.messages["uosc-search-cb"](json.dumps({"type": "close"}))
+        self.fake.run()
+        opened = [c for c in self._uosc_msgs() if c[2] == "open-menu"]
+        self.assertFalse(opened, "arama paleti kapaninca menu zorla geri acildi")
+
     def test_sync_message_does_not_error(self):
         """Alt cubuktaki trsub-sync butonu Lua HATASI vermemeli ve kullaniciya cevap vermeli."""
         self.assertIn("trsub-sync", self.fake.messages, "trsub-sync isleyicisi kayitli degil")

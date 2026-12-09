@@ -184,9 +184,62 @@ if utils.file_info then
     if utils.file_info(uosc_dir) or utils.file_info(uosc_own) then UOSC_ACTIVE = true end
 end
 
+local S
+local UOSC_LIVE_MENU_TYPE = nil
+local UOSC_LIVE_MENU_SEEN = false
+local TRSUB_MENU_TYPES = {
+    ["trsub-menu"] = true,
+    ["trsub-search"] = true,
+    ["trsub-setting"] = true,
+    ["trsub-history"] = true,
+    ["trsub-image"] = true,
+}
+
+local function current_uosc_menu_type()
+    if mp.get_property then
+        local live = mp.get_property("user-data/uosc/menu/type")
+        if live and live ~= "" then
+            UOSC_LIVE_MENU_SEEN = true
+            UOSC_LIVE_MENU_TYPE = live
+            return live
+        end
+    end
+    if UOSC_LIVE_MENU_SEEN then
+        return UOSC_LIVE_MENU_TYPE or ""
+    end
+    return nil
+end
+
+local function is_uosc_trsub_menu_open()
+    local live = current_uosc_menu_type()
+    if live ~= nil then
+        return live == "trsub-menu"
+    end
+    return S and S.menu_open == true
+end
+
+if mp.observe_property then
+    mp.observe_property("user-data/uosc/menu/type", "string", function(_, val)
+        if val and val ~= "" then
+            UOSC_LIVE_MENU_SEEN = true
+            UOSC_LIVE_MENU_TYPE = val
+            if TRSUB_MENU_TYPES[val] then
+                if S then S.menu_open = true end
+            elseif S and S.menu_open then
+                S.menu_open = false
+            end
+        else
+            if UOSC_LIVE_MENU_SEEN then
+                UOSC_LIVE_MENU_TYPE = ""
+                if S then S.menu_open = false end
+            end
+        end
+    end)
+end
 
 
-local S = {
+
+S = {
     gen = 0,            -- her dosya için artar; eski geri çağrıları yok saymak için
     media = nil,
     query = nil,
@@ -2652,9 +2705,22 @@ local function build_uosc_menu()
 end
 
 local function uosc_push_menu(is_open)
-    local json = utils.format_json(build_uosc_menu())
-    if not json then return end
+    local ok_build, menu_tbl = pcall(build_uosc_menu)
+    if not ok_build or type(menu_tbl) ~= "table" then
+        log("uosc menü oluşturma hatası: " .. tostring(menu_tbl))
+        osd("Altyazı menüsü oluşturulamadı (trsub.log'a bak)", 5)
+        S.menu_open = false
+        return false
+    end
+    local ok_json, json, jerr = pcall(utils.format_json, menu_tbl)
+    if not ok_json or not json then
+        log("uosc menü JSON hatası: " .. tostring(ok_json and jerr or json))
+        osd("Altyazı menüsü açılamadı (JSON hatası, trsub.log'a bak)", 5)
+        S.menu_open = false
+        return false
+    end
     mp.commandv("script-message-to", "uosc", is_open and "open-menu" or "update-menu", json)
+    return true
 end
 
 local function uosc_open_manual_search()
@@ -2857,11 +2923,13 @@ local function unbind_menu_keys()
 end
 
 close_menu = function()
-    if not S.menu_open then return end
+    local live = UOSC_ACTIVE and current_uosc_menu_type() or nil
+    if not S.menu_open and not (live and TRSUB_MENU_TYPES[live]) then return end
     S.menu_open = false
     if tool_close then pcall(tool_close) end
     if UOSC_ACTIVE then
-        mp.commandv("script-message-to", "uosc", "close-menu", "trsub-menu")
+        local close_type = (live and TRSUB_MENU_TYPES[live]) and live or "trsub-menu"
+        mp.commandv("script-message-to", "uosc", "close-menu", close_type)
         return
     end
     unbind_menu_keys()
@@ -2877,7 +2945,9 @@ open_menu = function()
         -- paletinden sonuç listesine dönerken tip farklı olduğu için
         -- update sessizce yok sayılıyor ve buton ölü görünüyordu.
         S.menu_open = true
-        uosc_push_menu(true)
+        if not uosc_push_menu(true) then
+            S.menu_open = false
+        end
         return
     end
     if S.menu_open then render() return end
@@ -3196,8 +3266,11 @@ mp.register_script_message("uosc-cb", function(raw)
     local ev = utils.parse_json(raw or "")
     if type(ev) ~= "table" then return end
     if ev.type == "close" then
-        S.menu_open = false
-        S.pane = "main"
+        local live = current_uosc_menu_type()
+        if not (live and TRSUB_MENU_TYPES[live]) then
+            S.menu_open = false
+            S.pane = "main"
+        end
         return
     elseif ev.type == "back" then
         S.pane = "main"
@@ -3371,8 +3444,13 @@ mp.register_script_message("uosc-search-cb", function(raw)
         S.notice = "Elle arama başlatıldı: " .. trunc(q, 48)
         _G.trsub_start_search(true, q, false, true)
         open_menu()
-    elseif ev.type == "activate" and ev.value == "manual-search-cancel" or ev.type == "close" or ev.type == "back" then
+    elseif ev.type == "activate" and ev.value == "manual-search-cancel" or ev.type == "back" then
         open_menu()
+    elseif ev.type == "close" then
+        local live = current_uosc_menu_type()
+        if not (live and TRSUB_MENU_TYPES[live]) then
+            S.menu_open = false
+        end
     end
 end)
 
@@ -3393,10 +3471,17 @@ mp.register_script_message("uosc-setting-cb", function(raw)
         -- anahtar sayfasını tarayıcıda aç; giriş akışı bozulmasın (menü açık kalır)
         if S.uosc_prompt_help then open_url(S.uosc_prompt_help) end
         return
-    elseif ev.type == "activate" and ev.value == "setting-cancel" or ev.type == "close" or ev.type == "back" then
+    elseif ev.type == "activate" and ev.value == "setting-cancel" or ev.type == "back" then
         S.uosc_prompt = nil
         S.uosc_prompt_help = nil
         open_menu()
+    elseif ev.type == "close" then
+        S.uosc_prompt = nil
+        S.uosc_prompt_help = nil
+        local live = current_uosc_menu_type()
+        if not (live and TRSUB_MENU_TYPES[live]) then
+            S.menu_open = false
+        end
     end
 end)
 
@@ -3749,9 +3834,27 @@ _G.trsub_manual_search = function()
 end
 
 local function toggle_menu()
-    if S.menu_open then close_menu() return end
-    if not S.searched then start_search(false) end
-    open_menu()
+    local ok, err = pcall(function()
+        if UOSC_ACTIVE then
+            -- uosc'nin gerçek açık menü durumunu kontrol et; S.menu_open takılı
+            -- kalsa bile düğme ölü kalmasın.
+            if is_uosc_trsub_menu_open() then
+                close_menu()
+                return
+            end
+            S.menu_open = false
+        elseif S.menu_open then
+            close_menu()
+            return
+        end
+        if not S.searched then start_search(false) end
+        open_menu()
+    end)
+    if not ok then
+        S.menu_open = false
+        log("trsub-menu hatası: " .. tostring(err))
+        osd("Altyazı menüsü açılamadı: " .. trunc(tostring(err), 60), 6)
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -4332,7 +4435,7 @@ end)
 -- Konum takibi: geçmiş için son pozisyon + otomatik intro atlama (intra > 0 iken)
 mp.add_periodic_timer(2, function()
     if not (S.media and S.media.path and S.media.path ~= "") then return end
-    local t = mp.get_time()
+    local t = tonumber(mp.get_property_number("time-pos"))
     if t and t > 0 then S.last_position = t end
 end)
 
@@ -4365,10 +4468,13 @@ mp.register_script_message("trsub-system-check", function() run_system_check(fal
 mp.register_script_message("trsub-status", function()
     S.pane = "sync"
     if UOSC_ACTIVE then
-        S.menu_open = true
-        local json = utils.format_json(build_uosc_menu())
-        if json then
+        local ok_json, json = pcall(function() return utils.format_json(build_uosc_menu()) end)
+        if ok_json and json then
+            S.menu_open = true
             mp.commandv("script-message-to", "uosc", "open-menu", json, "Eşitleme durumu")
+        else
+            S.menu_open = false
+            log("trsub-status JSON hatası: " .. tostring(json))
         end
     else
         open_menu()
@@ -4401,6 +4507,7 @@ local MPV_ACTIONS = {
             local json = utils.format_json({
                 title = "Görüntü profili", type = "trsub-image", items = items,
                 footnote = "W kırparak doldur · E uzat · C otomatik kırp · Alt+0 sıfırla",
+                callback = { SCRIPT_NAME, "uosc-cb" },
             })
             if json then mp.commandv("script-message-to", "uosc", "open-menu", json, "Görüntü profili") end
         else
@@ -4432,13 +4539,20 @@ local MPV_ACTIONS = {
     -- izleme geçmişi ve favoriler
     history = function()
         if UOSC_ACTIVE then
-            S.pane = "settings"
-            S.menu_open = true
-            local json = utils.format_json({
-                title = "İzleme geçmişi ve favoriler", type = "trsub-history",
-                items = history_items(), footnote = "Son 40 dosya · kaldığın yerden devam · Esc: kapat",
-            })
-            if json then mp.commandv("script-message-to", "uosc", "open-menu", json, "İzleme geçmişi") end
+            local ok_json, json = pcall(function()
+                return utils.format_json({
+                    title = "İzleme geçmişi ve favoriler", type = "trsub-history",
+                    items = history_items(), footnote = "Son 40 dosya · kaldığın yerden devam · Esc: kapat",
+                    callback = { SCRIPT_NAME, "uosc-cb" },
+                })
+            end)
+            if ok_json and json then
+                S.menu_open = true
+                mp.commandv("script-message-to", "uosc", "open-menu", json, "İzleme geçmişi")
+            else
+                S.menu_open = false
+                log("trsub-mpv history JSON hatası: " .. tostring(json))
+            end
         else
             osd("İzleme geçmişi için uosc gerekli; mpv.conf'ta watch-later açık", 4)
         end

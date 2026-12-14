@@ -836,6 +836,7 @@ def selftest(cfg):
         ("turkcealtyazi.org", "https://turkcealtyazi.org/"),
         ("yifysubtitles.ch", "https://yifysubtitles.ch/movie-imdb/tt0468569"),
         ("api.gestdown.info", "https://api.gestdown.info/shows/search/Severance"),
+        ("anisub.co (API)", "https://anisub.co/api/subtitles?q=Frieren&per_page=1"),
         ("api.anizium.co (arama)", "https://api.anizium.co/page/search?value=Frieren"),
         ("subtitlecat.com", "https://www.subtitlecat.com/"),
         ("api.subdl.com", "https://api.subdl.com/api/v1/subtitles?api_key=x&film_name=test"),

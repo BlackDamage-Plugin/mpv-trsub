@@ -31,7 +31,7 @@ local o = {
     min_duration = 300,            -- bu saniyeden kısa videolarda otomatik arama yapma (fragman/klip)
     close_menu_after_download = true,
     -- siteler (virgülle; sıra = menü sırası)
-    providers = "cache,altyazidb,thesubtitledb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anizium,subdl,subsource,subtitlecat,subf2m,tvsubtitles,animekalesi,animekalesi_archive",
+    providers = "cache,altyazidb,thesubtitledb,opensubtitles,turkcealtyazi,yifysubtitles,gestdown,anisub,anizium,subdl,subsource,subtitlecat,subf2m,tvsubtitles,animekalesi,animekalesi_archive",
     machine_translations = true,   -- makine çevirilerini de listele (SubtitleCat, SubDL AI)
     max_results_per_provider = 15,
     -- API anahtarları / oturumlar
@@ -292,18 +292,18 @@ local LABELS = {
     cache = "Yerel paket önbelleği", altyazidb = "AltyaziDB", altyazidb_api = "AltyaziDB (resmî API)",
     thesubtitledb = "The Subtitle DB",
     turkcealtyazi = "TürkçeAltyazı",
-    yifysubtitles = "YIFY Subtitles", gestdown = "Gestdown (Addic7ed)", anizium = "Anizium",
+    yifysubtitles = "YIFY Subtitles", gestdown = "Gestdown (Addic7ed)", anisub = "AniSub", anizium = "Anizium",
     subdl = "SubDL", subsource = "SubSource (deneysel)", opensubtitles = "OpenSubtitles", subtitlecat = "SubtitleCat",
     subf2m = "SubF2M", tvsubtitles = "TVsubtitles.net", animekalesi = "AnimeKalesi", animekalesi_archive = "AnimeKalesi Arşiv",
 }
 
 local ACTIVE_PROVIDERS = {
     cache = true, altyazidb = true, altyazidb_api = true, thesubtitledb = true, opensubtitles = true, turkcealtyazi = true,
-    yifysubtitles = true, gestdown = true, anizium = true,
+    yifysubtitles = true, gestdown = true, anisub = true, anizium = true,
     subdl = true, subsource = true, subtitlecat = true,
     subf2m = true, tvsubtitles = true, animekalesi = true, animekalesi_archive = true,
 }
-local DEFAULT_PROVIDERS = { "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anizium", "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi", "animekalesi_archive" }
+local DEFAULT_PROVIDERS = { "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi", "yifysubtitles", "gestdown", "anisub", "anizium", "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi", "animekalesi_archive" }
 local function enabled_providers()
     local out, seen = {}, {}
     for _, name in ipairs(split(o.providers, ",")) do
@@ -600,6 +600,7 @@ local PROVIDER_SITES = {
     turkcealtyazi = "https://turkcealtyazi.org",
     yifysubtitles = "https://yifysubtitles.ch",
     gestdown = "https://www.addic7ed.com",
+    anisub = "https://anisub.co",
     anizium = "https://anizium.de",
     subdl = "https://subdl.com/panel/api",
     subsource = "https://subsource.net/dashboard/profile",

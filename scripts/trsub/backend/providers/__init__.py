@@ -23,6 +23,7 @@ ALL = [
     "turkcealtyazi",
     "yifysubtitles",
     "gestdown",
+    "anisub",
     "anizium",
     "subdl",
     "subsource",

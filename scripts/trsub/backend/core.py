@@ -609,6 +609,9 @@ def episode_in_name(name, allow_bare=False):
         if m:
             return None, to_int(m.group(1))
     if allow_bare:
+        base_stem = os.path.basename(stem).strip()
+        if re.fullmatch(r"\d{1,3}", base_stem):
+            return None, to_int(base_stem)
         cleaned = _TECH_NUM_RE.sub(" ", stem)
         m = re.search(r"(?<![A-Za-z0-9.])(\d{2,3})(?![A-Za-z0-9.])", cleaned)
         if m:

@@ -19,11 +19,11 @@ class ProviderRegistryTests(unittest.TestCase):
             providers.ALL,
             [
                 "cache", "altyazidb", "altyazidb_api", "thesubtitledb", "opensubtitles", "turkcealtyazi",
-                "yifysubtitles", "gestdown", "anizium",
+                "yifysubtitles", "gestdown", "anisub", "anizium",
                 "subdl", "subsource", "subtitlecat", "subf2m", "tvsubtitles", "animekalesi", "animekalesi_archive",
             ],
         )
-        for retired in ("anisub", "planetdp", "onsraman", "podnapisi"):
+        for retired in ("planetdp", "onsraman", "podnapisi"):
             self.assertNotIn(retired, providers.ALL)
             with self.assertRaises(KeyError):
                 providers.get(retired)
@@ -40,7 +40,7 @@ class ProviderRegistryTests(unittest.TestCase):
         self.assertIn('providers = "cache,altyazidb,thesubtitledb,', lua)
         self.assertIn("thesubtitledb", conf)
         self.assertIn("The Subtitle DB", readme)
-        for source in ("subf2m", "tvsubtitles", "animekalesi"):
+        for source in ("anisub", "subf2m", "tvsubtitles", "animekalesi"):
             self.assertIn(source, lua)
             self.assertIn(source, conf)
 
@@ -53,11 +53,11 @@ class ProviderRegistryTests(unittest.TestCase):
     def test_cli_reports_when_only_retired_provider_is_requested(self):
         output = io.StringIO()
         with redirect_stdout(output):
-            code = cli(["search", "Example Movie", "--providers", "anisub", "--json", "--conf", "/missing/trsub.conf"])
+            code = cli(["search", "Example Movie", "--providers", "planetdp", "--json", "--conf", "/missing/trsub.conf"])
         self.assertEqual(code, 2)
         payload = json.loads(output.getvalue())
         self.assertEqual(payload[0]["status"], "error")
-        self.assertIn("anisub", payload[0]["error"])
+        self.assertIn("planetdp", payload[0]["error"])
 
 
 if __name__ == "__main__":

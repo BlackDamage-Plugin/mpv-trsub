@@ -46,6 +46,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 | **turkcealtyazi.org** | hayır | Bazı ağlarda DNS/erişim engeli olabilir; DoH/proxy denenebilir |
 | **YIFY Subtitles** | hayır | Filmler için Türkçe altyazı araması |
 | **Gestdown / Addic7ed** | hayır | Dizilerde bölüm altyazısı araması |
+| **AniSub** | hayır | Türkçe anime altyazıları ve sezon/toplu paketleri (`anisub.co` JSON API; paket arşivlerinden doğru bölümü seçer ve diğer bölümleri önbelleğe alır) |
 | **Anizium** | hayır (paket varsayılanı) | Oturumsuz varsayılanla dener; 401 olursa özel `user-session` eklenebilir. Yalnız anime altyazısı; video indirmez; VTT → SRT, ASS/SSA korunur |
 | **OpenSubtitles v3** | hayır | Anahtarsız arama; kişisel anahtarla REST v1 seçilebilir |
 | **SubDL** | evet, ücretsiz ([anahtar](https://subdl.com/panel/api)) | Anahtar yoksa ayarlardan ekle; 401/erişim durumu gerçek yanıta göre gösterilir |
@@ -64,7 +65,7 @@ Enter: indir+yükle · hata/atlanan kaynak sayıları ayrıca gösterilir
 
 **TSDB atfı:** “This product uses the TSDB API but is not endorsed by or affiliated with TSDB.” Daha ayrıntılı kaynak karşılaştırması, anahtar/limit bilgisi, örnek canlı API kontrolleri ve bilinen kırılma riskleri [`PROVIDER_RESEARCH.md`](PROVIDER_RESEARCH.md) içindedir. TSDB lookup ve örnek indirme 7 Aralık 2026'da canlı kontrol edildi; bu, tüm altyazıların doğru senkron/çeviri kalitesinde veya servisin kesintisiz olacağının garantisi değildir.
 
-**Etkin listede olmayan adaylar:** AniSub (sunucu taşıma duyurusu), PlanetDP (altyazı listesi canlı; detail→dosya indirme henüz doğrulanmadı), Onsraman otomatik araması (REST ve RSS bot koruması/403) ve Podnapisi (bu ağda DNS/erişim engeli). Çalışır arama/indirme akışı kanıtlanmadan varsayılan sağlayıcı olarak açılmadılar.
+**Etkin listede olmayan adaylar:** PlanetDP (altyazı listesi canlı; detail→dosya indirme henüz doğrulanmadı), Onsraman otomatik araması (REST ve RSS bot koruması/403) ve Podnapisi (bu ağda DNS/erişim engeli). Çalışır arama/indirme akışı kanıtlanmadan varsayılan sağlayıcı olarak açılmadılar.
 
 
 ## Kurulum (Windows / mpv.net)
